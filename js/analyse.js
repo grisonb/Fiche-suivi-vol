@@ -1,0 +1,183 @@
+// Lecture d'un log de nav (texte extrait par pdf.js) : s'appuie sur les libellés, pas sur des positions fixes.
+// Entrée : liste d'éléments { str, x, y, page } (x, y = position PDF, y vers le haut).
+// Sortie : { champs: {...}, manquants: [cles] }.
+
+import { CHAMPS_LOG } from './fiche.js';
+
+const MOIS = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+  janv: 1, fev: 2, fevr: 2, mars: 3, avr: 4, mai: 5, juin: 6, juil: 7, aout: 8, sept: 9, octo: 10, dece: 12,
+};
+
+const sansAccent = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+const deux = (n) => String(n).padStart(2, '0');
+const entier = (s) => { const m = /^\s*(\d{1,6})\s*$/.exec(s || ''); return m ? +m[1] : null; };
+
+// Temps de vol en dixièmes d'heure, arrondi SUPÉRIEUR au dixième (1h15 → 1.3, 1h12 → 1.2).
+export function dixiemesDHeure(minutes) {
+  const d = Math.ceil(minutes / 6 - 1e-9);
+  return `${Math.floor(d / 10)}.${d % 10}`;
+}
+
+// Regroupe les éléments en lignes (même page, même hauteur à ±2 pt), triées de haut en bas.
+export function lignes(elements) {
+  const els = elements.filter((e) => e.str && e.str.trim()).slice()
+    .sort((a, b) => a.page - b.page || b.y - a.y || a.x - b.x);
+  const out = [];
+  for (const e of els) {
+    const l = out[out.length - 1];
+    if (l && l.page === e.page && Math.abs(l.y - e.y) <= 2) l.els.push(e);
+    else out.push({ page: e.page, y: e.y, els: [e] });
+  }
+  for (const l of out) {
+    l.els.sort((a, b) => a.x - b.x);
+    l.texte = l.els.map((e) => e.str.trim()).join(' ');
+  }
+  return out;
+}
+
+// Valeur placée juste sous un libellé d'en-tête (ex. « ETE » puis « 1h15m »).
+function valeurSous(elements, libelle) {
+  const lib = elements.find((e) => e.str.trim().toLowerCase() === libelle.toLowerCase());
+  if (!lib) return null;
+  const sous = elements
+    .filter((e) => e.page === lib.page && e.y < lib.y - 2 && e.y > lib.y - 30 && Math.abs(e.x - lib.x) < 20 && e.str.trim())
+    .sort((a, b) => b.y - a.y);
+  return sous.length ? sous[0].str.trim() : null;
+}
+
+// Premier entier (quantité) sur la ligne qui commence par le libellé, après la ligne d'en-tête « FUEL ».
+function valeurLigneCarburant(ls, libelle, depuis) {
+  const re = new RegExp('^' + libelle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+  for (let i = depuis; i < ls.length; i++) {
+    const l = ls[i];
+    if (!re.test(l.texte)) continue;
+    for (const e of l.els.slice(1)) {
+      const n = entier(e.str);
+      if (n !== null) return { valeur: n, ligne: l };
+    }
+    // Libellé et valeur dans un même élément de texte.
+    const m = new RegExp(re.source + '\\D*?(\\d+)\\s', 'i').exec(l.texte + ' ');
+    if (m) return { valeur: +m[1], ligne: l };
+  }
+  return null;
+}
+
+export function analyserLog(elements) {
+  const els = elements.map((e) => ({ ...e, str: String(e.str) }));
+  const ls = lignes(els);
+  const tout = ls.map((l) => l.texte).join('\n');
+  const c = {};
+
+  // En-tête : « AAAA — BBBB (Mon D, YYYY) in MILANxx as MILANyy (...) »
+  let m = /\b([A-Z]{4})\s*[—–-]+\s*([A-Z]{4})\s*\(([^)]*\d{4})\)/.exec(tout);
+  if (m) {
+    c.dep = m[1]; c.arr = m[2];
+    const d = sansAccent(m[3]).toLowerCase();
+    let j, mo, a;
+    let md = /([a-z]{3,5})\.?\s+(\d{1,2}),?\s+(\d{4})/.exec(d); // Mon D, YYYY
+    if (md) { mo = MOIS[md[1].slice(0, 3)] || MOIS[md[1]]; j = +md[2]; a = +md[3]; }
+    md = !mo && /(\d{1,2})\s+([a-z]{3,5})\.?\s+(\d{4})/.exec(d); // D mois. YYYY
+    if (md) { j = +md[1]; mo = MOIS[md[2]] || MOIS[md[2].slice(0, 3)]; a = +md[3]; }
+    md = !mo && /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(d);
+    if (md) { j = +md[1]; mo = +md[2]; a = +md[3]; }
+    if (mo && j) c.date = `${deux(j)}/${deux(mo)}/${a}`;
+  } else {
+    m = /\b([A-Z]{4})\s*[—–]\s*([A-Z]{4})\b/.exec(tout);
+    if (m) { c.dep = m[1]; c.arr = m[2]; }
+  }
+
+  // Indicatif : « as MILANyy » → yy
+  m = /\bas\s+MILAN\s*([A-Z0-9]+)/i.exec(tout);
+  if (m) c.indicatif = m[1].toUpperCase();
+
+  // ETE → dixièmes d'heure
+  let ete = valeurSous(els, 'ETE');
+  m = ete && /(\d+)\s*h\s*(\d+)/i.exec(ete);
+  if (!m) m = /\bETE\b[^\n]*\n[^\n]*?(\d+)h\s*(\d+)m/i.exec(tout);
+  if (m) c.tempsVol = dixiemesDHeure(+m[1] * 60 + +m[2]);
+
+  // Distance totale
+  const dist = valeurSous(els, 'Distance');
+  m = dist && /(\d+)\s*NM/i.exec(dist);
+  if (m) c.nm = String(+m[1]);
+
+  // ETD / ETA en UTC (valeur en Z)
+  for (const [lib, cle] of [['ETD', 'etd'], ['ETA', 'eta']]) {
+    const v = valeurSous(els, lib);
+    const mz = v && /(\d{1,2}):?(\d{2})\s*Z\b/i.exec(v);
+    if (mz) c[cle] = deux(+mz[1]) + mz[2];
+  }
+
+  // Altitude (FL)
+  const alt = valeurSous(els, 'Altitude');
+  m = alt && /FL\s*(\d{2,3})/i.exec(alt);
+  if (m) c.fl = String(+m[1]);
+
+  // Tableau FUEL
+  const iFuel = Math.max(0, ls.findIndex((l) => /^FUEL\b/i.test(l.texte)));
+  const dest = valeurLigneCarburant(ls, 'Destination', iFuel);
+  if (dest) c.conso = String(dest.valeur);
+  const taxi = valeurLigneCarburant(ls, 'Taxi', iFuel);
+  const total = valeurLigneCarburant(ls, 'Total', iFuel);
+  if (taxi && total) c.fuelTO = String(total.valeur - taxi.valeur);
+  const atterr = valeurLigneCarburant(ls, 'Landing', iFuel);
+  if (atterr) c.fuelLdg = String(atterr.valeur);
+  const ligneAltFuel = ls.slice(iFuel).find((l) => /^Alternate Fuel\b/i.test(l.texte));
+  if (ligneAltFuel) {
+    const n = ligneAltFuel.els.slice(1).map((e) => entier(e.str)).find((v) => v !== null);
+    if (n != null) c.altFuel = String(n);
+  }
+
+  // Dégagement n° 1 : « ALTERNATE #1 CCCC / ROUTE: ... »
+  const iAlt = ls.findIndex((l) => /\bALTERNATE\s*#?\s*1\b/i.test(l.texte));
+  if (iAlt >= 0) {
+    m = /\bALTERNATE\s*#?\s*1\s+([A-Z]{4})\b/i.exec(ls[iAlt].texte);
+    if (m) c.altCode = m[1].toUpperCase();
+    // Distance : valeur REM (colonne DIST) de la première ligne du tableau du dégagement,
+    // c.-à-d. sur la ligne des coordonnées du premier point.
+    const enteteDist = els.find((e) => e.str.trim() === 'DIST');
+    const xDist = enteteDist ? enteteDist.x : null;
+    const reCoord = /^[NS]\d{2,4}(\.\d+)?\/[EW]\d{3,5}(\.\d+)?$/;
+    const lc = ls.slice(iAlt + 1, iAlt + 8).find((l) => reCoord.test(l.els[0].str.trim()));
+    if (lc) {
+      const ents = lc.els.slice(1).filter((e) => entier(e.str) !== null);
+      let choix = null;
+      if (xDist !== null) {
+        const proches = ents.filter((e) => Math.abs(e.x - xDist) < 25).sort((a, b) => Math.abs(a.x - xDist) - Math.abs(b.x - xDist));
+        choix = proches[0] || null;
+      }
+      if (!choix) {
+        // Repli : dernier entier avant une durée « h:mm ».
+        const iDuree = lc.els.findIndex((e) => /^\d+:\d{2}$/.test(e.str.trim()));
+        const avant = ents.filter((e) => iDuree < 0 || lc.els.indexOf(e) < iDuree);
+        choix = avant[avant.length - 1] || null;
+      }
+      if (choix) c.altDist = String(entier(choix.str));
+    }
+  }
+  if (!c.altFuel && c.altCode) {
+    m = new RegExp('Alternate Fuel\\s+' + c.altCode + '\\s+(\\d+)', 'i').exec(tout);
+    if (m) c.altFuel = m[1];
+  }
+
+  const champs = {};
+  for (const k of CHAMPS_LOG) champs[k] = c[k] ?? '';
+  const manquants = CHAMPS_LOG.filter((k) => !champs[k]);
+  return { champs, manquants };
+}
+
+// Extraction du texte d'un PDF avec pdf.js (navigateur ou Node).
+export async function lireElementsPdf(pdfjs, octets) {
+  const doc = await pdfjs.getDocument({ data: octets, isEvalSupported: false }).promise;
+  const els = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    const tc = await page.getTextContent();
+    for (const it of tc.items) {
+      if (it.str && it.str.trim()) els.push({ str: it.str, x: it.transform[4], y: it.transform[5], page: p });
+    }
+  }
+  await doc.destroy();
+  return els;
+}

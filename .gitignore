@@ -1,0 +1,8 @@
+# Données privées (logs de nav, valeurs attendues) : JAMAIS dans le dépôt
+donnees-privees/
+# Sorties des tests (contiennent des données de vol)
+tests/sorties/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

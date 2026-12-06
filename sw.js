@@ -1,0 +1,34 @@
+// Service worker : met toute l'application en cache pour un fonctionnement hors ligne.
+// Changer VERSION à chaque livraison (même valeur que js/version.js).
+const VERSION = '1.0';
+const CACHE = 'fiche-suivi-vol-v' + VERSION;
+const FICHIERS = [
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  'js/app.js', 'js/analyse.js', 'js/fiche.js', 'js/impression.js', 'js/stockage.js', 'js/version.js',
+  'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/pdf-lib.min.js',
+  'modele/modele.pdf', 'img/fond-fiche.png',
+  'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys()
+    .then((cles) => Promise.all(cles.filter((k) => k.startsWith('fiche-suivi-vol-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(caches.open(CACHE).then(async (c) => {
+    const r = await c.match(e.request, { ignoreSearch: true });
+    if (r) return r;
+    try { return await fetch(e.request); }
+    catch (err) {
+      if (e.request.mode === 'navigate') return c.match('index.html');
+      throw err;
+    }
+  }));
+});

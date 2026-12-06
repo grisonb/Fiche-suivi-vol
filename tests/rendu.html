@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>rendu</title>
+<script type="module">
+import * as pdfjs from '../vendor/pdf.min.mjs';
+pdfjs.GlobalWorkerOptions.workerSrc = '../vendor/pdf.worker.min.mjs';
+window.rendre = async (b64, numPage, echelle) => {
+  const oct = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const doc = await pdfjs.getDocument({ data: oct }).promise;
+  const page = await doc.getPage(numPage);
+  const vp = page.getViewport({ scale: echelle });
+  const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  return c.toDataURL('image/png');
+};
+</script>

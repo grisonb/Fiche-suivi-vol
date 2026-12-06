@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Fiche de suivi de vol</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Suivi vol">
+  <meta name="theme-color" content="#0b2a8a">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icones/icone-180.png">
+  <link rel="icon" href="icones/icone-192.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="vendor/pdf-lib.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="barre">
+    <div class="titre">Fiche de suivi de vol <span id="version" class="version"></span></div>
+    <div class="actions">
+      <label class="bouton principal" for="choix-fichiers">Importer des logs</label>
+      <input id="choix-fichiers" type="file" accept="application/pdf,.pdf" multiple hidden>
+      <button id="btn-pdf" class="bouton" type="button">PDF à imprimer</button>
+      <button id="btn-nouvelle" class="bouton danger" type="button">Nouvelle journée</button>
+    </div>
+  </header>
+
+  <nav class="navigation" id="navigation">
+    <button id="btn-prec" class="bouton fleche" type="button" aria-label="Fiche précédente">&#8249;</button>
+    <div id="indication" class="indication">Aucune fiche</div>
+    <button id="btn-suiv" class="bouton fleche" type="button" aria-label="Fiche suivante">&#8250;</button>
+    <button id="btn-supprimer" class="bouton discret" type="button">Supprimer la fiche</button>
+  </nav>
+
+  <div id="message" class="message" role="status" hidden></div>
+
+  <main id="scene" class="scene">
+    <svg id="fiche" class="fiche" viewBox="0 0 827 630" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+      <image href="img/fond-fiche.png" x="0" y="0" width="827" height="630"/>
+      <g id="calque-manquants"></g>
+      <g id="calque-textes"></g>
+      <g id="calque-zones"></g>
+    </svg>
+    <div id="vide" class="vide" hidden>
+      <p>Aucune fiche pour l’instant.</p>
+      <p>Touchez « Importer des logs » et choisissez un ou plusieurs logs de nav (PDF).</p>
+    </div>
+  </main>
+
+  <!-- Saisie d'une case -->
+  <div id="dlg-saisie" class="fond-dialogue" hidden>
+    <form id="form-saisie" class="dialogue" autocomplete="off" novalidate>
+      <h2 id="saisie-titre">Saisie</h2>
+      <input id="saisie-valeur" class="saisie" type="text" autocomplete="off" autocorrect="off" spellcheck="false">
+      <p id="saisie-aide" class="aide"></p>
+      <p id="saisie-erreur" class="erreur" hidden></p>
+      <div class="boutons">
+        <button type="button" id="saisie-annuler" class="bouton">Annuler</button>
+        <button type="submit" id="saisie-valider" class="bouton principal">Valider</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Confirmation -->
+  <div id="dlg-confirmer" class="fond-dialogue" hidden>
+    <div class="dialogue">
+      <h2 id="confirmer-titre">Confirmer</h2>
+      <p id="confirmer-texte"></p>
+      <div class="boutons">
+        <button type="button" id="confirmer-non" class="bouton">Annuler</button>
+        <button type="button" id="confirmer-oui" class="bouton danger">Confirmer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PDF prêt -->
+  <div id="dlg-pdf" class="fond-dialogue" hidden>
+    <div class="dialogue">
+      <h2>PDF prêt</h2>
+      <p id="pdf-texte"></p>
+      <div class="boutons">
+        <button type="button" id="pdf-fermer" class="bouton">Fermer</button>
+        <button type="button" id="pdf-telecharger" class="bouton">Télécharger</button>
+        <button type="button" id="pdf-partager" class="bouton principal">Partager / Imprimer</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "devDependencies": {
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38"
+  },
+  "type": "module",
+  "scripts": {
+    "test": "node tests/analyse.test.mjs && outils/nodew.sh tests/app.test.cjs"
+  }
+}
