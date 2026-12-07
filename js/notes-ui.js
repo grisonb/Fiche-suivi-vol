@@ -17,6 +17,7 @@ import { POLICES } from './polices.js';
 import { vue, hauteurClavier } from './clavier.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
+const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 const $ = (id) => document.getElementById(id);
 const CLE_PRESSE_PAPIERS = 'fsv-presse-papiers-note';
 const SEUIL_PX = 8; // aimantation : quelques pixels d'écran
@@ -75,7 +76,7 @@ export function rendreNotes() {
             x: s.x, y: li.base, 'font-size': (s.taille / S).toFixed(3), fill: s.couleur, 'pointer-events': 'none',
             'font-family': POLICES[s.gras ? 'hb' : 'h'].css, 'font-weight': s.gras ? 700 : 400, class: 'texte-note',
           }, gn);
-          t.setAttribute('xml:space', 'preserve');
+          t.setAttributeNS(XML_NS, 'xml:space', 'preserve');
           t.textContent = s.t;
         }
         if (s.souligne) {
@@ -443,7 +444,7 @@ function atomes(racine) {
 
 function lireEditeur(racine) {
   const { liste } = atomes(racine);
-  const runs = liste.map((a) => ({ t: a.texte, ...styleDeNoeud(a.br || a.bloc ? (a.node.previousSibling || a.node.parentNode) : a.node, racine) }));
+  const runs = liste.map((a) => ({ t: a.texte.replace(/\u00a0/g, ' '), ...styleDeNoeud(a.br || a.bloc ? (a.node.previousSibling || a.node.parentNode) : a.node, racine) }));
   return normaliserRuns(runs);
 }
 
@@ -559,9 +560,12 @@ export function ouvrirEditeur(n, point) {
 let minuterieEnregistrement = null;
 function surSaisie() {
   if (!editeur) return;
+  corrigerPointIOS();
   const n = editeur.note;
   n.runs = lireEditeur(editeur.el);
   if (!texteNote(n)) n.runs = [];
+  const sel = lireSelection();
+  etatAvant = { texte: texteNote(n), caret: sel && sel.a === sel.b ? sel.a : -1 };
   ajusterHauteur(n);
   placerEditeur();
   rendreNotes();
@@ -581,10 +585,72 @@ function styleCurseur(pos, runs = lireEditeur(editeur.el)) {
 // Frappe interceptée : le texte est écrit dans le modèle (style exact), puis l'éditeur est redessiné.
 // - texte tapé alors qu'un style a été choisi avant d'écrire ;
 // - retour à la ligne (toujours) : la nouvelle ligne garde le style du curseur.
+// Raccourci iOS « deux espaces → . » (réglage « Raccourci “.” » du clavier) : dans les notes, deux espaces restent
+// deux espaces. Safari annonce ce remplacement par un événement « beforeinput » (texte « . » ou « .␠ ») :
+// on l'annule et on met un espace à la place. Filet de sécurité dans surSaisie si l'annonce n'a pas pu être annulée.
+const DELAI_RACCOURCI = 1500; // ms : le remplacement suit immédiatement le 2e espace
+let dernierEspace = null; // { pos (après l'espace), t }
+let espaceSupprime = null; // { pos, t } : espace effacé par iOS juste avant d'insérer « .␠ »
+let etatAvant = null; // { texte, caret } après la dernière saisie
+const recent = (o) => o && Date.now() - o.t < DELAI_RACCOURCI;
+
+function plageCible(e, sel) {
+  const tr = e.getTargetRanges ? e.getTargetRanges()[0] : null;
+  if (!tr) return sel;
+  const a = positionDepuisDom(editeur.el, tr.startContainer, tr.startOffset);
+  const b = positionDepuisDom(editeur.el, tr.endContainer, tr.endOffset);
+  return { a: Math.min(a, b), b: Math.max(a, b) };
+}
+
+// Renvoie { a, b, texte } à insérer à la place du « . » d'iOS, ou null si ce n'est pas le raccourci.
+function raccourciPoint(e, sel, texte) {
+  if (e.inputType !== 'insertText' && e.inputType !== 'insertReplacementText') return null;
+  const d = e.data ?? (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '');
+  if (d !== '. ' && d !== '.') return null;
+  if (!recent(dernierEspace) && !recent(espaceSupprime)) return null;
+  const c = plageCible(e, sel);
+  if (d === '. ') {
+    // « ␠ » remplacé par « .␠ », ou « .␠ » inséré après qu'iOS a effacé l'espace : deux espaces.
+    if (c.b === c.a + 1 && texte[c.a] === ' ') return { a: c.a, b: c.b, texte: '  ' };
+    if (c.a === c.b && recent(espaceSupprime) && espaceSupprime.pos === c.a) return { a: c.a, b: c.a, texte: '  ' };
+    if (c.a === c.b && texte[c.a - 1] === ' ') return { a: c.a, b: c.a, texte: ' ' };
+    return null;
+  }
+  // « . » glissé devant l'espace qui vient d'être tapé (le curseur est après cet espace) : le 2e espace à la place.
+  if (c.a === c.b && texte[c.a] === ' ' && sel.a === sel.b && sel.a === c.a + 1) return { a: sel.a, b: sel.a, texte: ' ' };
+  return null;
+}
+
+function remplacerSaisie(a, b, texte, st) {
+  const runs = lireEditeur(editeur.el);
+  ecrireEditeur(editeur.el, insererTexte(runs, a, b, texte, st));
+  const p = a + texte.length;
+  poserSelection(p, p);
+  selectionSauvee = { a: p, b: p };
+  return p;
+}
+
 function surAvantSaisie(e) {
   if (!editeur || e.isComposing) return;
   const sel = lireSelection();
   if (!sel) return;
+  const tout = texteNote({ runs: lireEditeur(editeur.el) });
+  etatAvant = { texte: tout, caret: sel.a === sel.b ? sel.a : -1 };
+  const rp = raccourciPoint(e, sel, tout);
+  if (rp) {
+    e.preventDefault();
+    const st = styleCurseur(rp.a);
+    const p = remplacerSaisie(rp.a, rp.b, rp.texte, st);
+    frappe = { pos: p, style: st };
+    dernierEspace = null; espaceSupprime = null;
+    surSaisie();
+    majBoutonsStyle();
+    return;
+  }
+  if (e.inputType === 'deleteContentBackward' && sel.a === sel.b && recent(dernierEspace) && dernierEspace.pos === sel.a && tout[sel.a - 1] === ' ') {
+    espaceSupprime = { pos: sel.a - 1, t: Date.now() };
+  }
+  if (e.inputType === 'insertText' && e.data === ' ' && sel.a === sel.b) dernierEspace = { pos: sel.a + 1, t: Date.now() };
   let texte = null;
   if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') texte = '\n';
   else if (e.inputType === 'insertText' && e.data && frappe && frappe.pos === sel.a && sel.a === sel.b) texte = e.data;
@@ -592,13 +658,29 @@ function surAvantSaisie(e) {
   e.preventDefault();
   const runs = lireEditeur(editeur.el);
   const st = sel.b > sel.a ? styleA(runs, sel.a + 1) : styleCurseur(sel.a, runs);
-  ecrireEditeur(editeur.el, insererTexte(runs, sel.a, sel.b, texte, st));
-  const p = sel.a + texte.length;
-  poserSelection(p, p);
-  selectionSauvee = { a: p, b: p };
+  const p = remplacerSaisie(sel.a, sel.b, texte, st);
   frappe = { pos: p, style: st };
   surSaisie();
   majBoutonsStyle();
+}
+
+// Filet de sécurité : le « . » du raccourci iOS est arrivé quand même (annonce non annulable) → deux espaces.
+function corrigerPointIOS() {
+  const av = etatAvant;
+  if (!av || av.caret < 0 || (!recent(dernierEspace) && !recent(espaceSupprime))) return false;
+  const t = texteNote({ runs: lireEditeur(editeur.el) });
+  const c = av.caret;
+  let plage = null;
+  // « ab␠| » → « ab.␠| »
+  if (t.length === av.texte.length + 1 && av.texte[c - 1] === ' ' && t === `${av.texte.slice(0, c - 1)}.${av.texte.slice(c - 1)}`) plage = [c - 1, c + 1];
+  // « ab| » (espace effacé par iOS) → « ab.␠| »
+  else if (recent(espaceSupprime) && espaceSupprime.pos === c && t === `${av.texte.slice(0, c)}. ${av.texte.slice(c)}`) plage = [c, c + 2];
+  if (!plage) return false;
+  const st = styleCurseur(plage[0]);
+  const p = remplacerSaisie(plage[0], plage[1], '  ', st);
+  frappe = { pos: p, style: st };
+  dernierEspace = null; espaceSupprime = null;
+  return true;
 }
 
 export async function fermerEditeur() {

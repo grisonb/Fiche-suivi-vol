@@ -2,7 +2,7 @@
 // Chaque fiche = page 1 du modèle A4 portrait, remplie (fiche + notes), réduite à 70,71 % (420.96 × 595.32 pt),
 // placée à gauche (x = 0) puis à droite (x = 420.96).
 
-import { PAGE_L, PAGE_H, S, textesFiche } from './fiche.js';
+import { PAGE_L, PAGE_H, S, textesFiche, formesFiche } from './fiche.js';
 import { embarquerPolices } from './polices.js';
 import { dessinerNotesPdf, couleurRgb } from './notes.js';
 
@@ -29,6 +29,12 @@ export async function genererPdf({ PDFLib, fontkit, modele, fiches, lireOctets }
     const X = (xu) => x0 + xu * S * K;
     const Y = (yu) => (PAGE_H - yu * S) * K;
     feuille.drawPage(fond, { x: x0, y: 0, width: PAGE_L * K, height: PAGE_H * K });
+    // Formes dessinées par l'appli (mêmes tracés qu'à l'écran) : ovale du délestage redessiné, triangle Δ.
+    for (const o of formesFiche(f)) {
+      if (o.type === 'rect') feuille.drawRectangle({ x: X(o.x), y: Y(o.y + o.h), width: o.l * S * K, height: o.h * S * K, color: couleur(o.remplissage) });
+      else if (o.type === 'ellipse') feuille.drawEllipse({ x: X(o.cx), y: Y(o.cy), xScale: o.rx * S * K, yScale: o.ry * S * K, borderColor: couleur(o.trait), borderWidth: o.epaisseur * K });
+      else if (o.type === 'chemin') feuille.drawSvgPath(o.d, { x: X(0), y: Y(0), scale: S * K, color: couleur(o.remplissage) });
+    }
     for (const t of textesFiche(f)) {
       const opts = { x: X(t.x), y: Y(t.y), size: t.taille * K, font: polices[t.police], color: couleur(t.couleur) };
       if (t.contour) {

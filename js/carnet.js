@@ -31,24 +31,40 @@ export function memoriserDefauts(c) {
   ecrireJson(CLE_DEFAUTS, { avion: c.avion || d.avion || '', copi: c.copi ?? d.copi ?? '', mission: c.mission || d.mission || '' });
 }
 
-// Volet « Carnet de vol » d'une fiche, avec les valeurs par défaut.
-export function carnetDeFiche(f) {
+// Champs du volet propres à chaque étape (v1.6).
+export const CHAMPS_CARNET = ['avion', 'copi', 'fonction', 'regles', 'approches', 'atterrissages', 'mission'];
+
+// Volet « Carnet de vol » d'une fiche. À la première ouverture, il reprend les valeurs de l'étape précédente
+// (ordre chronologique) ; sans étape précédente : avion, copi et mission gardés de la dernière saisie, CDB, IFR, 1, 1.
+export function carnetDeFiche(f, precedente = null) {
   if (!f.carnet) {
     const d = lireDefauts();
-    f.carnet = { avion: d.avion, copi: d.copi, fonction: 'CDB', regles: 'IFR', approches: '1', atterrissages: '1', mission: d.mission, envoyeLe: '', remplace: false, touche: false };
+    f.carnet = { avion: d.avion, copi: d.copi, fonction: 'CDB', regles: 'IFR', approches: '1', atterrissages: '1', mission: d.mission, envoyeLe: '', remplace: false };
+    const p = precedente && precedente.carnet;
+    if (p) for (const k of CHAMPS_CARNET) if (p[k] != null) f.carnet[k] = p[k];
   }
   return f.carnet;
 }
 
-// Tant que le volet d'une fiche n'a pas été modifié à la main, il reprend avion, copi et mission de la fiche précédente.
-export function preremplir(f) {
-  const c = carnetDeFiche(f);
-  if (c.touche || c.envoyeLe) return c;
-  const d = lireDefauts();
-  if (d.avion) c.avion = d.avion;
-  if (d.copi) c.copi = d.copi;
-  if (d.mission) c.mission = d.mission;
-  return c;
+// Étape précédente la plus proche dont le volet a déjà été ouvert (fiches triées par ordre chronologique).
+export function etapePrecedente(fiches, i) {
+  for (let j = i - 1; j >= 0; j--) if (fiches[j].carnet) return fiches[j];
+  return null;
+}
+
+// Un champ changé à l'étape i est recopié sur les étapes SUIVANTES déjà ouvertes et pas encore envoyées
+// (jamais sur les précédentes). valeurs = { cle: valeur } (seul le champ modifié, plus « approches » quand
+// les règles le recalculent). Renvoie les fiches modifiées (à enregistrer).
+export function propagerCarnet(fiches, i, valeurs) {
+  const out = [];
+  for (let j = i + 1; j < fiches.length; j++) {
+    const c = fiches[j].carnet;
+    if (!c || c.envoyeLe) continue;
+    let change = false;
+    for (const [k, v] of Object.entries(valeurs)) if (c[k] !== v) { c[k] = v; change = true; }
+    if (change) out.push(fiches[j]);
+  }
+  return out;
 }
 
 // « M » + numéro : « 073 » → « 73 » (le « M » est fixe).

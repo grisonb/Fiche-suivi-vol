@@ -69,8 +69,8 @@ async function carburant(pg, cle, { g, d, total }) {
 }
 
 // Fabrique (dans la page, avec pdf-lib) un faux log de nav minimal et FICTIF.
-async function fauxLog(pg, { dep, arr, date, etd, pages = 1 }) {
-  const b64 = await pg.evaluate(async ({ dep, arr, date, etd, pages }) => {
+async function fauxLog(pg, { dep, arr, date, etd, pages = 1, fl = '190', nm = '250', fuel = null }) {
+  const b64 = await pg.evaluate(async ({ dep, arr, date, etd, pages, fl, nm, fuel }) => {
     const { PDFDocument, StandardFonts } = window.PDFLib;
     const d = await PDFDocument.create();
     const p = d.addPage([612, 792]);
@@ -78,12 +78,18 @@ async function fauxLog(pg, { dep, arr, date, etd, pages = 1 }) {
     const t = (s, x, y) => p.drawText(s, { x, y, size: 9, font: f });
     t(`${dep} — ${arr} (${date}) in MILAN00 as MILAN7M (DH8D - DHC-8-400) IFR`, 18, 758);
     t('ETE', 18, 724); t('0h50m', 18, 712);
-    t('Distance', 65, 724); t('250NM', 65, 712);
+    t('Distance', 65, 724); t(`${nm}NM`, 65, 712);
     t('ETD', 246, 724); t(`${etd}Z`, 246, 712);
-    t('Altitude', 544, 724); t('FL190', 544, 712);
+    t('Altitude', 544, 724); t(`FL${fl}`, 544, 712);
+    // Tableau FUEL fictif (facultatif) : délestage = Destination, mini décollage = Min required.
+    if (fuel) {
+      t('FUEL', 18, 600); t('Kg', 150, 600);
+      [['Destination', fuel.dest], ['Min required', fuel.min], ['Taxi', fuel.taxi], ['Total', fuel.total], ['Landing', fuel.ldg]]
+        .forEach(([l, v], i) => { t(l, 18, 586 - i * 12); t(String(v), 150, 586 - i * 12); });
+    }
     for (let k = 2; k <= pages; k++) d.addPage([612, 792]).drawText(`Log fictif - page ${k}`, { x: 60, y: 700, size: 28, font: f });
     return btoa(String.fromCharCode(...await d.save()));
-  }, { dep, arr, date, etd, pages });
+  }, { dep, arr, date, etd, pages, fl, nm, fuel });
   return { name: `log-fictif-${dep}-${arr}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(b64, 'base64') };
 }
 
@@ -1288,13 +1294,16 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   verif('F15 : Fermer → retour à la fiche, saisies intactes', [await pg5.isHidden('#visionneuse'), await textes(pg5)], [true, avantLog]);
   // Même log importé une 2e fois → un seul PDF
   await pg5.setInputFiles('#choix-fichiers', log3);
-  await attendre(pg5, () => /Déjà importé/.test(document.querySelector('#message').textContent));
+  await attendre(pg5, () => /Log déjà importé/.test(document.querySelector('#message').textContent));
   b5 = await base5();
   verif('F15 : même log importé 2 fois → une seule fiche, un seul PDF', [b5.fiches.filter((f) => f[0] === 'KKKK').length, b5.logs.length], [1, 1]);
   // Fiche d'avant la v1.5 : son log réimporté est gardé avec elle
   const logG = await fauxLog(pg5, { dep: 'GGGG', arr: 'HHHH', date: 'Mar 1, 2030', etd: '0900', pages: 2 });
   await pg5.setInputFiles('#choix-fichiers', logG);
-  await attendre(pg5, () => /Log conservé/.test(document.querySelector('#message').textContent));
+  // v1.6 : même vol (date, départ, arrivée), log différent → « Mettre à jour la fiche ? »
+  await pg5.waitForSelector('#dlg-choix:not([hidden])');
+  await pg5.tap('#choix-boutons [data-v="maj"]');
+  await attendre(pg5, () => /Fiche mise à jour/.test(document.querySelector('#message').textContent));
   b5 = await base5();
   verif('F15 : fiche d’avant la v1.5 + log réimporté → PDF gardé, pas de nouvelle fiche', [b5.fiches.length, b5.fiches.find((f) => f[0] === 'GGGG'), b5.logs.length], [2, ['GGGG', 'pdf'], 2]);
   // Hors ligne, appli rechargée → LOG marche encore
@@ -1329,6 +1338,313 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   b5 = await base5();
   verif('F15 : Nouvelle journée → plus aucun PDF gardé', [b5.fiches.length, b5.logs.length], [0, 0]);
   await ctx5.close();
+
+  // ===== 10. v1.6 : réimport (F16), espaces des notes (F17), écart Δ (F18), mini décollage (F19), SLOT (F20),
+  //            Carnet de vol par étape (F21) — logs fictifs, dates en 2030 =====
+  const ctx6 = await nav.newContext({ ...IPAD, serviceWorkers: 'block' });
+  await surveiller(ctx6);
+  const pg6 = await ctx6.newPage();
+  pg6.on('pageerror', (e) => { ko++; console.log('KO  erreur JavaScript (v1.6) :', e.message); });
+  await pg6.goto(BASE);
+  await pg6.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
+  const msg6 = () => pg6.textContent('#message');
+  const base6 = () => pg6.evaluate(() => new Promise((ok) => {
+    const r = indexedDB.open('fiche-suivi-vol');
+    r.onsuccess = () => {
+      const db = r.result; const tx = db.transaction(['fiches', 'logs']);
+      const qf = tx.objectStore('fiches').getAll(); const ql = tx.objectStore('logs').getAll();
+      tx.oncomplete = () => { ok({ fiches: qf.result, logs: ql.result.map((l) => ({ cle: l.cle, taille: l.taille })) }); db.close(); };
+    };
+  }));
+  // Modifie le volet Carnet des fiches dans IndexedDB (la page a une CSP sans « eval » : opérations fixes).
+  // op = { id, carnet } (remplace), { id, envoyeLe } ou { sansCarnet: true } (toutes les fiches).
+  const majBase6 = (op) => pg6.evaluate((op) => new Promise((ok) => {
+    const r = indexedDB.open('fiche-suivi-vol');
+    r.onsuccess = () => {
+      const db = r.result; const tx = db.transaction('fiches', 'readwrite'); const s = tx.objectStore('fiches');
+      const q = s.getAll();
+      q.onsuccess = () => {
+        for (const f of q.result) {
+          if (op.sansCarnet) { if (f.carnet) { delete f.carnet; s.put(f); } continue; }
+          if (f.id !== op.id) continue;
+          if (op.carnet) f.carnet = op.carnet;
+          if (op.envoyeLe) f.carnet.envoyeLe = op.envoyeLe;
+          s.put(f);
+        }
+      };
+      tx.oncomplete = () => { db.close(); ok(); };
+    };
+  }), op);
+  const recharger6 = async () => { await pg6.reload(); await pg6.waitForSelector('body[data-pret="1"]', { timeout: 20000 }); };
+  const allerA6 = (i) => pg6.evaluate((i) => { while (!document.querySelector('#btn-prec').disabled) document.querySelector('#btn-prec').click(); for (let k = 0; k < i; k++) document.querySelector('#btn-suiv').click(); }, i);
+  const style6 = (cle) => pg6.$eval(`#calque-textes text[data-cle="${cle}"]`, (e) => [e.getAttribute('font-family'), e.getAttribute('fill'), e.getAttribute('stroke') || '', +(+e.getAttribute('font-size')).toFixed(2)]);
+  const FUEL_A = { dest: 1349, min: 2100, taxi: 100, total: 3100, ldg: 1600 };
+  const logA = await fauxLog(pg6, { dep: 'PPPP', arr: 'QQQQ', date: 'Mar 3, 2030', etd: '0700', fl: '180', nm: '300', fuel: FUEL_A });
+  await pg6.setInputFiles('#choix-fichiers', logA);
+  await pg6.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 1 / 1');
+  let t6 = await textes(pg6);
+
+  // F19 : mini décollage rempli par défaut depuis le log (Min required + destination), rouge Black Ops One 22 pt
+  verif('F19 : import → mini décollage = « Min required » du log, OACI = destination', [t6.miniKg, t6.miniCode, t6.conso], ['2100', 'QQQQ', '1349']);
+  const pt22 = +(22 / (595.32 / 827)).toFixed(2);
+  verif('F19 : mini décollage en rouge #e00000, Black Ops One 22 pt', [(await style6('miniKg')).slice(1), (await style6('miniCode')).slice(1), (await style6('miniKg'))[0].includes('Black Ops One')], [['#e00000', '', pt22], ['#e00000', '', pt22], true]);
+  vrai('F19 : mini décollage toujours modifiable (case à toucher)', await pg6.$$eval('#calque-zones rect[data-cle="miniKg"], #calque-zones rect[data-cle="miniCode"]', (x) => x.length === 2));
+
+  // F18 : écart carburant Δ = consommé réel − délestage
+  const delta6 = () => pg6.evaluate(() => {
+    const t = document.querySelector('#calque-textes text[data-cle="delta"]');
+    const p = document.querySelector('#calque-formes path[data-cle="delta"]');
+    return t ? { texte: t.textContent, couleur: t.getAttribute('fill'), gras: t.getAttribute('font-weight'), triangle: p ? p.getAttribute('fill') : null } : (p ? { triangle: 'seul' } : null);
+  });
+  verif('F18 : ovale du délestage redessiné (ellipse), « Kg » fixe', await pg6.evaluate(() => {
+    const e = document.querySelector('#calque-formes ellipse');
+    const k = document.querySelector('#calque-textes text[data-cle="consoKg"]');
+    return [e && [+e.getAttribute('cx'), +e.getAttribute('cy'), +e.getAttribute('rx'), +e.getAttribute('ry')], k && [k.textContent, +k.getAttribute('x'), +k.getAttribute('y'), k.getAttribute('fill')]];
+  }), [[400, 581.25, 72.5, 26.25], ['Kg', 436, 592, '#000000']]);
+  verif('F18 : case verte vide → pas de Δ', await delta6(), null);
+  await carburant(pg6, 'fuelDep', { total: '3000' });
+  await carburant(pg6, 'fuelArr', { total: '1750' });
+  t6 = await textes(pg6);
+  verif('F18 : 1250 consommés / 1349 prévus → « Δ -99 kg » rouge, gras', [t6.consoReelle, await delta6()], ['1250', { texte: '-99 kg', couleur: '#e00000', gras: '700', triangle: '#e00000' }]);
+  vrai('F18 : Δ non tapable (pas de case)', (await pg6.$$eval('#calque-zones rect[data-cle="delta"]', (x) => x.length)) === 0);
+  const zoneOvale = async () => { const a = await versEcran(pg6, 300, 470); const b = await pointEcran(pg6, 500, 625); return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y }; };
+  await pg6.screenshot({ path: path.join(SORTIES, 'ecran-delta-moins99.png'), clip: await zoneOvale() }); images.push('ecran-delta-moins99.png');
+  // PDF : même dessin
+  const pdf6 = await telechargerPdf(pg6, 'test-delta.pdf');
+  await rendrePdf(nav, BASE, pdf6.octets, path.join(SORTIES, 'pdf-delta-p1.png'), 1, 6);
+  await decouperPng(nav, path.join(SORTIES, 'pdf-delta-p1.png'), path.join(SORTIES, 'pdf-delta-moins99.png'), 300 / 827 / 2, 470 / 1169.6, 200 / 827 / 2, 155 / 1169.6); images.push('pdf-delta-moins99.png');
+  fs.rmSync(path.join(SORTIES, 'pdf-delta-p1.png'));
+  const pdfTxt6 = await pg6.evaluate(async (b64) => {
+    const pdfjs = await import('./vendor/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
+    const d = await pdfjs.getDocument({ data: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) }).promise;
+    const p = await d.getPage(1);
+    const tc = await p.getTextContent();
+    const vp = p.getViewport({ scale: 4 });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    await p.render({ canvasContext: x, viewport: vp }).promise;
+    // pixels rouges dans le triangle Δ (à gauche du texte, au-dessus de l'ovale)
+    const U = (u) => u * (595.32 / 827) * 0.70711 * 4; // unités 827 → pixels (fiche 1 en haut à gauche)
+    const img = x.getImageData(Math.round(U(340)), Math.round(U(530)), Math.round(U(60)), Math.round(U(20))).data;
+    let rouges = 0; for (let i = 0; i < img.length; i += 4) if (img[i] > 180 && img[i + 1] < 80 && img[i + 2] < 80) rouges++;
+    return { textes: tc.items.map((i) => i.str).filter((s) => /kg|Kg/.test(s)), rouges };
+  }, pdf6.octets.toString('base64'));
+  vrai('F18 : PDF → « -99 kg » et « Kg » écrits, Δ rouge dessiné', pdfTxt6.textes.includes('-99 kg') && pdfTxt6.textes.includes('Kg') && pdfTxt6.rouges > 50, JSON.stringify(pdfTxt6));
+  await carburant(pg6, 'fuelArr', { total: '1600' });
+  verif('F18 : 1400 / 1349 → « Δ +51 kg » bleu', await delta6(), { texte: '+51 kg', couleur: '#0b2a8a', gras: '700', triangle: '#0b2a8a' });
+  await pg6.screenshot({ path: path.join(SORTIES, 'ecran-delta-plus51.png'), clip: await zoneOvale() }); images.push('ecran-delta-plus51.png');
+  await carburant(pg6, 'fuelArr', { total: '1651' });
+  verif('F18 : 1349 / 1349 → « Δ 0 kg » bleu', await delta6(), { texte: '0 kg', couleur: '#0b2a8a', gras: '700', triangle: '#0b2a8a' });
+  await carburant(pg6, 'fuelArr', { total: '3500' });
+  verif('F18 : case verte vide (arrivée > départ) → rien', await delta6(), null);
+  await carburant(pg6, 'fuelArr', { total: '1750' });
+
+  // F20 : SLOT manuscrit rouge (Patrick Hand faux gras), 28 pt
+  await saisir(pg6, 'slot1', '0930');
+  verif('F20 : SLOT en Patrick Hand faux gras rouge 28 pt', await style6('slot1').then((s) => [s[0].includes('Patrick Hand'), s[1], s[2], s[3]]), [true, '#e00000', '#e00000', +(28 / (595.32 / 827)).toFixed(2)]);
+  verif('F20 : heures alignées à droite à x 64, minutes à gauche à x 87', await pg6.$$eval('#calque-textes text[data-cle="slot1"]', (ts) => ts.map((t) => t.textContent)), ['09', '30']);
+
+  // F17 : notes — tous les espaces gardés
+  const NEUF = 'FREQU:         133.55';
+  await appuiLong(pg6, { x: 60, y: 700 });
+  await pg6.waitForSelector('.editeur-note');
+  await pg6.keyboard.type(NEUF);
+  await pg6.click('#note-termine');
+  await pg6.waitForTimeout(500);
+  const espaces6 = () => pg6.evaluate(async () => {
+    const t = [...document.querySelectorAll('#calque-notes text')].find((x) => x.textContent.includes('FREQU'));
+    const nm = await import('./js/notes.js');
+    const st = await import('./js/stockage.js');
+    const f = (await st.toutesLesFiches()).find((x) => x.notes && x.notes.some((n) => nm.texteNote(n).includes('FREQU')));
+    const n = f.notes.find((x) => nm.texteNote(x).includes('FREQU'));
+    const seg = nm.miseEnPage(n).lignes[0].segs.find((s) => s.t.includes('FREQU'));
+    return { ecran: t ? t.textContent : null, largeurEcran: t ? +t.getComputedTextLength().toFixed(1) : 0, modele: nm.texteNote(n), largeurPdf: +seg.l.toFixed(1) };
+  });
+  let e6 = await espaces6();
+  vrai('F17 : 9 espaces gardés (modèle et écran), largeur écran = largeur PDF (±2 unités)', e6.ecran === NEUF && e6.modele === NEUF && Math.abs(e6.largeurEcran - e6.largeurPdf) <= 2, JSON.stringify(e6));
+  await pg6.screenshot({ path: path.join(SORTIES, 'ecran-note-espaces.png'), clip: await (async () => { const a = await versEcran(pg6, 40, 680); const b = await pointEcran(pg6, 420, 740); return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y }; })() }); images.push('ecran-note-espaces.png');
+  await recharger6();
+  e6 = await espaces6();
+  vrai('F17 : après rechargement, 9 espaces gardés, même largeur', e6.ecran === NEUF && e6.modele === NEUF && Math.abs(e6.largeurEcran - e6.largeurPdf) <= 2, JSON.stringify(e6));
+  const pdf6b = await telechargerPdf(pg6, 'test-espaces.pdf');
+  const pdfEsp = await pg6.evaluate(async (b64) => {
+    const pdfjs = await import('./vendor/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
+    const d = await pdfjs.getDocument({ data: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) }).promise;
+    const tc = await (await d.getPage(1)).getTextContent();
+    // pdf.js peut couper la ligne en plusieurs morceaux : on recolle ceux de la même ligne, en mesurant les trous.
+    const it = tc.items.find((i) => i.str.includes('FREQU'));
+    if (!it) return null;
+    const ligne = tc.items.filter((i) => Math.abs(i.transform[5] - it.transform[5]) < 0.5 && i.transform[4] >= it.transform[4] - 0.1 && i.transform[4] < it.transform[4] + 200).sort((a, b) => a.transform[4] - b.transform[4]);
+    const der = ligne.filter((i) => i.str.trim()).pop();
+    const k = (595.32 / 827) * 0.70711;
+    return { morceaux: ligne.map((i) => i.str), largeur: +((der.transform[4] + der.width - it.transform[4]) / k).toFixed(1), debut133: +((ligne.find((i) => i.str.includes('133')).transform[4] - it.transform[4]) / k).toFixed(1) };
+  }, pdf6b.octets.toString('base64'));
+  const debut133 = await pg6.evaluate(() => { const t = [...document.querySelectorAll('#calque-notes text')].find((x) => x.textContent.includes('FREQU')); return +(t.getStartPositionOfChar(t.textContent.indexOf('133')).x - t.getStartPositionOfChar(0).x).toFixed(1); });
+  vrai('F17 : PDF → « 133.55 » au même endroit qu’à l’écran (9 espaces), même largeur (±2 unités)', pdfEsp && Math.abs(pdfEsp.largeur - e6.largeurEcran) <= 2 && Math.abs(pdfEsp.debut133 - debut133) <= 2, JSON.stringify({ pdfEsp, ecran: e6.largeurEcran, debut133 }));
+  // Raccourci iOS « deux espaces → . » simulé (3 façons dont Safari peut l'annoncer)
+  const noteIOS = async (y, simuler) => {
+    await appuiLong(pg6, { x: 450, y });
+    await pg6.waitForSelector('.editeur-note');
+    await pg6.keyboard.type('ATIS');
+    await pg6.keyboard.type(' ');
+    await pg6.evaluate(simuler);
+    await pg6.waitForTimeout(100);
+    await pg6.keyboard.type('OK');
+    const t = await texteEditeur(pg6);
+    await pg6.click('#note-termine');
+    await pg6.waitForTimeout(300);
+    return t;
+  };
+  const r1 = await noteIOS(700, () => {
+    const e = document.querySelector('.editeur-note');
+    e.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: '. ', bubbles: true, cancelable: true }));
+  });
+  const r2 = await noteIOS(800, () => {
+    // annonce non annulable : « . » glissé devant l'espace, puis « input »
+    const e = document.querySelector('.editeur-note');
+    const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n, der = null; while ((n = w.nextNode())) der = n;
+    der.data = der.data.replace(/ $/, '. ');
+    const r = document.createRange(); r.setStart(der, der.data.length); r.collapse(true);
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+    e.dispatchEvent(new InputEvent('input', { inputType: 'insertReplacementText', data: '. ', bubbles: true }));
+  });
+  const r3 = await noteIOS(900, () => {
+    // iOS efface l'espace, puis insère « .␠ »
+    const e = document.querySelector('.editeur-note');
+    e.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
+    const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n, der = null; while ((n = w.nextNode())) der = n;
+    der.data = der.data.replace(/ $/, '');
+    const r = document.createRange(); r.setStart(der, der.data.length); r.collapse(true);
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+    e.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true }));
+    e.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: '. ', bubbles: true, cancelable: true }));
+  });
+  verif('F17 : double espace façon iOS → deux espaces, pas de « . » (3 variantes)', [r1, r2, r3], ['ATIS  OK', 'ATIS  OK', 'ATIS  OK']);
+  const r4 = await noteIOS(1000, () => {});
+  await pg6.evaluate(() => {});
+  verif('F17 : un « . » tapé normalement reste un « . »', await (async () => {
+    await appuiLong(pg6, { x: 450, y: 1080 });
+    await pg6.waitForSelector('.editeur-note');
+    await pg6.keyboard.type('FL 120. OK');
+    const t = await texteEditeur(pg6);
+    await pg6.click('#note-termine');
+    return [r4, t];
+  })(), ['ATIS OK', 'FL 120. OK']);
+
+  // F16 : réimport
+  await saisir(pg6, 'pax', '3');
+  await carburant(pg6, 'miniKg', { total: '2500' }); // mini décollage tapé à la main
+  await pg6.setInputFiles('#choix-fichiers', logA);
+  await attendre(pg6, () => /Log déjà importé/.test(document.querySelector('#message').textContent));
+  verif('F16 : même log → « Log déjà importé », rien ne change', [/Log déjà importé/.test(await msg6()), await indication(pg6), await pg6.isHidden('#dlg-choix')], [true, 'Étape 1 / 1', true]);
+  const logB = await fauxLog(pg6, { dep: 'PPPP', arr: 'QQQQ', date: 'Mar 3, 2030', etd: '0700', fl: '230', nm: '320', fuel: { ...FUEL_A, dest: 1600, min: 2200 }, pages: 2 });
+  await pg6.setInputFiles('#choix-fichiers', logB);
+  await pg6.waitForSelector('#dlg-choix:not([hidden])');
+  const dlg6 = () => pg6.evaluate(() => ({ titre: document.querySelector('#choix-titre').textContent, liste: [...document.querySelectorAll('#choix-liste li')].map((l) => l.textContent), avis: document.querySelector('#choix-avis').hidden ? '' : document.querySelector('#choix-avis').textContent, boutons: [...document.querySelectorAll('#choix-boutons button')].map((b) => b.textContent) }));
+  let d6 = await dlg6();
+  verif('F16 : log modifié → « Mettre à jour la fiche ? » avec la liste des changements (mini tapé non proposé)', [d6.titre, d6.liste, d6.boutons], ['Mettre à jour la fiche ?', ['FL 180 → 230', 'Nm 300 → 320', 'Délestage 1349 → 1600'], ['Mettre à jour', 'Créer une nouvelle fiche', 'Annuler']]);
+  vrai('F16 : avis « vos saisies sont gardées », pas d’avis « déjà envoyé » (pas envoyé)', /sont gardées/.test(d6.avis) && !/envoyé/.test(d6.avis), d6.avis);
+  await pg6.screenshot({ path: path.join(SORTIES, 'ecran-reimport.png') }); images.push('ecran-reimport.png');
+  await pg6.tap('#choix-boutons [data-v="annuler"]');
+  await pg6.waitForTimeout(300);
+  t6 = await textes(pg6);
+  let b6 = await base6();
+  verif('F16 : Annuler → rien ne change (fiche, PDF gardé)', [t6.fl, b6.fiches.length, b6.logs.length], ['180', 1, 1]);
+  await pg6.setInputFiles('#choix-fichiers', logB);
+  await pg6.waitForSelector('#dlg-choix:not([hidden])');
+  await pg6.tap('#choix-boutons [data-v="nouvelle"]');
+  await pg6.waitForFunction(() => / 2$/.test(document.querySelector('#indication').textContent));
+  b6 = await base6();
+  verif('F16 : Créer une nouvelle fiche → 2 fiches, 2 PDF', [b6.fiches.length, b6.logs.length, b6.fiches.map((f) => f.fl).sort()], [2, 2, ['180', '230']]);
+  // Deux fiches du même trajet ce jour-là → l'appli demande laquelle
+  const logC = await fauxLog(pg6, { dep: 'PPPP', arr: 'QQQQ', date: 'Mar 3, 2030', etd: '0700', fl: '250', nm: '300', fuel: { ...FUEL_A, min: 2300 }, pages: 3 });
+  await pg6.setInputFiles('#choix-fichiers', logC);
+  await pg6.waitForSelector('#dlg-choix:not([hidden])');
+  d6 = await dlg6();
+  verif('F16 : deux fiches du même trajet → choix demandé', [d6.titre, d6.boutons], ['Quelle fiche mettre à jour ?', ['Étape 1 — ETD 07:00', 'Étape 2 — ETD 07:00', 'Créer une nouvelle fiche', 'Annuler']]);
+  const idF1 = b6.fiches.find((f) => f.fl === '180').id;
+  await pg6.tap(`#choix-boutons [data-v="${idF1}"]`);
+  await pg6.waitForFunction(() => document.querySelector('#choix-titre').textContent === 'Mettre à jour la fiche ?');
+  d6 = await dlg6();
+  verif('F16 : puis liste des changements de la fiche choisie', d6.liste, ['FL 180 → 250']);
+  await pg6.tap('#choix-boutons [data-v="maj"]');
+  await attendre(pg6, () => /Fiche mise à jour/.test(document.querySelector('#message').textContent));
+  b6 = await base6();
+  const f1 = b6.fiches.find((f) => f.id === idF1);
+  const nm6 = await pg6.evaluate(async (ns) => { const nm = await import('./js/notes.js'); return ns.map((n) => nm.texteNote(n)); }, f1.notes);
+  verif('F16 : Mettre à jour → valeurs du log remplacées, saisies gardées (PAX, carburants, SLOT, mini tapé, notes)', [f1.fl, f1.pax, f1.fuelDep, f1.slot1, f1.miniKg, f1.miniCode, nm6.includes(NEUF), b6.fiches.length], ['250', '3', '3000', '0930', '2500', 'QQQQ', true, 2]);
+  verif('F16 : le PDF du bouton LOG devient le nouveau (l’ancien est retiré)', [b6.logs.find((l) => l.cle === f1.log).taille, b6.logs.length], [logC.buffer.length, 2]);
+  // F19 : un mini décollage NON tapé suit le nouveau log
+  verif('F19 : mini décollage non tapé (2e fiche) = valeur du log', b6.fiches.find((f) => f.id !== idF1).miniKg, '2200');
+  // Vol déjà envoyé au Carnet → avertissement
+  await majBase6({ id: idF1, carnet: { avion: '999', copi: 'ZZZ', fonction: 'CDB', regles: 'IFR', approches: '1', atterrissages: '1', mission: 'ESSAI', envoyeLe: '2030-03-03T12:00:00.000Z', remplace: false } });
+  await recharger6();
+  const logD = await fauxLog(pg6, { dep: 'PPPP', arr: 'QQQQ', date: 'Mar 3, 2030', etd: '0700', fl: '270', nm: '300', fuel: FUEL_A });
+  await pg6.setInputFiles('#choix-fichiers', logD);
+  await pg6.waitForSelector('#dlg-choix:not([hidden])');
+  await pg6.tap(`#choix-boutons [data-v="${idF1}"]`);
+  await pg6.waitForFunction(() => document.querySelector('#choix-titre').textContent === 'Mettre à jour la fiche ?');
+  d6 = await dlg6();
+  vrai('F16 : vol déjà envoyé → « un nouvel envoi remplacera l’ancien »', /déjà été envoyé au Carnet de vol : un nouvel envoi remplacera l’ancien/.test(d6.avis), d6.avis);
+  await pg6.tap('#choix-boutons [data-v="maj"]');
+  await attendre(pg6, () => /Fiche mise à jour/.test(document.querySelector('#message').textContent));
+  b6 = await base6();
+  verif('F16 : marque « envoyé » et Carnet gardés après mise à jour', [b6.fiches.find((f) => f.id === idF1).carnet.envoyeLe, b6.fiches.find((f) => f.id === idF1).fl], ['2030-03-03T12:00:00.000Z', '270']);
+
+  // F17 : copier / coller de la note → 9 espaces gardés, même largeur
+  await allerA6(0);
+  const nFreq = await pg6.evaluate(() => { const t = [...document.querySelectorAll('#calque-notes text')].find((x) => x.textContent.includes('FREQU')); const g = t.closest('.note').querySelector('.note-fond'); return { x: +g.getAttribute('x'), y: +g.getAttribute('y') }; });
+  const pF = await versEcran(pg6, nFreq.x + 20, nFreq.y + 8);
+  await pg6.mouse.click(pF.x, pF.y);
+  await pg6.waitForSelector('#barre-note:not([hidden])');
+  await pg6.click('#note-copier');
+  await pg6.tap('#btn-suiv');
+  await pg6.click('#btn-coller');
+  await pg6.waitForTimeout(300);
+  const colle6 = await pg6.evaluate(() => { const t = [...document.querySelectorAll('#calque-notes text')].find((x) => x.textContent.includes('FREQU')); return t ? [t.textContent, +t.getComputedTextLength().toFixed(1)] : null; });
+  verif('F17 : copier / coller sur une autre fiche → 9 espaces, même largeur', colle6, [NEUF, e6.largeurEcran]);
+
+  // F21 : Carnet de vol par étape (3 étapes)
+  await majBase6({ sansCarnet: true });
+  const logE = await fauxLog(pg6, { dep: 'RRRR', arr: 'SSSS', date: 'Mar 3, 2030', etd: '0900', fuel: FUEL_A });
+  await recharger6();
+  await pg6.setInputFiles('#choix-fichiers', logE);
+  await pg6.waitForFunction(() => / 3$/.test(document.querySelector('#indication').textContent));
+  const ouvrirCarnet6 = async (i) => { await allerA6(i); await pg6.tap('#btn-carnet'); await pg6.waitForSelector('#dlg-carnet:not([hidden])'); };
+  const fermerCarnet6 = async () => { await pg6.tap('#carnet-fermer'); await pg6.waitForSelector('#dlg-carnet', { state: 'hidden' }); };
+  const volet6 = () => pg6.evaluate(() => [document.querySelector('#carnet-avion').value, document.querySelector('#carnet-copi').value, document.querySelector('#carnet-mission').value]);
+  await ouvrirCarnet6(0);
+  await pg6.fill('#carnet-avion', '999'); await pg6.fill('#carnet-copi', 'ZZZ'); await pg6.fill('#carnet-mission', 'ESSAI');
+  await fermerCarnet6();
+  await ouvrirCarnet6(1);
+  const v2 = await volet6();
+  await fermerCarnet6();
+  await ouvrirCarnet6(2);
+  const v3 = await volet6();
+  await pg6.fill('#carnet-copi', 'YYY');
+  await fermerCarnet6();
+  verif('F21 : première ouverture d’une étape → valeurs de l’étape précédente', [v2, v3], [['999', 'ZZZ', 'ESSAI'], ['999', 'ZZZ', 'ESSAI']]);
+  await ouvrirCarnet6(1);
+  await pg6.fill('#carnet-avion', '998');
+  await fermerCarnet6();
+  const carnets6 = async () => { const b = await base6(); return b.fiches.sort((a, c) => (a.etape || '').localeCompare(c.etape || '')).map((f) => f.carnet ? [f.carnet.avion, f.carnet.copi] : null); };
+  verif('F21 : avion changé à l’étape 2 → étape 1 inchangée, étape 3 mise à jour, seul l’avion recopié', await carnets6(), [['999', 'ZZZ'], ['998', 'ZZZ'], ['998', 'YYY']]);
+  const id3 = (await base6()).fiches.find((f) => f.etape === '3').id;
+  await majBase6({ id: id3, envoyeLe: '2030-03-03T15:00:00.000Z' });
+  await recharger6();
+  await ouvrirCarnet6(1);
+  await pg6.fill('#carnet-avion', '997');
+  await pg6.tap('#carnet-regles [data-v="VFR"]');
+  await fermerCarnet6();
+  const b6f = await base6();
+  verif('F21 : étape 3 déjà envoyée → inchangée', b6f.fiches.find((f) => f.id === id3).carnet.avion, '998');
+  await recharger6();
+  await ouvrirCarnet6(1);
+  verif('F21 : valeurs enregistrées dès la saisie (après rechargement)', await volet6(), ['997', 'ZZZ', 'ESSAI']);
+  await fermerCarnet6();
+  await ctx6.close();
 
   verif('Aucun appel réseau extérieur', exterieures, []);
   await nav.close(); srv.close();

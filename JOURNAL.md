@@ -68,3 +68,22 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   existante sans toucher aux saisies.
 - Barre : ne déborde plus en portrait (corbeille et menu toujours visibles).
 - Nouveau cache hors ligne.
+
+## v1.6 — 7 décembre 2026
+- Réimport d'un log modifié du même vol (même date, départ, arrivée) : même PDF → « Log déjà importé » ; PDF
+  différent → fenêtre « Mettre à jour la fiche ? » avec la liste des changements (« FL 180 → 230 »), boutons
+  Mettre à jour / Créer une nouvelle fiche / Annuler ; plusieurs fiches du même trajet ce jour-là → l'appli demande
+  laquelle. La mise à jour remplace les valeurs du log (et le PDF du bouton LOG) et garde tout ce qui a été tapé
+  (étape, PAX, SLOT, cases jaunes et vertes, FRET, mini décollage tapé, notes, Carnet de vol et sa marque « envoyé ») ;
+  si le vol a déjà été envoyé au Carnet, un avertissement dit qu'un nouvel envoi remplacera l'ancien.
+  (v1.5 : un log du même vol avec la même ETD était ignoré même modifié ; avec une autre ETD, nouvelle fiche.)
+- Notes : tous les espaces tapés sont gardés (écran, rechargement, copier / coller, PDF à la même largeur) ; dans les
+  notes, le raccourci iOS « deux espaces → . » est annulé (deux espaces restent deux espaces).
+- Écart carburant « Δ » au-dessus de l'ovale du délestage (redessiné, « Kg » fixe) : consommé réel − délestage,
+  rouge si négatif, bleu sinon, signe toujours affiché ; rien si la case verte ou le délestage manque.
+- Mini décollage rempli par défaut depuis le log (« Min required » du tableau FUEL, OACI = destination), en rouge ;
+  toujours modifiable, une valeur tapée n'est jamais écrasée (même par un réimport).
+- SLOT en rouge manuscrit (Patrick Hand, faux gras), centré.
+- Carnet de vol par étape : chaque fiche garde ses valeurs ; à la première ouverture, celles de l'étape précédente ;
+  un champ changé est recopié sur les étapes suivantes (jamais les précédentes, jamais une étape déjà envoyée).
+- Nouveau cache hors ligne.

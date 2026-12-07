@@ -60,6 +60,7 @@
         <rect x="0" y="0" width="827" height="1169.6" fill="#ffffff"/>
         <image href="img/fond-fiche.png" x="0" y="0" width="827" height="630"/>
         <line class="limite-notes" x1="0" y1="1150" x2="827" y2="1150"/>
+        <g id="calque-formes"></g>
         <g id="calque-manquants"></g>
         <g id="calque-textes"></g>
         <g id="calque-zones"></g>
@@ -199,6 +200,17 @@
         <button type="button" id="confirmer-non" class="bouton">Annuler</button>
         <button type="button" id="confirmer-oui" class="bouton danger">Confirmer</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Choix (réimport d'un log, fiche à mettre à jour) -->
+  <div id="dlg-choix" class="fond-dialogue" hidden>
+    <div class="dialogue dialogue-choix" role="dialog" aria-modal="true" aria-labelledby="choix-titre">
+      <h2 id="choix-titre">Choisir</h2>
+      <p id="choix-texte"></p>
+      <ul id="choix-liste" class="choix-liste" hidden></ul>
+      <p id="choix-avis" class="choix-avis" hidden></p>
+      <div id="choix-boutons" class="boutons"></div>
     </div>
   </div>
 

@@ -23,6 +23,9 @@ const STYLE = {
   prevu: { police: 'bo', couleur: VIOLET },
   rouge: { police: 'hb', couleur: ROUGE },
   main: { police: 'ph', couleur: NOIR, contour: 0.9 }, // Patrick Hand + faux gras (contour 0,9 pt)
+  mainRouge: { police: 'ph', couleur: ROUGE, contour: 0.9 }, // v1.6 : SLOT manuscrit rouge
+  prevuRouge: { police: 'bo', couleur: ROUGE }, // v1.6 : mini décollage (Black Ops One rouge)
+  normal: { police: 'h', couleur: NOIR }, // libellé « Kg » de l'ovale redessiné
 };
 
 // Champs remplissables.
@@ -43,7 +46,7 @@ export const CHAMPS = [
   { cle: 'tempsVol', libelle: 'Temps de vol (h, dixièmes)', source: 'log', type: 'dixieme', zone: [332, 374, 135, 46] },
   { cle: 'etd', libelle: 'Heure de départ UTC', source: 'log', type: 'heure', zone: [7, 427, 136, 49] },
   { cle: 'eta', libelle: 'Heure d’arrivée UTC', source: 'log', type: 'heure', zone: [656, 424, 134, 46] },
-  { cle: 'conso', libelle: 'Consommation d’étape (kg)', source: 'log', type: 'carburant', zone: [329, 542, 142, 50] },
+  { cle: 'conso', libelle: 'Délestage prévu (kg)', source: 'log', type: 'carburant', zone: [327.5, 555, 145, 52.5] }, // ovale redessiné (v1.6)
   // Ovales de droite : en HAUT le carburant à l'atterrissage, en BAS le carburant au décollage
   // (« il reste X kg à l'atterrissage si Y kg au décollage »).
   { cle: 'fuelLdg', libelle: 'Carburant à l’atterrissage (kg)', source: 'log', type: 'carburant', zone: [658, 478, 136, 46] },
@@ -107,7 +110,60 @@ export function calculs(f) {
   const fa = /^\d+$/.test(f.fuelArr || '') ? +f.fuelArr : null;
   c.consoReelleInvalide = fd !== null && fa !== null && fa > fd;
   c.consoReelle = fd !== null && fa !== null && fa <= fd ? String(fd - fa) : '';
+  // Δ = consommé réel − délestage prévu (rien si l'un des deux manque).
+  c.delta = c.consoReelle !== '' && /^\d+$/.test(f.conso || '') ? +c.consoReelle - +f.conso : null;
   return c;
+}
+
+// « Δ -99 kg » : signe toujours affiché.
+export const texteDelta = (d) => (d === null ? '' : `${d > 0 ? '+' : ''}${d} kg`);
+export const DELTA = { x: 400, base: 546, taille: 15 }; // centré sur x = 400, Helvetica-Bold 15 pt
+// Ovale du délestage prévu (v1.6) : l'ovale imprimé du modèle est effacé et redessiné 15 unités plus bas.
+export const OVALE_DELESTAGE = { effacer: [322, 536, 156, 61], cx: 400, cy: 581.25, rx: 72.5, ry: 26.25, trait: 1 };
+
+// Triangle « Δ » dessiné (Helvetica n'a pas ce caractère) : contour épais = triangle extérieur moins triangle
+// intérieur (tracé en sens inverse), rempli. Même tracé à l'écran (SVG) et dans le PDF.
+function cheminDelta(x0, base, taille) {
+  const h = (taille * 0.72) / S; // hauteur des capitales
+  const l = (taille * 0.68) / S;
+  const e = (taille * 0.13) / S; // épaisseur du trait (gras)
+  const A = [x0, base], B = [x0 + l / 2, base - h], C = [x0 + l, base];
+  // Triangle intérieur = réduction autour du centre du cercle inscrit : trait d'épaisseur e sur les 3 côtés.
+  const cote = Math.hypot(l / 2, h);
+  const per = (l + 2 * cote) / 2;
+  const r = (l * h) / 2 / per;
+  const I = [x0 + l / 2, base - r];
+  const k = Math.max(0, (r - e) / r);
+  const int = [A, C, B].map(([x, y]) => [I[0] + k * (x - I[0]), I[1] + k * (y - I[1])]); // sens inverse
+  const pts = (t) => t.map(([x, y], n) => `${n ? 'L' : 'M'}${x.toFixed(3)} ${y.toFixed(3)}`).join(' ') + ' Z';
+  return { d: `${pts([A, B, C])} ${pts(int)}`, largeur: l };
+}
+
+// Formes dessinées par l'appli par-dessus le modèle : { type: 'rect' | 'ellipse' | 'chemin', ... } en unités 827.
+export function formesFiche(f) {
+  const o = OVALE_DELESTAGE;
+  const [ex, ey, el, eh] = o.effacer;
+  const out = [
+    { type: 'rect', x: ex, y: ey, l: el, h: eh, remplissage: '#ffffff' },
+    { type: 'ellipse', cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, trait: NOIR, epaisseur: o.trait },
+  ];
+  const d = f ? calculs(f).delta : null;
+  if (d !== null) {
+    const g = placementDelta(d);
+    out.push({ type: 'chemin', d: cheminDelta(g.xTriangle, DELTA.base, DELTA.taille).d, remplissage: g.couleur, cle: 'delta' });
+  }
+  return out;
+}
+
+// Position du triangle et du texte pour que l'ensemble « Δ -99 kg » soit centré sur x = 400.
+function placementDelta(d) {
+  const t = texteDelta(d);
+  const lt = cheminDelta(0, 0, DELTA.taille).largeur;
+  const esp = largeur(' ', 'hb', DELTA.taille) / S;
+  const lx = largeur(t, 'hb', DELTA.taille) / S;
+  const total = lt + esp + lx;
+  const xTriangle = DELTA.x - total / 2;
+  return { t, xTriangle, xTexte: xTriangle + lt + esp, couleur: d < 0 ? ROUGE : BLEU };
 }
 
 // « 40+250 » → « 40 + 250 = 290 kg » ; « 250 » → « 250 kg ».
@@ -118,6 +174,7 @@ export function texteFret(v) {
   return `${vals.join(' + ')} = ${vals.reduce((a, b) => a + b, 0)} kg`;
 }
 
+export const SLOT_BASE = [352, 400]; // lignes de base des deux cases SLOT
 export const FRET_LARGEUR_MAX = 226; // unités 827
 export const FRET_TAILLE = 24;
 export const FRET_TAILLE_MIN = 10;
@@ -127,6 +184,7 @@ export const FRET_TAILLE_MIN = 10;
 // L'alignement (g / d / c) est calculé ici avec les mesures des polices : écran et PDF identiques.
 export function textesFiche(f) {
   const out = [];
+  const posee = (t, x, y, taille, style) => ({ t, x, y, taille, police: style.police, couleur: style.couleur, contour: style.contour || 0, largeur: largeur(t, style.police, taille) / S });
   const pose = (cle, t, x, y, taille, align, style = STYLE.bleu) => {
     if (t === '' || t == null) return;
     const texte = String(t);
@@ -156,11 +214,17 @@ export function textesFiche(f) {
   pose('eta', ah, 714, 459.4, 24, 'd');
   pose('eta', am, 731, 459.4, 24, 'g');
   // Carburant PRÉVU : violet, Black Ops One 22 pt
-  pose('conso', f.conso, 438, 577.4, 22, 'd', STYLE.prevu);
+  pose('conso', f.conso, 431, 591.4, 22, 'd', STYLE.prevu); // ovale redessiné (v1.6), centré par mesure (596 → 591,4)
+  out.push({ ...posee('Kg', 436, 592, 13, STYLE.normal), cle: 'consoKg', fixe: true });
+  if (c.delta !== null) {
+    const g = placementDelta(c.delta);
+    pose('delta', g.t, g.xTexte, DELTA.base, DELTA.taille, 'g', { police: 'hb', couleur: g.couleur });
+  }
   pose('fuelLdg', f.fuelLdg, 759, 510.7, 22, 'd', STYLE.prevu); // ovale du haut
   pose('fuelTO', f.fuelTO, 756, 592, 22, 'd', STYLE.prevu); // ovale du bas
-  pose('miniKg', f.miniKg, 111, 518, 22, 'd', STYLE.prevu);
-  pose('miniCode', f.miniCode, 78, 597.4, 22, 'c', STYLE.prevu);
+  // Mini décollage (v1.6 : rouge ; rempli par défaut depuis le log : « Min required » et destination)
+  pose('miniKg', f.miniKg, 111, 518, 22, 'd', STYLE.prevuRouge);
+  pose('miniCode', f.miniCode, 78, 597.4, 22, 'c', STYLE.prevuRouge);
   // PAX, cadre bleu (2 + n), POB (cadre + 2)
   pose('pax', f.pax, 608, 127, 20, 'c');
   pose('paxTotal', c.paxTotal, 707, 118, 24, 'c');
@@ -173,13 +237,13 @@ export function textesFiche(f) {
     // Centré dans la case : ligne de base 187,1 en 24 pt (mesuré : 185,1 en 19,9 pt) ; elle remonte quand la taille diminue.
     pose('fret', tf, 677, 187.1 - (FRET_TAILLE - taille) * 0.36 / S, taille, 'c');
   }
-  // SLOT (rouge)
+  // SLOT (v1.6) : écriture manuscrite rouge (Patrick Hand faux gras) 28 pt, le « H » imprimé entre les deux
   const [s1h, s1m] = decouperHeure(f.slot1);
-  pose('slot1', s1h, 67, 350, 24, 'd', STYLE.rouge);
-  pose('slot1', s1m, 84, 350, 24, 'g', STYLE.rouge);
+  pose('slot1', s1h, 64, SLOT_BASE[0], 28, 'd', STYLE.mainRouge);
+  pose('slot1', s1m, 87, SLOT_BASE[0], 28, 'g', STYLE.mainRouge);
   const [s2h, s2m] = decouperHeure(f.slot2);
-  pose('slot2', s2h, 67, 398.7, 24, 'd', STYLE.rouge);
-  pose('slot2', s2m, 84, 398.7, 24, 'g', STYLE.rouge);
+  pose('slot2', s2h, 64, SLOT_BASE[1], 28, 'd', STYLE.mainRouge);
+  pose('slot2', s2m, 87, SLOT_BASE[1], 28, 'g', STYLE.mainRouge);
   // Cases jaunes : heures bloc réelles + temps calculé (Patrick Hand 30 pt, faux gras)
   const [bdh, bdm] = decouperHeure(f.blocDep);
   pose('blocDep', bdh, 231, 459.7, 30, 'd', STYLE.main);

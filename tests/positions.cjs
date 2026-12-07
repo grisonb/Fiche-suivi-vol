@@ -34,11 +34,12 @@ async function mesurerPositions(pg, { vrai, echec, fichier }) {
     const px = (img, x, y) => { const i = (y * W + x) * 4; return [img.data[i], img.data[i + 1], img.data[i + 2]]; };
     const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
     const groupes = {};
-    for (const t of fiche.textesFiche(pleine)) (groupes[t.cle] = groupes[t.cle] || []).push(t);
+    for (const t of fiche.textesFiche(pleine)) if (!t.fixe) (groupes[t.cle] = groupes[t.cle] || []).push(t);
     const sansCase = ['altCode', 'altDist', 'altFuel', 'pax'];
     const res = [];
     for (const [cle, ts] of Object.entries(groupes)) {
-      const x0 = Math.floor(Math.min(...ts.map((t) => t.x)) * pxU) - 4, x1 = Math.ceil(Math.max(...ts.map((t) => t.x + t.largeur)) * pxU) + 4;
+      let x0 = Math.floor(Math.min(...ts.map((t) => t.x)) * pxU) - 4, x1 = Math.ceil(Math.max(...ts.map((t) => t.x + t.largeur)) * pxU) + 4;
+      if (cle === 'delta') { x0 = Math.floor(320 * pxU); x1 = Math.ceil(480 * pxU); } // triangle Δ compris
       const y0 = Math.floor(Math.min(...ts.map((t) => t.y - t.taille * 1.05 / fiche.S)) * pxU), y1 = Math.ceil(Math.max(...ts.map((t) => t.y + t.taille * 0.3 / fiche.S)) * pxU);
       let it = 1e9, ib = -1, il = 1e9, ir = -1;
       for (let y = Math.max(0, y0); y <= y1; y++) for (let x = Math.max(0, x0); x <= x1; x++) {
@@ -91,6 +92,13 @@ async function mesurerPositions(pg, { vrai, echec, fichier }) {
   const decentres = [];
   for (const m of mesures) {
     if (m.erreur) { ko++; console.log(`KO  Position ${m.cle} : ${m.erreur}`); continue; }
+    if (m.cle === 'delta') {
+      // « Δ -99 kg » entre la case verte du milieu et l'ovale du délestage : centré sur x = 400, sans rien toucher.
+      const ok = Math.abs(m.centreX - 400) <= 1.5 && m.ecartHaut !== null && m.ecartHaut >= 2 && m.ecartBas !== null && m.ecartBas >= 2;
+      lignesRapport.push(`delta ; ${m.ecartHaut} ; ${m.ecartBas} ; ${m.ecartHaut !== null && m.ecartBas !== null ? +(m.ecartHaut - m.ecartBas).toFixed(1) : '-'} ; - ; - ; ${ok ? 'centré entre la case verte et l’ovale' : 'MAL PLACÉ'} ; centre x ${m.centreX} (visé 400), encre x ${m.encre[0]} à ${m.encre[2]}`);
+      vrai('Position delta (Δ) : centré sur 400, entre la case verte et l’ovale', ok, `centre x ${m.centreX}, haut ${m.ecartHaut}, bas ${m.ecartBas}`);
+      continue;
+    }
     if (m.cle === 'jour') {
       // « J.2 » au-dessus de la case d'étape : centré sur x = 402, sans toucher la case.
       const ok = Math.abs(m.centreX - 402) <= 1 && m.ecartBas !== null && m.ecartBas >= 2;

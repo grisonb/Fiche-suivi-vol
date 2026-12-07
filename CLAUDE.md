@@ -23,10 +23,14 @@ sur appui du bouton, et lecture de la liste des missions. Aucun autre appel rés
 
 ## Organisation
 - `index.html`, `css/app.css`, `js/app.js` : interface (fiche en SVG, saisies, fenêtre carburant G/D/Total).
-- `js/analyse.js` : lecture du log (par libellés). `js/fiche.js` : champs, mise en page, calculs (PAX, POB, temps bloc, conso réelle).
+- `js/analyse.js` : lecture du log (par libellés). `js/fiche.js` : champs, mise en page, calculs (PAX, POB, temps bloc, conso réelle,
+  écart Δ) ; `formesFiche` = formes dessinées par-dessus le modèle (ovale du délestage redessiné, triangle Δ), écran et PDF.
 - `js/polices.js` : polices (Helvetica, Black Ops One, Patrick Hand), mesures et incorporation dans le PDF.
 - `js/notes.js` (modèle, mise en page, PDF) et `js/notes-ui.js` (tracé, déplacement, éditeur, guides, copier/coller) : notes.
-- `js/carnet.js` : volet Carnet de vol (réglages, valeurs gardées, envoi, missions).
+- `js/carnet.js` : volet Carnet de vol (réglages, valeurs gardées, envoi, missions). Valeurs par étape (`f.carnet`) :
+  reprises de l'étape précédente à la première ouverture, un changement est recopié sur les étapes suivantes non envoyées.
+- `js/reimport.js` : réimport d'un log du même vol (date + départ + arrivée) : liste des changements, mise à jour
+  qui garde les saisies ; mini décollage par défaut (`miniKgAuto` / `miniCodeAuto` = valeur venue du log, non tapée).
 - `js/clavier.js` : partie visible de l'écran (visualViewport) quand le clavier est ouvert ; fenêtres et barre des notes
   s'y placent. Les tests simulent le clavier avec `window.__vueTest = { offsetTop, height }` + l'événement `fsv-vue`.
 - `js/impression.js` : PDF A4 paysage, 2 fiches par feuille (réduction 70,71 %).

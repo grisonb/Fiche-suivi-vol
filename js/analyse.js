@@ -121,6 +121,9 @@ export function analyserLog(elements) {
   const taxi = valeurLigneCarburant(ls, 'Taxi', iFuel);
   const total = valeurLigneCarburant(ls, 'Total', iFuel);
   if (taxi && total) c.fuelTO = String(total.valeur - taxi.valeur);
+  // Mini décollage par défaut (v1.6) : ligne « Min required » du tableau FUEL, valeur prise telle quelle.
+  const minReq = valeurLigneCarburant(ls, 'Min required', iFuel);
+  if (minReq) c.miniKg = String(minReq.valeur);
   const atterr = valeurLigneCarburant(ls, 'Landing', iFuel);
   if (atterr) c.fuelLdg = String(atterr.valeur);
   const ligneAltFuel = ls.slice(iFuel).find((l) => /^Alternate Fuel\b/i.test(l.texte));
@@ -164,7 +167,9 @@ export function analyserLog(elements) {
   const champs = {};
   for (const k of CHAMPS_LOG) champs[k] = c[k] ?? '';
   const manquants = CHAMPS_LOG.filter((k) => !champs[k]);
-  return { champs, manquants };
+  // Valeurs par défaut des cases « Mini Décollage pour » : kg = « Min required », OACI = destination.
+  const defauts = { miniKg: c.miniKg || '', miniCode: c.arr || '' };
+  return { champs, manquants, defauts };
 }
 
 // Extraction du texte d'un PDF avec pdf.js (navigateur ou Node).

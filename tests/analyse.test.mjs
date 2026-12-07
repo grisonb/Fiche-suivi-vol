@@ -4,7 +4,9 @@ import path from 'node:path';
 import * as pdfjs from '../node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { analyserLog, lireElementsPdf, dixiemesDHeure } from '../js/analyse.js';
 import { normaliser, calculs, texteFret, minutesEnDixiemes, numeroterEtapes } from '../js/fiche.js';
-import { messageErreur } from '../js/carnet.js';
+import { messageErreur, carnetDeFiche, etapePrecedente, propagerCarnet } from '../js/carnet.js';
+import { changementsLog, appliquerLog, texteChangement, memeVol, defautsMini } from '../js/reimport.js';
+import { texteDelta } from '../js/fiche.js';
 
 let ko = 0;
 const verif = (nom, obtenu, attendu) => {
@@ -87,17 +89,52 @@ verif('NAS 405', /méthode/.test(messageErreur('methode', 405)), true);
 verif('NAS 500', /stockage/.test(messageErreur('stockage', 500)), true);
 verif('NAS 429', /Trop d’essais/.test(messageErreur('trop-d-essais', 429)), true);
 
+// v1.6 F18 : écart carburant Δ = consommé réel − délestage
+verif('Δ 1250 / 1349', [calculs({ fuelDep: '3000', fuelArr: '1750', conso: '1349' }).delta, texteDelta(-99)], [-99, '-99 kg']);
+verif('Δ 1400 / 1349', [calculs({ fuelDep: '3000', fuelArr: '1600', conso: '1349' }).delta, texteDelta(51)], [51, '+51 kg']);
+verif('Δ égal', [calculs({ fuelDep: '3000', fuelArr: '1651', conso: '1349' }).delta, texteDelta(0)], [0, '0 kg']);
+verif('Δ case verte vide / délestage absent', [calculs({ fuelDep: '3000', conso: '1349' }).delta, calculs({ fuelDep: '3000', fuelArr: '1750' }).delta, texteDelta(null)], [null, null, '']);
+
+// v1.6 F16 / F19 : réimport (données fictives)
+{
+  const f = { date: '03/03/2030', dep: 'PPPP', arr: 'QQQQ', etd: '0700', fl: '180', nm: '300', conso: '1349', pax: '3', slot1: '0930', fret: '40', notes: [{ runs: [{ t: 'a   b' }] }],
+    carnet: { avion: '999', envoyeLe: '2030-03-03T12:00:00.000Z' }, ...defautsMini({ miniKg: '2100', miniCode: 'QQQQ' }) };
+  f.miniKg = '2500'; f.miniKgAuto = false; // tapé à la main
+  const champs = { date: '03/03/2030', dep: 'PPPP', arr: 'QQQQ', etd: '0700', fl: '230', nm: '', conso: '1600' };
+  verif('Réimport : même vol', [memeVol(f, champs), memeVol(f, { ...champs, arr: 'RRRR' })], [true, false]);
+  const ch = changementsLog(f, champs, { miniKg: '2200', miniCode: 'TTTT' });
+  verif('Réimport : changements (valeur absente ignorée, mini tapé gardé)', ch.map(texteChangement), ['FL 180 → 230', 'Délestage 1349 → 1600', 'Mini décollage pour QQQQ → TTTT']);
+  appliquerLog(f, champs, { miniKg: '2200', miniCode: 'TTTT' }, 'cle-nouvelle');
+  verif('Réimport : valeurs du log remplacées, saisies gardées', [f.fl, f.nm, f.conso, f.miniKg, f.miniCode, f.pax, f.slot1, f.fret, f.notes[0].runs[0].t, f.carnet.envoyeLe, f.log],
+    ['230', '300', '1600', '2500', 'TTTT', '3', '0930', '40', 'a   b', '2030-03-03T12:00:00.000Z', 'cle-nouvelle']);
+}
+
+// v1.6 F21 : Carnet de vol par étape
+{
+  const e = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  carnetDeFiche(e[0]); Object.assign(e[0].carnet, { avion: '999', copi: 'ZZZ' });
+  carnetDeFiche(e[1], etapePrecedente(e, 1));
+  carnetDeFiche(e[2], etapePrecedente(e, 2));
+  e[2].carnet.copi = 'YYY';
+  verif('Carnet : reprise de l’étape précédente', [e[1].carnet.avion, e[2].carnet.avion], ['999', '999']);
+  e[1].carnet.avion = '998';
+  verif('Carnet : recopie vers l’avant (seul le champ modifié)', [propagerCarnet(e, 1, { avion: '998' }).length, e.map((x) => [x.carnet.avion, x.carnet.copi])], [1, [['999', 'ZZZ'], ['998', 'ZZZ'], ['998', 'YYY']]]);
+  e[2].carnet.envoyeLe = '2030-03-03T15:00:00.000Z';
+  verif('Carnet : étape envoyée jamais modifiée', [propagerCarnet(e, 1, { avion: '997' }).length, e[2].carnet.avion], [0, '998']);
+}
+
 // Log d'exemple (fichier privé, non versionné)
 const LOG = path.resolve('donnees-privees/navlog-exemple.pdf');
 if (!fs.existsSync(LOG) || !fs.existsSync(path.resolve('donnees-privees/attendu.json'))) {
   console.log('(log d’exemple absent : test du log ignoré)');
 } else {
   const els = await lireElementsPdf(pdfjs, new Uint8Array(fs.readFileSync(LOG)));
-  const { champs, manquants } = analyserLog(els);
+  const { champs, manquants, defauts } = analyserLog(els);
   // Valeurs attendues : fichier privé lui aussi (aucune donnée de vol dans le dépôt).
   const attendu = JSON.parse(fs.readFileSync(path.resolve('donnees-privees/attendu.json'), 'utf8'));
   for (const k of Object.keys(attendu)) verif(`Log : ${k}`, champs[k], attendu[k]);
   verif('Log : champs manquants', manquants, []);
+  verif('Log : mini décollage par défaut (OACI = destination, kg lu)', [defauts.miniCode === attendu.arr, /^\d+$/.test(defauts.miniKg || '')], [true, true]);
 }
 console.log(ko ? `\n${ko} échec(s)` : '\nTous les tests de l’analyseur sont OK');
 process.exit(ko ? 1 : 0);

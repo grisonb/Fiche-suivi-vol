@@ -73,7 +73,9 @@ body {
 .page { position: relative; width: 100%; max-width: 1400px; margin: 0 auto; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.15); }
 .fiche { width: 100%; height: auto; display: block; -webkit-touch-callout: none; }
 .espace-clavier { height: 0; }
-.fiche .texte { font-kerning: none; }
+.fiche .texte { font-kerning: none; white-space: pre; }
+/* Notes : tous les espaces tapés gardés à l'écran (sinon le SVG en fusionne plusieurs en un seul). */
+.texte-note { white-space: pre; }
 .fiche .zone { fill: transparent; cursor: pointer; }
 .fiche .zone:active { fill: rgba(29, 78, 216, .12); }
 .fiche .manquant { fill: rgba(255, 140, 0, .10); stroke: var(--orange); stroke-width: 4; }
@@ -269,3 +271,10 @@ body.visionneuse-ouverte { overflow: hidden; }
   .indication { min-width: 92px; font-size: 16px; }
   #btn-coller-toutes { white-space: normal; line-height: 1.1; max-width: 118px; font-size: 13px; flex-shrink: 1; }
 }
+
+/* v1.6 : fenêtre de choix (réimport d'un log modifié) */
+.dialogue-choix { width: min(94vw, 560px); max-height: calc(var(--vv-hauteur, 100vh) - 24px); overflow: auto; }
+.choix-liste { margin: 0 0 12px; padding: 8px 12px 8px 30px; background: #f2f5fb; border-radius: 10px; font-size: 17px; font-weight: 600; color: var(--bleu); }
+.choix-liste li { margin: 3px 0; }
+.choix-avis { font-size: 14px !important; color: #5b6378; }
+#choix-boutons .bouton { min-height: 48px; }

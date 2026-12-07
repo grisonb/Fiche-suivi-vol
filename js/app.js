@@ -1,7 +1,7 @@
 // Fiche de suivi de vol — application principale. Tout se passe dans le navigateur.
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
-import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, champ, textesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -9,6 +9,7 @@ import * as stock from './stockage.js';
 import * as notesUI from './notes-ui.js';
 import * as carnet from './carnet.js';
 import * as clavier from './clavier.js';
+import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini } from './reimport.js';
 import { ouvrirVisionneuse, installerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +37,8 @@ async function trierEtNumeroter() {
 const manquants = (f) => CHAMPS_LOG.filter((k) => !f[k]);
 const etiquette = (f) => `${f.dep || '????'} – ${f.arr || '????'}`;
 const ficheCourante = () => fiches[index] || null;
+// Volet Carnet de vol d'une fiche (à la première ouverture : valeurs de l'étape précédente).
+const carnetDe = (f) => carnet.carnetDeFiche(f, carnet.etapePrecedente(fiches, fiches.indexOf(f)));
 const lireOctets = async (chemin) => new Uint8Array(await (await fetch(chemin)).arrayBuffer());
 
 let minuterieMessage = null;
@@ -106,6 +109,14 @@ function afficher() {
   majMarqueCarnet();
   notesUI.rendreNotes();
   if (!f) return;
+  // Formes dessinées par l'appli (ovale du délestage redessiné, triangle Δ) : mêmes tracés que dans le PDF.
+  const gf = $('calque-formes');
+  gf.replaceChildren();
+  for (const o of formesFiche(f)) {
+    if (o.type === 'rect') el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.remplissage }, gf);
+    else if (o.type === 'ellipse') el('ellipse', { cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, fill: 'none', stroke: o.trait, 'stroke-width': (o.epaisseur / S).toFixed(3) }, gf);
+    else if (o.type === 'chemin') el('path', { d: o.d, fill: o.remplissage, 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
+  }
   for (const t of textesFiche(f)) {
     const attrs = {
       x: t.x.toFixed(3), y: t.y, 'font-size': (t.taille / S).toFixed(3), class: 'texte', 'data-cle': t.cle,
@@ -113,7 +124,7 @@ function afficher() {
     };
     if (t.contour) Object.assign(attrs, { stroke: t.couleur, 'stroke-width': (t.contour / S).toFixed(3), 'stroke-linejoin': 'miter' });
     const e = el('text', attrs, gt);
-    e.setAttribute('xml:space', 'preserve');
+    e.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
     e.textContent = t.t;
   }
   const orange = manquants(f).map((k) => [k, champ(k).zone]);
@@ -211,6 +222,8 @@ async function poserValeur(cle, valeur) {
   if (!f) return;
   f[cle] = valeur;
   const id = f.id;
+  // Mini décollage tapé à la main : jamais remplacé par un log réimporté.
+  if (cle === 'miniKg' || cle === 'miniCode') f[`${cle}Auto`] = false;
   // Étape tapée à la main : gardée telle quelle ; effacée : redevient automatique.
   if (cle === 'etape') f.etapeManuelle = valeur !== '';
   let renumerotees = [];
@@ -324,58 +337,108 @@ async function pdfjs() {
   return pdfjsModule;
 }
 
+// Fenêtre de choix dans l'appli (pas de confirm() du navigateur) : renvoie la valeur du bouton touché.
+// boutons : [{ v, libelle, classe }] ; liste : lignes affichées sous le texte ; avis : avertissement en dessous.
+function choisir(titre, texte, { liste = [], avis = '', boutons }) {
+  return new Promise((ok) => {
+    $('choix-titre').textContent = titre;
+    $('choix-texte').textContent = texte;
+    const ul = $('choix-liste');
+    ul.replaceChildren(...liste.map((l) => { const li = document.createElement('li'); li.textContent = l; return li; }));
+    ul.hidden = !liste.length;
+    $('choix-avis').textContent = avis;
+    $('choix-avis').hidden = !avis;
+    const zone = $('choix-boutons');
+    zone.replaceChildren();
+    const fin = (v) => { $('dlg-choix').hidden = true; zone.replaceChildren(); ok(v); };
+    for (const b of boutons) {
+      const e = document.createElement('button');
+      e.type = 'button';
+      e.className = `bouton ${b.classe || ''}`.trim();
+      e.textContent = b.libelle;
+      e.dataset.v = b.v;
+      e.addEventListener('click', () => fin(b.v));
+      zone.appendChild(e);
+    }
+    $('dlg-choix').hidden = false;
+  });
+}
+
+const etiquetteEtape = (f) => `Étape ${f.etape || '?'} — ETD ${f.etd ? `${f.etd.slice(0, 2)}:${f.etd.slice(2)}` : '?'}`;
+
 async function importer(fichiers) {
   if (!fichiers.length) return;
   message(`Lecture de ${fichiers.length} log(s)…`);
   const lib = await pdfjs();
   const ajoutees = [];
   const erreurs = [];
-  const doublons = [];
-  const logsGardes = [];
+  const dejaImportes = [];
+  const misesAJour = [];
+  const nouvelleFiche = async (champs, defauts, cleLog, pdfGarde) => {
+    await stock.enregistrerLog(cleLog, pdfGarde);
+    const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', ...defautsMini(defauts), notes: [], log: cleLog };
+    fiches.push(f);
+    ajoutees.push(f);
+    await enregistrer(f);
+  };
   for (const fic of fichiers) {
     try {
       const octets = new Uint8Array(await fic.arrayBuffer());
       const pdfGarde = octets.slice(); // copie : pdf.js « consomme » les octets qu'on lui donne
       const els = await lireElementsPdf(lib, octets);
-      const { champs, manquants: m } = analyserLog(els);
+      const { champs, manquants: m, defauts } = analyserLog(els);
       if (m.length === CHAMPS_LOG.length) { erreurs.push(`${fic.name} : ce n’est pas un log de nav reconnu`); continue; }
-      const dup = fiches.find((x) => champs.dep && x.dep === champs.dep && x.arr === champs.arr && x.date === champs.date && x.etd === champs.etd);
       // PDF d'origine gardé dans l'iPad (IndexedDB), sous son empreinte : un même log n'est gardé qu'une fois.
       const cleLog = await stock.empreinte(pdfGarde);
-      if (dup) {
-        if (!dup.log) {
-          // Fiche importée avant la v1.5 : le log réimporté est gardé avec elle (saisies et notes inchangées).
-          await stock.enregistrerLog(cleLog, pdfGarde);
-          dup.log = cleLog;
-          await enregistrer(dup);
-          logsGardes.push(etiquette(champs));
-        } else doublons.push(etiquette(champs));
-        continue;
+      // Log strictement identique (même empreinte) déjà importé : rien ne change.
+      if (fiches.some((x) => x.log === cleLog)) { dejaImportes.push(etiquette(champs)); continue; }
+      // Même vol = même date + même départ + même arrivée.
+      const memes = fiches.filter((x) => memeVol(x, champs));
+      if (!memes.length) { await nouvelleFiche(champs, defauts, cleLog, pdfGarde); continue; }
+      let cible = memes[0];
+      if (memes.length > 1) {
+        const v = await choisir('Quelle fiche mettre à jour ?', `Plusieurs fiches pour ${etiquette(champs)} le ${champs.date}. Le log ${fic.name} concerne laquelle ?`, {
+          boutons: [...memes.map((x) => ({ v: x.id, libelle: etiquetteEtape(x) })), { v: 'nouvelle', libelle: 'Créer une nouvelle fiche' }, { v: 'annuler', libelle: 'Annuler' }],
+        });
+        if (v === 'annuler') continue;
+        if (v === 'nouvelle') { await nouvelleFiche(champs, defauts, cleLog, pdfGarde); continue; }
+        cible = memes.find((x) => x.id === v);
       }
+      const ch = changementsLog(cible, champs, defauts);
+      const envoye = cible.carnet && cible.carnet.envoyeLe;
+      const v = await choisir('Mettre à jour la fiche ?', `${etiquette(cible)} du ${cible.date} (${etiquetteEtape(cible)}) : ${ch.length ? 'le nouveau log change :' : 'aucune valeur ne change, seul le PDF du log est différent.'}`, {
+        liste: ch.map(texteChangement),
+        avis: [
+          'Vos saisies (étape, PAX, SLOT, cases jaunes et vertes, FRET, mini décollage tapé, notes, Carnet de vol) sont gardées.',
+          envoye ? 'Ce vol a déjà été envoyé au Carnet de vol : un nouvel envoi remplacera l’ancien.' : '',
+        ].filter(Boolean).join(' '),
+        boutons: [{ v: 'maj', libelle: 'Mettre à jour', classe: 'principal' }, { v: 'nouvelle', libelle: 'Créer une nouvelle fiche' }, { v: 'annuler', libelle: 'Annuler' }],
+      });
+      if (v === 'annuler') continue;
+      if (v === 'nouvelle') { await nouvelleFiche(champs, defauts, cleLog, pdfGarde); continue; }
       await stock.enregistrerLog(cleLog, pdfGarde);
-      const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', miniKg: '', miniCode: '', notes: [], log: cleLog };
-      fiches.push(f);
-      ajoutees.push(f);
-      await enregistrer(f);
+      appliquerLog(cible, champs, defauts, cleLog);
+      await enregistrer(cible);
+      misesAJour.push(cible);
     } catch (e) {
       erreurs.push(`${fic.name} : lecture impossible (${e && e.message ? e.message : e})`);
     }
   }
   await trierEtNumeroter();
+  // L'ancien PDF d'une fiche mise à jour n'est plus utilisé : retiré.
+  if (misesAJour.length) { try { await stock.nettoyerLogs(fiches); } catch (_) { /* rien à nettoyer */ } }
   notesUI.changementDeFiche();
-  if (ajoutees.length) index = fiches.indexOf(ajoutees[0]);
+  const montree = ajoutees[0] || misesAJour[0];
+  if (montree) index = fiches.indexOf(montree);
   afficher();
-  if (!ajoutees.length && logsGardes.length && !erreurs.length && !doublons.length) {
-    message(`Log conservé pour la fiche déjà présente : ${logsGardes.join(', ')}.`, 'info', 6000);
-    return;
-  }
   const parties = [];
   if (ajoutees.length) parties.push(`${ajoutees.length} log(s) importé(s).`);
+  if (misesAJour.length) parties.push(`Fiche mise à jour : ${misesAJour.map((f) => etiquette(f)).join(', ')}.`);
   const incompletes = ajoutees.filter((f) => manquants(f).length);
   if (incompletes.length) parties.push(`Champs à taper : ${incompletes.map((f) => `${etiquette(f)} (${manquants(f).map((k) => champ(k).libelle).join(', ')})`).join(' ; ')}.`);
-  if (logsGardes.length) parties.push(`Log conservé pour la fiche déjà présente : ${logsGardes.join(', ')}.`);
-  if (doublons.length) parties.push(`Déjà importé(s), ignoré(s) : ${doublons.join(', ')}.`);
+  if (dejaImportes.length) parties.push(`Log déjà importé : ${dejaImportes.join(', ')}.`);
   if (erreurs.length) parties.push(erreurs.join(' ; ') + '.');
+  if (!parties.length) { afficherMessageFiche(); return; }
   message(parties.join(' '), erreurs.length ? 'erreur' : incompletes.length ? 'alerte' : 'info', erreurs.length || incompletes.length ? 0 : 6000);
 }
 
@@ -472,7 +535,7 @@ function etatCarnet(texte, genre = '') {
 function majVoletCarnet() {
   const f = ficheCourante();
   if (!f) return;
-  const c = carnet.carnetDeFiche(f);
+  const c = carnetDe(f);
   $('carnet-vol-titre').textContent = `${etiquette(f)}${f.date ? ' du ' + f.date : ''}`;
   if (document.activeElement !== $('carnet-avion')) $('carnet-avion').value = carnet.normaliserAvion(c.avion);
   if (document.activeElement !== $('carnet-copi')) $('carnet-copi').value = c.copi || '';
@@ -496,7 +559,7 @@ function majListeMissions() {
   const f = ficheCourante();
   const liste = carnet.lireMissions();
   const recherche = $('carnet-mission').value;
-  const actuelle = f ? carnet.carnetDeFiche(f).mission : '';
+  const actuelle = f ? carnetDe(f).mission : '';
   const trouvees = carnet.filtrerMissions(liste.missions || [], recherche === actuelle && document.activeElement !== $('carnet-mission') ? '' : recherche);
   const boite = $('carnet-missions-liste');
   boite.replaceChildren();
@@ -520,9 +583,8 @@ function majListeMissions() {
 
 async function choisirMission(m) {
   const f = ficheCourante();
-  const c = carnet.carnetDeFiche(f);
+  const c = carnetDe(f);
   c.mission = m;
-  c.touche = true;
   $('carnet-mission').value = m;
   $('carnet-mission').blur();
   carnet.memoriserDefauts(c);
@@ -530,13 +592,14 @@ async function choisirMission(m) {
   majVoletCarnet();
   majListeMissions();
   await enregistrer(f);
+  for (const g of carnet.propagerCarnet(fiches, fiches.indexOf(f), { mission: m })) await enregistrer(g);
 }
 
 async function ouvrirCarnet() {
   const f = ficheCourante();
   if (!f) return;
   await notesUI.fermerEditeur();
-  carnet.preremplir(f);
+  carnetDe(f);
   delete $('carnet-etat').dataset.garde;
   $('carnet-reessayer').hidden = true;
   $('dlg-carnet').hidden = false;
@@ -552,14 +615,16 @@ async function ouvrirCarnet() {
 async function champCarnetModifie(cle, valeur) {
   const f = ficheCourante();
   if (!f) return;
-  const c = carnet.carnetDeFiche(f);
+  const c = carnetDe(f);
   c[cle] = valeur;
-  c.touche = true;
-  if (cle === 'regles') c.approches = valeur === 'VFR' ? '0' : '1';
+  const recopie = { [cle]: valeur };
+  if (cle === 'regles') recopie.approches = c.approches = valeur === 'VFR' ? '0' : '1';
   if (['avion', 'copi', 'mission'].includes(cle)) carnet.memoriserDefauts(c);
   delete $('carnet-etat').dataset.garde;
   majVoletCarnet();
   await enregistrer(f);
+  // Recopié sur les étapes suivantes (déjà ouvertes, pas encore envoyées) ; jamais sur les précédentes.
+  for (const g of carnet.propagerCarnet(fiches, fiches.indexOf(f), recopie)) await enregistrer(g);
 }
 
 async function envoyerCarnet() {
@@ -573,7 +638,7 @@ async function envoyerCarnet() {
   etatCarnet('Envoi au Carnet de vol…');
   const r = await carnet.envoyerVol(vol);
   envoiEnCours = false;
-  const c = carnet.carnetDeFiche(f);
+  const c = carnetDe(f);
   $('carnet-etat').dataset.garde = '1';
   if (r.etat === 'envoye') {
     c.envoyeLe = new Date().toISOString();
@@ -730,7 +795,7 @@ async function demarrer() {
     message('Toutes les fiches ont été effacées.', 'info', 4000);
   });
   document.addEventListener('keydown', (e) => {
-    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'fuel-split-modal'].some((id) => !$(id).hidden);
+    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'fuel-split-modal'].some((id) => !$(id).hidden);
     if (ouverts || notesUI.enEdition()) {
       if (e.key === 'Escape') { fermerSaisie(); $('dlg-pdf').hidden = true; }
       return;
