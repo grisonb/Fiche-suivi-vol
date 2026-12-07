@@ -12,8 +12,9 @@
   <!-- Réseau : uniquement l'appli elle-même, et le NAS du Carnet de vol (https) sur demande. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data: https:; object-src 'none'; base-uri 'self'; form-action 'none'">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="icones/icone-180.png">
-  <link rel="icon" href="icones/icone-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icones/app-180.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icones/app-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icones/app-192.png">
   <link rel="stylesheet" href="css/app.css">
   <script src="vendor/pdf-lib.min.js" defer></script>
   <script src="vendor/fontkit.umd.min.js" defer></script>
@@ -26,13 +27,21 @@
     <button id="btn-prec" class="bouton fleche" type="button" aria-label="Fiche précédente">&#8249;</button>
     <div id="indication" class="indication">Aucune fiche</div>
     <button id="btn-suiv" class="bouton fleche" type="button" aria-label="Fiche suivante">&#8250;</button>
+    <button id="btn-log" class="bouton" type="button" aria-label="Voir le PDF du log de la fiche">LOG</button>
     <button id="btn-coller" class="bouton" type="button" hidden>Coller</button>
     <button id="btn-coller-toutes" class="bouton" type="button" hidden>Coller sur toutes les fiches</button>
     <button id="btn-carnet" class="bouton" type="button">Carnet de vol</button>
     <span id="marque-carnet" class="marque-carnet" hidden></span>
     <!-- Message dans la barre (2 lignes au plus ; toucher = texte complet) : la fiche ne change pas de taille. -->
     <div id="message" class="message" role="status" hidden></div>
-    <button id="btn-supprimer" class="bouton discret" type="button">Supprimer la fiche</button>
+    <button id="btn-supprimer" class="bouton icone-bouton corbeille" type="button" aria-label="Supprimer la fiche" title="Supprimer la fiche">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">
+        <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3.5 6.5h17"/><path d="M9 6.5V4.2c0-.4.3-.7.7-.7h4.6c.4 0 .7.3.7.7v2.3"/>
+          <path d="M5.5 6.5l1 13.3c.1.9.8 1.7 1.8 1.7h7.4c1 0 1.7-.8 1.8-1.7l1-13.3"/><path d="M10 10.5v7M14 10.5v7"/>
+        </g>
+      </svg>
+    </button>
     <div class="menu-conteneur" id="menu-conteneur">
       <button id="btn-menu" class="bouton icone-bouton" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Menu">&#9776;</button>
       <div id="menu" class="menu" role="menu" hidden>
@@ -204,6 +213,20 @@
         <button type="button" id="pdf-partager" class="bouton principal">Partager / Imprimer</button>
       </div>
     </div>
+  </div>
+  <!-- Visionneuse plein écran du PDF d'origine du log (bouton LOG) : dans l'appli, hors ligne -->
+  <div id="visionneuse" class="visionneuse" role="dialog" aria-modal="true" aria-labelledby="visionneuse-titre" hidden>
+    <div class="visionneuse-barre">
+      <div class="visionneuse-titres">
+        <h2 id="visionneuse-titre">Log de nav</h2>
+        <span id="visionneuse-info" class="visionneuse-info"></span>
+      </div>
+      <button id="vis-moins" class="bouton" type="button" aria-label="Réduire">&minus;</button>
+      <button id="vis-zoom" class="bouton vis-zoom" type="button" aria-label="Taille normale">100 %</button>
+      <button id="vis-plus" class="bouton" type="button" aria-label="Agrandir">+</button>
+      <button id="vis-fermer" class="bouton principal vis-fermer" type="button">Fermer</button>
+    </div>
+    <div id="visionneuse-defile" class="visionneuse-defile"></div>
   </div>
 </body>
 </html>

@@ -1,5 +1,7 @@
 // Fabrique img/fond-fiche.png (moitié haute de la page 1 du modèle, zone de la fiche)
-// et les icônes PNG à partir de icones/icone.svg. Lancer avec : outils/nodew.sh outils/fabriquer-images.cjs
+// et les icônes PNG (coins carrés : l'iPad arrondit lui-même) à partir de icones/app-1024.png.
+// Lancer avec : outils/nodew.sh outils/fabriquer-images.cjs [image-source-1024.png]
+// Avec une image source : elle est réencodée dans icones/app-1024.png (sans métadonnées) avant de fabriquer les tailles.
 const fs = require('node:fs');
 const path = require('node:path');
 const { webkit, demarrerServeur, RACINE } = require('../tests/commun.cjs');
@@ -24,13 +26,30 @@ const ECHELLE = 3; // 827 unités → 2481 px
   fs.writeFileSync(path.join(RACINE, 'img/fond-fiche.png'), Buffer.from(url.split(',')[1], 'base64'));
   console.log('img/fond-fiche.png');
 
-  const svg = fs.readFileSync(path.join(RACINE, 'icones/icone.svg'), 'utf8');
-  for (const t of [180, 192, 512]) {
-    const p = await nav.newPage({ viewport: { width: t, height: t } });
-    await p.setContent(`<style>html,body{margin:0}svg{display:block;width:${t}px;height:${t}px}</style>${svg}`);
-    await p.screenshot({ path: path.join(RACINE, `icones/icone-${t}.png`) });
-    await p.close();
-    console.log(`icones/icone-${t}.png`);
+  const SOURCE = path.join(RACINE, 'icones/app-1024.png');
+  const entree = process.argv[2] ? fs.readFileSync(process.argv[2]) : fs.readFileSync(SOURCE);
+  // Réduction par moitiés successives (lissage « high ») : l'image reste nette en petit.
+  const tailles = await pg.evaluate(async ([b64, liste]) => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+    const reduire = (t) => {
+      let src = img, w = img.width;
+      while (w / 2 >= t) {
+        const c = document.createElement('canvas'); c.width = c.height = Math.round(w / 2);
+        const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
+        src = c; w = c.width;
+      }
+      const c = document.createElement('canvas'); c.width = c.height = t;
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, t, t);
+      return c.toDataURL('image/png');
+    };
+    const out = {};
+    for (const t of liste) out[t] = reduire(t);
+    return out;
+  }, [entree.toString('base64'), [1024, 512, 192, 180, 32]]);
+  for (const [t, url] of Object.entries(tailles)) {
+    if (+t === 1024 && !process.argv[2]) continue;
+    fs.writeFileSync(path.join(RACINE, `icones/app-${t}.png`), Buffer.from(url.split(',')[1], 'base64'));
+    console.log(`icones/app-${t}.png`);
   }
   await nav.close(); srv.close();
 })().catch((e) => { console.error(e); process.exit(1); });

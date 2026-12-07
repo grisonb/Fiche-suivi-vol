@@ -12,7 +12,7 @@ async function mesurerPositions(pg, { vrai, echec, fichier }) {
     const imp = await import('./js/impression.js');
     const pol = await import('./js/polices.js');
     const lire = async (c) => new Uint8Array(await (await fetch(c)).arrayBuffer());
-    const tous = await new Promise((ok) => { const r = indexedDB.open('fiche-suivi-vol', 1); r.onsuccess = () => { const q = r.result.transaction('fiches').objectStore('fiches').getAll(); q.onsuccess = () => ok(q.result); }; });
+    const tous = await new Promise((ok) => { const r = indexedDB.open('fiche-suivi-vol'); r.onsuccess = () => { const q = r.result.transaction('fiches').objectStore('fiches').getAll(); q.onsuccess = () => ok(q.result); }; });
     const pleine = tous.find((f) => f.fuelDep);
     const vide = { id: 'vide' };
     const modele = await lire('modele/modele.pdf');

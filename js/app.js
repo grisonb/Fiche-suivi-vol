@@ -9,6 +9,7 @@ import * as stock from './stockage.js';
 import * as notesUI from './notes-ui.js';
 import * as carnet from './carnet.js';
 import * as clavier from './clavier.js';
+import { ouvrirVisionneuse, installerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -91,6 +92,10 @@ function afficher() {
   $('btn-prec').disabled = index <= 0;
   $('btn-suiv').disabled = index >= n - 1;
   $('btn-supprimer').disabled = !n;
+  // LOG : grisé si la fiche n'a pas de PDF gardé (importée avant la v1.5) ; touchable quand même (message).
+  $('btn-log').disabled = !n;
+  $('btn-log').classList.toggle('grise', !!f && !f.log);
+  $('btn-log').setAttribute('aria-disabled', String(!f || !f.log));
   $('btn-pdf').disabled = !n;
   $('btn-carnet').disabled = !n;
 
@@ -326,15 +331,29 @@ async function importer(fichiers) {
   const ajoutees = [];
   const erreurs = [];
   const doublons = [];
+  const logsGardes = [];
   for (const fic of fichiers) {
     try {
       const octets = new Uint8Array(await fic.arrayBuffer());
+      const pdfGarde = octets.slice(); // copie : pdf.js « consomme » les octets qu'on lui donne
       const els = await lireElementsPdf(lib, octets);
       const { champs, manquants: m } = analyserLog(els);
       if (m.length === CHAMPS_LOG.length) { erreurs.push(`${fic.name} : ce n’est pas un log de nav reconnu`); continue; }
       const dup = fiches.find((x) => champs.dep && x.dep === champs.dep && x.arr === champs.arr && x.date === champs.date && x.etd === champs.etd);
-      if (dup) { doublons.push(etiquette(champs)); continue; }
-      const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', miniKg: '', miniCode: '', notes: [] };
+      // PDF d'origine gardé dans l'iPad (IndexedDB), sous son empreinte : un même log n'est gardé qu'une fois.
+      const cleLog = await stock.empreinte(pdfGarde);
+      if (dup) {
+        if (!dup.log) {
+          // Fiche importée avant la v1.5 : le log réimporté est gardé avec elle (saisies et notes inchangées).
+          await stock.enregistrerLog(cleLog, pdfGarde);
+          dup.log = cleLog;
+          await enregistrer(dup);
+          logsGardes.push(etiquette(champs));
+        } else doublons.push(etiquette(champs));
+        continue;
+      }
+      await stock.enregistrerLog(cleLog, pdfGarde);
+      const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', miniKg: '', miniCode: '', notes: [], log: cleLog };
       fiches.push(f);
       ajoutees.push(f);
       await enregistrer(f);
@@ -346,13 +365,34 @@ async function importer(fichiers) {
   notesUI.changementDeFiche();
   if (ajoutees.length) index = fiches.indexOf(ajoutees[0]);
   afficher();
+  if (!ajoutees.length && logsGardes.length && !erreurs.length && !doublons.length) {
+    message(`Log conservé pour la fiche déjà présente : ${logsGardes.join(', ')}.`, 'info', 6000);
+    return;
+  }
   const parties = [];
   if (ajoutees.length) parties.push(`${ajoutees.length} log(s) importé(s).`);
   const incompletes = ajoutees.filter((f) => manquants(f).length);
   if (incompletes.length) parties.push(`Champs à taper : ${incompletes.map((f) => `${etiquette(f)} (${manquants(f).map((k) => champ(k).libelle).join(', ')})`).join(' ; ')}.`);
+  if (logsGardes.length) parties.push(`Log conservé pour la fiche déjà présente : ${logsGardes.join(', ')}.`);
   if (doublons.length) parties.push(`Déjà importé(s), ignoré(s) : ${doublons.join(', ')}.`);
   if (erreurs.length) parties.push(erreurs.join(' ; ') + '.');
   message(parties.join(' '), erreurs.length ? 'erreur' : incompletes.length ? 'alerte' : 'info', erreurs.length || incompletes.length ? 0 : 6000);
+}
+
+// ---------- LOG : PDF d'origine de la fiche affichée ----------
+async function ouvrirLog() {
+  const f = ficheCourante();
+  if (!f) return;
+  if (!f.log) { message('Log non conservé : réimporte-le', 'alerte', 6000); return; }
+  await notesUI.fermerEditeur();
+  let enreg = null;
+  try { enreg = await stock.lireLog(f.log); } catch (_) { enreg = null; }
+  if (!enreg) { message('Log non conservé : réimporte-le', 'alerte', 6000); return; }
+  try {
+    await ouvrirVisionneuse(await pdfjs(), new Uint8Array(enreg.octets), `Log ${etiquette(f)}${f.date ? ` — ${f.date}` : ''}`);
+  } catch (e) {
+    message(`Affichage du log impossible : ${e && e.message ? e.message : e}`, 'erreur');
+  }
 }
 
 // ---------- PDF à imprimer ----------
@@ -677,7 +717,10 @@ async function demarrer() {
     await stock.supprimerFiche(f.id);
     await trierEtNumeroter();
     afficher();
+    // Son PDF d'origine est supprimé aussi (sauf s'il sert encore à une autre fiche).
+    try { await stock.nettoyerLogs(fiches); } catch (_) { /* rien à nettoyer */ }
   });
+  $('btn-log').addEventListener('click', ouvrirLog);
   $('btn-nouvelle').addEventListener('click', async () => {
     if (!await confirmer('Nouvelle journée', fiches.length ? `Effacer les ${fiches.length} fiche(s) en cours ?` : 'Aucune fiche à effacer. Repartir de zéro ?', 'Tout effacer')) return;
     notesUI.changementDeFiche();
@@ -693,6 +736,7 @@ async function demarrer() {
       return;
     }
     if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (visionneuseOuverte()) return;
     if (e.key === 'ArrowLeft') aller(-1);
     if (e.key === 'ArrowRight') aller(1);
   });
@@ -709,6 +753,9 @@ async function demarrer() {
   }
 
   try { fiches = await stock.toutesLesFiches(); } catch (e) { fiches = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
+  // PDF gardés qu'aucune fiche n'utilise plus (par exemple appli fermée pendant une suppression) : retirés.
+  stock.nettoyerLogs(fiches).catch(() => {});
+  installerVisionneuse({ apresFermeture: () => { $('btn-log').focus(); } });
   for (const f of fiches) if (!f.notes) f.notes = [];
   await trierEtNumeroter();
   index = 0;

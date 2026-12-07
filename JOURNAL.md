@@ -56,3 +56,15 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   suppression et à la nouvelle journée ; rien quand une seule date est présente. Le numéro d'étape repart
   toujours de 1 à chaque date.
 - Nouveau cache hors ligne.
+
+## v1.5 — 7 décembre 2026
+- Nouvelle icône (fond bleu nuit, Dash vu de dessus, profil de vol, chrono / distance / goutte) en 180 (iPad),
+  192 et 512 (manifest) et 32 (favicon), coins carrés, réencodée sans métadonnées ; ancienne icône retirée.
+- Corbeille rouge dessinée (même bouton que ☰) à la place du texte « Supprimer la fiche », confirmation gardée.
+- Bouton « LOG » : le PDF d'origine du log est gardé dans l'iPad avec sa fiche (IndexedDB, jamais envoyé) et
+  s'affiche en plein écran dans l'appli (toutes les pages, défilement, zoom au pincement ou − / +, Fermer), même
+  hors ligne. Supprimé avec sa fiche et à la nouvelle journée ; un même log n'est gardé qu'une fois. Fiches
+  d'avant la v1.5 : bouton grisé (« Log non conservé : réimporte-le ») ; réimporter le log le rattache à la fiche
+  existante sans toucher aux saisies.
+- Barre : ne déborde plus en portrait (corbeille et menu toujours visibles).
+- Nouveau cache hors ligne.

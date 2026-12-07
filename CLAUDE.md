@@ -30,9 +30,14 @@ sur appui du bouton, et lecture de la liste des missions. Aucun autre appel rés
 - `js/clavier.js` : partie visible de l'écran (visualViewport) quand le clavier est ouvert ; fenêtres et barre des notes
   s'y placent. Les tests simulent le clavier avec `window.__vueTest = { offsetTop, height }` + l'événement `fsv-vue`.
 - `js/impression.js` : PDF A4 paysage, 2 fiches par feuille (réduction 70,71 %).
-- `js/stockage.js` : IndexedDB. `sw.js` : cache hors ligne (liste des fichiers à tenir à jour).
+- `js/stockage.js` : IndexedDB, base version 2 : magasins `fiches` et `logs` (PDF d'origine des logs, clé = SHA-256,
+  champ `log` de la fiche ; jamais envoyé ; supprimé avec sa fiche et à la nouvelle journée).
+  `sw.js` : cache hors ligne (liste des fichiers à tenir à jour).
+- `js/visionneuse.js` : bouton LOG, PDF du log en plein écran dans l'appli (pdf.js, zoom pincement / − +, Fermer).
 - `vendor/` : pdf.js, pdf-lib, fontkit, copiés depuis `node_modules`. `polices/` : TTF + licences OFL.
-- `outils/` : `nettoyer-modele.mjs` (modèle sans métadonnées), `fabriquer-images.cjs` (fond de fiche + icônes).
+- `outils/` : `nettoyer-modele.mjs` (modèle sans métadonnées), `fabriquer-images.cjs` (fond de fiche + icônes
+  `icones/app-*.png` à partir de `icones/app-1024.png` ; avec une image en argument, elle est d'abord réencodée sans
+  métadonnées dans `app-1024.png`). Icônes à coins carrés, sans « maskable ».
 
 ## Tests
 - `node tests/analyse.test.mjs` : analyseur, arrondis, calculs (Node sous WSL).

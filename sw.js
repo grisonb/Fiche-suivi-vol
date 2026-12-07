@@ -1,15 +1,15 @@
 // Service worker : met toute l'application en cache pour un fonctionnement hors ligne.
 // Changer VERSION à chaque livraison (même valeur que js/version.js).
-const VERSION = '1.4';
+const VERSION = '1.5';
 const CACHE = 'fiche-suivi-vol-v' + VERSION;
 const FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/analyse.js', 'js/fiche.js', 'js/impression.js', 'js/stockage.js', 'js/version.js',
-  'js/polices.js', 'js/notes.js', 'js/notes-ui.js', 'js/carnet.js', 'js/clavier.js',
+  'js/polices.js', 'js/notes.js', 'js/notes-ui.js', 'js/carnet.js', 'js/clavier.js', 'js/visionneuse.js',
   'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/pdf-lib.min.js', 'vendor/fontkit.umd.min.js',
   'polices/BlackOpsOne-Regular.ttf', 'polices/PatrickHand-Regular.ttf',
   'modele/modele.pdf', 'img/fond-fiche.png',
-  'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png',
+  'icones/app-32.png', 'icones/app-180.png', 'icones/app-192.png', 'icones/app-512.png',
 ];
 
 self.addEventListener('install', (e) => {

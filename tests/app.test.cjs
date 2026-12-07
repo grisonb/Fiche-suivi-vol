@@ -69,8 +69,8 @@ async function carburant(pg, cle, { g, d, total }) {
 }
 
 // Fabrique (dans la page, avec pdf-lib) un faux log de nav minimal et FICTIF.
-async function fauxLog(pg, { dep, arr, date, etd }) {
-  const b64 = await pg.evaluate(async ({ dep, arr, date, etd }) => {
+async function fauxLog(pg, { dep, arr, date, etd, pages = 1 }) {
+  const b64 = await pg.evaluate(async ({ dep, arr, date, etd, pages }) => {
     const { PDFDocument, StandardFonts } = window.PDFLib;
     const d = await PDFDocument.create();
     const p = d.addPage([612, 792]);
@@ -81,8 +81,9 @@ async function fauxLog(pg, { dep, arr, date, etd }) {
     t('Distance', 65, 724); t('250NM', 65, 712);
     t('ETD', 246, 724); t(`${etd}Z`, 246, 712);
     t('Altitude', 544, 724); t('FL190', 544, 712);
+    for (let k = 2; k <= pages; k++) d.addPage([612, 792]).drawText(`Log fictif - page ${k}`, { x: 60, y: 700, size: 28, font: f });
     return btoa(String.fromCharCode(...await d.save()));
-  }, { dep, arr, date, etd });
+  }, { dep, arr, date, etd, pages });
   return { name: `log-fictif-${dep}-${arr}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(b64, 'base64') };
 }
 
@@ -387,6 +388,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg.screenshot({ path: path.join(SORTIES, 'ecran-fret-plus.png') }); images.push('ecran-fret-plus.png');
   await clavierSimule(pg, 0);
   await pg.evaluate(() => { const i = document.querySelector('#saisie-valeur'); i.value = '40250'; i.setSelectionRange(2, 2); });
+  await pg.waitForTimeout(800); // un clic souris juste après un toucher est ignoré (pas de double « + »)
   await pg.click('#saisie-plus');
   verif('F10 : « + » inséré au milieu (40|250), curseur juste après', await etatSaisie(), ['40 + 250', 5, 5, true]);
   await pg.tap('#saisie-valider');
@@ -645,7 +647,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
     const fiche = await import('./js/fiche.js');
     const imp = await import('./js/impression.js');
     const notesMod = await import('./js/notes.js');
-    const tous = await new Promise((ok) => { const r = indexedDB.open('fiche-suivi-vol', 1); r.onsuccess = () => { const q = r.result.transaction('fiches').objectStore('fiches').getAll(); q.onsuccess = () => ok(q.result); }; });
+    const tous = await new Promise((ok) => { const r = indexedDB.open('fiche-suivi-vol'); r.onsuccess = () => { const q = r.result.transaction('fiches').objectStore('fiches').getAll(); q.onsuccess = () => ok(q.result); }; });
     const f = tous.find((x) => x.fuelDep);
     const note = f.notes.reduce((a, b) => (a.y <= b.y ? a : b));
     // PDF (fiche 2 = moitié droite de la feuille 1)
@@ -855,8 +857,16 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   verif('Nombre impair : moitié droite de la dernière feuille blanche', blanc, true);
   await pg.screenshot({ path: path.join(SORTIES, 'ecran-paysage.png') }); images.push('ecran-paysage.png');
   await pg.setViewportSize({ width: 810, height: 1080 });
+  await pg.waitForTimeout(500); // la page se recalcule après la rotation
   await pg.screenshot({ path: path.join(SORTIES, 'ecran-portrait.png') }); images.push('ecran-portrait.png');
+  vrai('Portrait : fiche entière dans la largeur de l\u2019écran', await pg.$eval('#fiche', (s) => s.getBoundingClientRect().right <= innerWidth + 0.5), await pg.$eval('#fiche', (s) => `${Math.round(s.getBoundingClientRect().right)} / ${innerWidth}`));
   vrai('Portrait : fiche affichée sur toute la largeur', await pg.$eval('#fiche', (s) => s.getBoundingClientRect().width > 760));
+  const barreP = await pg.evaluate(() => {
+    const d = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.left >= 0 && r.width > 0; };
+    return { corbeille: d('#btn-supprimer'), menu: d('#btn-menu'), log: d('#btn-log'), pageLarge: document.documentElement.scrollWidth <= innerWidth + 1,
+      visibles: [...document.querySelectorAll('#navigation > *')].filter((e) => !e.hidden && e.offsetWidth).map((e) => e.id) };
+  });
+  vrai('Portrait (Coller affichés) : la barre ne déborde pas, corbeille et ☰ visibles', barreP.corbeille && barreP.menu && barreP.log && barreP.pageLarge, JSON.stringify(barreP));
 
   await menu(pg, '#btn-nouvelle');
   await pg.waitForSelector('#dlg-confirmer:not([hidden])');
@@ -1038,7 +1048,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   }));
   const pt4 = (u) => +(u * 595.32 / 827).toFixed(1);
   const runsNote = () => pg4.evaluate(async () => {
-    const tous = await new Promise((ok) => { const r = indexedDB.open('fiche-suivi-vol', 1); r.onsuccess = () => { const q = r.result.transaction('fiches').objectStore('fiches').getAll(); q.onsuccess = () => ok(q.result); }; });
+    const tous = await new Promise((ok) => { const r = indexedDB.open('fiche-suivi-vol'); r.onsuccess = () => { const q = r.result.transaction('fiches').objectStore('fiches').getAll(); q.onsuccess = () => ok(q.result); }; });
     return tous[0].notes[0].runs.map((r) => [r.t, r.taille, r.couleur, r.gras, r.souligne]);
   });
   // Styles affichés dans la zone d'écriture (ce que voit l'utilisateur pendant la frappe)
@@ -1150,6 +1160,175 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   const posPdf = notePdf.filter((x) => posEcran.some((p) => Math.abs(p[1] - x.base) <= 0.5 && Math.abs(p[0] - x.x) <= 2)).map((x) => [x.x, x.base]);
   vrai('F11 : PDF, mots aux mêmes positions qu\u2019à l\u2019écran (±0,5 unité)', posEcran.length === posPdf.length && posEcran.every((p, i) => Math.abs(p[0] - posPdf[i][0]) <= 0.5 && Math.abs(p[1] - posPdf[i][1]) <= 0.5), JSON.stringify({ posEcran, posPdf }));
   await ctx4.close();
+
+  // ===== 9. Icône (F13), corbeille (F14), bouton LOG et PDF gardé (F15) — logs fictifs =====
+  const ctx5 = await nav.newContext({ ...IPAD, serviceWorkers: 'allow' });
+  await surveiller(ctx5);
+  const pg5 = await ctx5.newPage();
+  pg5.on('pageerror', (e) => { ko++; console.log('KO  erreur JavaScript (LOG) :', e.message); });
+  // Fiche créée AVANT la v1.5 : base IndexedDB version 1, sans PDF gardé (données fictives).
+  await pg5.goto(BASE + 'tests/rendu.html');
+  await pg5.evaluate(() => new Promise((ok, ko) => {
+    const r = indexedDB.open('fiche-suivi-vol', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('fiches', { keyPath: 'id' });
+    r.onsuccess = () => {
+      const tx = r.result.transaction('fiches', 'readwrite');
+      tx.objectStore('fiches').put({ id: 'ancienne', cree: 1, date: '01/03/2030', dep: 'GGGG', arr: 'HHHH', etd: '0900', indicatif: '7M', etape: '1', miniKg: '', miniCode: '', pax: '2', notes: [] });
+      tx.oncomplete = () => { r.result.close(); ok(); };
+    };
+    r.onerror = () => ko(r.error);
+  }));
+  await pg5.goto(BASE);
+  await pg5.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
+  const base5 = () => pg5.evaluate(() => new Promise((ok) => {
+    const r = indexedDB.open('fiche-suivi-vol');
+    r.onsuccess = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains('logs')) { ok({ version: db.version, fiches: -1, logs: -1 }); db.close(); return; }
+      const tx = db.transaction(['fiches', 'logs']);
+      const qf = tx.objectStore('fiches').getAll(); const ql = tx.objectStore('logs').getAll();
+      tx.oncomplete = () => { ok({ version: db.version, fiches: qf.result.map((f) => [f.dep, f.log ? 'pdf' : '-']), logs: ql.result.map((l) => l.taille), cles: ql.result.map((l) => l.cle) }); db.close(); };
+    };
+  }));
+  let b5 = await base5();
+  verif('F15 : base passée en version 2, fiche d’avant la v1.5 gardée', [b5.version, b5.fiches, b5.logs], [2, [['GGGG', '-']], []]);
+  verif('F15 : fiche sans PDF gardé → bouton LOG grisé', await pg5.$eval('#btn-log', (b) => [b.classList.contains('grise'), b.getAttribute('aria-disabled'), getComputedStyle(b).opacity]), [true, 'true', '0.4']);
+  await pg5.tap('#btn-log', { force: true }); // grisé (aria-disabled) mais touchable : il explique pourquoi
+  await pg5.waitForTimeout(300);
+  verif('F15 : appui sur LOG grisé → « Log non conservé : réimporte-le » dans la barre, pas de visionneuse', [await pg5.textContent('#message'), await pg5.isHidden('#visionneuse'), await pg5.evaluate(() => !!document.querySelector('#navigation #message'))], ['Log non conservé : réimporte-le', true, true]);
+
+  // F13 : icône
+  const ic = await pg5.evaluate(async () => {
+    const taille = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok(null); i.src = src; });
+    const man = await (await fetch(document.querySelector('link[rel="manifest"]').href)).json();
+    const out = { manifest: [], apple: null, favicon: [] };
+    for (const i of man.icons) out.manifest.push([i.src, i.sizes, i.purpose, await taille(new URL(i.src, location.href).href)]);
+    const a = document.querySelector('link[rel="apple-touch-icon"]');
+    out.apple = [a.getAttribute('href'), a.getAttribute('sizes'), await taille(a.href)];
+    for (const l of document.querySelectorAll('link[rel="icon"]')) out.favicon.push([l.getAttribute('href'), l.getAttribute('sizes'), await taille(l.href)]);
+    return out;
+  });
+  verif('F13 : manifest → nouvelles icônes 192 et 512 (sans « maskable » : rien n’est rogné)', ic.manifest, [['icones/app-192.png', '192x192', 'any', [192, 192]], ['icones/app-512.png', '512x512', 'any', [512, 512]]]);
+  verif('F13 : apple-touch-icon → nouvelle icône 180 × 180', ic.apple, ['icones/app-180.png', '180x180', [180, 180]]);
+  verif('F13 : favicon 32 × 32 (et 192)', ic.favicon, [['icones/app-32.png', '32x32', [32, 32]], ['icones/app-192.png', '192x192', [192, 192]]]);
+  const opaque = await pg5.evaluate(async () => {
+    const i = new Image(); i.src = 'icones/app-180.png'; await i.decode();
+    const c = document.createElement('canvas'); c.width = c.height = 180; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    const d = x.getImageData(0, 0, 180, 180).data; let min = 255; for (let k = 3; k < d.length; k += 4) min = Math.min(min, d[k]);
+    const coin = [...x.getImageData(0, 0, 1, 1).data];
+    return { min, coin };
+  });
+  vrai('F13 : coins carrés, icône entièrement opaque (l’iPad arrondit lui-même)', opaque.min === 255 && opaque.coin[2] > opaque.coin[0], JSON.stringify(opaque));
+  const pIcone = await nav.newPage({ viewport: { width: 420, height: 130 }, deviceScaleFactor: 2 });
+  await pIcone.goto(BASE + 'tests/rendu.html');
+  await pIcone.setContent(`<base href="${BASE}"><body style="margin:0;background:#c8d3e6;font:12px sans-serif;display:flex;gap:22px;align-items:flex-end;padding:14px">
+    ${[[60, 13.4], [76, 17], [40, 9], [29, 6.5], [32, 0]].map(([t, r]) => `<div style="text-align:center"><img src="icones/app-180.png" style="width:${t}px;height:${t}px;border-radius:${r}px;display:block"><div>${t} px</div></div>`).join('')}
+    <div style="text-align:center"><img src="icones/app-32.png" style="width:32px;height:32px;display:block;image-rendering:auto"><div>favicon</div></div></body>`);
+  await pIcone.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth));
+  await pIcone.screenshot({ path: path.join(SORTIES, 'icone-60px.png') }); images.push('icone-60px.png');
+  await pIcone.close();
+
+  // F14 : corbeille
+  const geo = (sel) => pg5.$eval(sel, (b) => { const r = b.getBoundingClientRect(); return { l: Math.round(r.width), h: Math.round(r.height), haut: Math.round(r.top) }; });
+  const gCorb = await geo('#btn-supprimer'), gMenu = await geo('#btn-menu');
+  verif('F14 : corbeille de même taille que ☰ (et alignée)', gCorb, gMenu);
+  verif('F14 : corbeille dessinée (SVG, pas d’emoji ni de texte), rouge, libellé « Supprimer la fiche »', await pg5.$eval('#btn-supprimer', (b) => [!!b.querySelector('svg path'), b.textContent.trim(), getComputedStyle(b).color, b.getAttribute('aria-label')]), [true, '', 'rgb(198, 40, 40)', 'Supprimer la fiche']);
+  verif('F14 : même style de bouton que ☰ (fond, bord, arrondi)', await pg5.evaluate(() => ['#btn-supprimer', '#btn-menu'].map((s) => { const c = getComputedStyle(document.querySelector(s)); return [c.backgroundColor, c.borderTopColor, c.borderRadius]; })).then(([a, b]) => JSON.stringify(a) === JSON.stringify(b)), true);
+  verif('F14 : plus de texte « Supprimer la fiche » visible dans la barre', await pg5.evaluate(() => document.querySelector('#navigation').innerText.includes('Supprimer la fiche')), false);
+
+  // F15 : import d'un log fictif de 3 pages → PDF gardé
+  const log3 = await fauxLog(pg5, { dep: 'KKKK', arr: 'LLLL', date: 'Mar 2, 2030', etd: '0800', pages: 3 });
+  await pg5.setInputFiles('#choix-fichiers', log3);
+  await pg5.waitForFunction(() => / 2$/.test(document.querySelector('#indication').textContent));
+  b5 = await base5();
+  verif('F15 : import → PDF gardé avec sa fiche (IndexedDB)', [b5.fiches.find((f) => f[0] === 'KKKK'), b5.logs], [['KKKK', 'pdf'], [log3.buffer.length]]);
+  verif('F15 : bouton LOG entre › et « Carnet de vol », même style que Carnet', await pg5.evaluate(() => {
+    const x = (s) => document.querySelector(s).getBoundingClientRect().left;
+    const c = (s) => { const k = getComputedStyle(document.querySelector(s)); return [k.backgroundColor, k.borderTopColor, k.borderRadius, k.fontSize, k.fontWeight, k.color]; };
+    return [x('#btn-suiv') < x('#btn-log') && x('#btn-log') < x('#btn-carnet'), JSON.stringify(c('#btn-log')) === JSON.stringify(c('#btn-carnet')), document.querySelector('#btn-log').textContent, document.querySelector('#btn-log').classList.contains('grise')];
+  }), [true, true, 'LOG', false]);
+  verif('F15 : la barre tient sur une ligne (paysage)', await pg5.$eval('#navigation', (n) => n.scrollWidth <= n.clientWidth + 1), true);
+  await saisir(pg5, 'pax', '4');
+  await saisir(pg5, 'fret', '120');
+  const avantLog = await textes(pg5);
+  await pg5.tap('#btn-log');
+  await pg5.waitForSelector('#visionneuse-defile[data-pret="1"]', { timeout: 15000 });
+  const visL = await pg5.evaluate(() => {
+    const f = document.querySelector('#vis-fermer').getBoundingClientRect();
+    const v = document.querySelector('#visionneuse').getBoundingClientRect();
+    return { pages: document.querySelectorAll('#visionneuse-defile .vis-page').length, images: [...document.querySelectorAll('#visionneuse-defile img')].filter((i) => i.naturalWidth > 500).length, info: document.querySelector('#visionneuse-info').textContent,
+      plein: [Math.round(v.left), Math.round(v.top), Math.round(v.width), Math.round(v.height)], fermer: [Math.round(f.width), Math.round(f.height), f.top >= 0 && f.bottom <= innerHeight && f.right <= innerWidth], titre: document.querySelector('#visionneuse-titre').textContent };
+  });
+  verif('F15 : LOG → visionneuse plein écran dans l’appli, 3 pages rendues', [visL.pages, visL.images, visL.info, visL.plein], [3, 3, '3 pages', [0, 0, 1080, 810]]);
+  vrai('F15 : bouton « Fermer » visible et assez grand pour le doigt (≥ 44 px)', visL.fermer[0] >= 100 && visL.fermer[1] >= 48 && visL.fermer[2], JSON.stringify(visL.fermer));
+  verif('F15 : titre de la visionneuse = la fiche affichée', visL.titre, 'Log KKKK – LLLL — 02/03/2030');
+  verif('F15 : aucun onglet ouvert', ctx5.pages().length, 1);
+  await pg5.screenshot({ path: path.join(SORTIES, 'ecran-visionneuse-log.png') }); images.push('ecran-visionneuse-log.png');
+  // défilement jusqu'à la page 3
+  await pg5.$eval('#visionneuse-defile', (d) => { d.scrollTop = d.scrollHeight; });
+  vrai('F15 : défilement jusqu’à la dernière page', await pg5.$eval('#visionneuse-defile', (d) => { const r = d.querySelector('[data-page="3"]').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }));
+  await pg5.$eval('#visionneuse-defile', (d) => { d.scrollTop = 0; });
+  // zoom : bouton + puis pincement (événements « gesture » de Safari, simulés)
+  const largeurPage = () => pg5.$eval('.vis-page', (p) => Math.round(p.getBoundingClientRect().width));
+  const l0 = await largeurPage();
+  await pg5.tap('#vis-plus');
+  verif('F15 : bouton + → zoom 150 %', [await pg5.textContent('#vis-zoom'), Math.round((await largeurPage()) / l0 * 100)], ['150 %', 150]);
+  await pg5.evaluate(() => {
+    const v = document.querySelector('#visionneuse');
+    const ev = (type, scale) => { const e = new Event(type, { bubbles: true, cancelable: true }); Object.assign(e, {}); Object.defineProperties(e, { scale: { value: scale }, clientX: { value: 540 }, clientY: { value: 400 } }); v.dispatchEvent(e); return e.defaultPrevented; };
+    window.__pince = [ev('gesturestart', 1), ev('gesturechange', 1.5), ev('gesturechange', 2), ev('gestureend', 2)];
+  });
+  verif('F15 : pincement à deux doigts → zoom 300 % (la page de l’appli ne zoome pas)', [await pg5.textContent('#vis-zoom'), Math.round((await largeurPage()) / l0 * 100), await pg5.evaluate(() => window.__pince.slice(0, 3).every(Boolean))], ['300 %', 300, true]);
+  await pg5.waitForTimeout(1500);
+  vrai('F15 : après le zoom, page visible rendue plus finement', await pg5.$eval('.vis-page img', (i) => i.naturalWidth >= 3000), await pg5.$eval('.vis-page img', (i) => `${i.naturalWidth} px`));
+  await pg5.screenshot({ path: path.join(SORTIES, 'ecran-visionneuse-zoom.png') }); images.push('ecran-visionneuse-zoom.png');
+  await pg5.tap('#vis-zoom');
+  verif('F15 : « 100 % » remet la taille normale', await pg5.textContent('#vis-zoom'), '100 %');
+  await pg5.tap('#vis-fermer');
+  verif('F15 : Fermer → retour à la fiche, saisies intactes', [await pg5.isHidden('#visionneuse'), await textes(pg5)], [true, avantLog]);
+  // Même log importé une 2e fois → un seul PDF
+  await pg5.setInputFiles('#choix-fichiers', log3);
+  await attendre(pg5, () => /Déjà importé/.test(document.querySelector('#message').textContent));
+  b5 = await base5();
+  verif('F15 : même log importé 2 fois → une seule fiche, un seul PDF', [b5.fiches.filter((f) => f[0] === 'KKKK').length, b5.logs.length], [1, 1]);
+  // Fiche d'avant la v1.5 : son log réimporté est gardé avec elle
+  const logG = await fauxLog(pg5, { dep: 'GGGG', arr: 'HHHH', date: 'Mar 1, 2030', etd: '0900', pages: 2 });
+  await pg5.setInputFiles('#choix-fichiers', logG);
+  await attendre(pg5, () => /Log conservé/.test(document.querySelector('#message').textContent));
+  b5 = await base5();
+  verif('F15 : fiche d’avant la v1.5 + log réimporté → PDF gardé, pas de nouvelle fiche', [b5.fiches.length, b5.fiches.find((f) => f[0] === 'GGGG'), b5.logs.length], [2, ['GGGG', 'pdf'], 2]);
+  // Hors ligne, appli rechargée → LOG marche encore
+  await pg5.evaluate(() => Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 15000))]));
+  await pg5.reload();
+  await pg5.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
+  await ctx5.setOffline(true);
+  await pg5.reload();
+  await pg5.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
+  await pg5.evaluate(() => { while (!document.querySelector('#btn-suiv').disabled) document.querySelector('#btn-suiv').click(); });
+  verif('F15 : hors ligne, fiche KKKK affichée avec ses saisies', [(await textes(pg5)).dep, (await textes(pg5)).pax], ['KKKK', '4']);
+  await pg5.tap('#btn-log');
+  const okHors = await pg5.waitForSelector('#visionneuse-defile[data-pret="1"]', { timeout: 15000 }).then(() => true).catch(() => false);
+  verif('F15 : hors ligne après rechargement → LOG affiche encore les 3 pages', [okHors, await pg5.$$eval('.vis-page', (x) => x.length)], [true, 3]);
+  await pg5.tap('#vis-fermer');
+  // F14 : corbeille → Annuler ne supprime rien ; Supprimer → fiche ET son PDF supprimés
+  await pg5.tap('#btn-supprimer');
+  await pg5.waitForSelector('#dlg-confirmer:not([hidden])');
+  verif('F14 : corbeille → demande de confirmation dans l’appli', await pg5.textContent('#confirmer-titre'), 'Supprimer la fiche');
+  await pg5.tap('#confirmer-non');
+  b5 = await base5();
+  verif('F14 : Annuler → rien supprimé (fiches et PDF)', [b5.fiches.length, b5.logs.length, await indication(pg5)], [2, 2, 'Étape 2 / 2']);
+  await pg5.tap('#btn-supprimer');
+  await pg5.tap('#confirmer-oui');
+  await pg5.waitForFunction(() => / 1$/.test(document.querySelector('#indication').textContent));
+  await pg5.waitForTimeout(300);
+  b5 = await base5();
+  verif('F14/F15 : fiche supprimée → son PDF supprimé de IndexedDB', [b5.fiches, b5.logs.length], [[['GGGG', 'pdf']], 1]);
+  await menu(pg5, '#btn-nouvelle');
+  await pg5.tap('#confirmer-oui');
+  await pg5.waitForFunction(() => document.querySelector('#indication').textContent === 'Aucune fiche');
+  b5 = await base5();
+  verif('F15 : Nouvelle journée → plus aucun PDF gardé', [b5.fiches.length, b5.logs.length], [0, 0]);
+  await ctx5.close();
 
   verif('Aucun appel réseau extérieur', exterieures, []);
   await nav.close(); srv.close();
