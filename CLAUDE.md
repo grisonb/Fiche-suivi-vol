@@ -59,5 +59,7 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   412×915 et paysage, couleurs de la barre (faux `fiche-sync.php` en JS dans `tests/commun.cjs` ; avec
   `VRAI_SYNC=<url>` et `WSLENV=VRAI_SYNC`, relais vers le vrai PHP lancé en local, voir
   `donnees-privees/nas-fiche-sync/tests/avec-vrai-php.sh`).
+- `outils/nodew.sh tests/v18.test.cjs` : barre d'état simulée (iPad écran d'accueil, téléphone à encoche, PC),
+  fenêtre Carnet fermée après envoi, boutons Fermer rouges ; captures `f26-*`, `f27-*`, `f28-*`.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

@@ -10,7 +10,7 @@
 html, body { margin: 0; height: 100%; }
 body {
   display: flex; flex-direction: column; background: var(--fond); color: #1b1f2a;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--marge-haut, env(safe-area-inset-top)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   overscroll-behavior: none; -webkit-user-select: none; user-select: none;
   height: 100dvh;
 }
@@ -319,3 +319,20 @@ body.visionneuse-ouverte { overflow: hidden; }
   .navigation .message { order: 10; flex: 1 1 100%; }
   .navigation .marque-carnet { order: 9; }
 }
+
+/* ---------- v1.8 ---------- */
+/* F26 : sonde de la zone de la barre d'état (lue par l'appli pour la marge du haut, voir majMargeHaut). La zone
+   au-dessus de la barre grise garde le fond de la page (même gris que la barre). */
+.sonde-encoche { position: fixed; left: 0; top: 0; width: 1px; height: env(safe-area-inset-top); visibility: hidden; pointer-events: none; }
+
+html { background: var(--fond); }
+
+/* F28 : boutons qui ferment une fenêtre (Fermer, ×, Annuler des saisies et du réimport) : rouge doux, comme la corbeille. */
+.bouton-fermer, .bouton.bouton-fermer, .fuel-split-close-btn.bouton-fermer { color: #e00000; border-color: #e00000; background: #ffe8e8; }
+/* F26 : sous une barre d'état, barre grise et haut de la scène plus serrés (la fiche garde sa taille). */
+.avec-barre-etat .navigation { padding-top: 0; padding-bottom: 3px; }
+.avec-barre-etat .scene { padding-top: 2px; }
+/* F26 : visionneuse du LOG (plein écran) : sa barre grise descend aussi sous la barre d'état, et la zone de la barre
+   d'état garde le même gris. */
+.visionneuse { padding-top: 0; }
+.visionneuse-barre { padding-top: calc(8px + var(--marge-haut, env(safe-area-inset-top))); }

@@ -107,3 +107,17 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   corbeille rouge ; flèches et ☰ neutres ; un bouton désactivé reste reconnaissable mais grisé.
 - Nouveau bouton « Import. LOG » dans la barre (le choix « Importer des logs » du menu ☰ reste).
 - Nouveau cache hors ligne.
+
+## v1.8 — 7 décembre 2026
+- F26 : toute l'appli descend sous la barre d'état (heure, batterie) et sa bande floue d'iPadOS 26 : marge du haut =
+  zone de la barre d'état (au moins 24 px sur l'écran d'accueil d'un iPad, qui peut annoncer 0) + 4 px ; rien de
+  changé sur PC. La zone de la barre d'état a le gris de la barre (theme-color et manifeste en gris). La fiche garde
+  sa taille (barre grise un peu resserrée) et son trait noir du bas arrive au ras du bas de l'écran en paysage ;
+  les notes se voient en faisant défiler. La visionneuse du LOG descend aussi.
+- F27 : fenêtre Carnet de vol fermée toute seule quand le NAS confirme l'envoi ; « Vol envoyé au Carnet de vol » ou
+  « Vol remplacé dans le Carnet de vol » dans la barre grise. En cas d'erreur, la fenêtre reste ouverte avec le
+  message.
+- F28 : boutons qui ferment une fenêtre en rouge doux (texte et bord #e00000, fond #ffe8e8) : Fermer (Carnet de vol,
+  réglages, PDF à imprimer, visionneuse LOG), × de la fenêtre carburant, Annuler des saisies et du réimport.
+- L'envoi au Carnet de vol n'a pas changé.
+- Nouveau cache hors ligne.

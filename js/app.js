@@ -170,12 +170,33 @@ function afficher() {
   afficherMessageFiche();
 }
 
-// La fiche entière (jusqu'au trait noir du bas, y ≈ 630) tient dans la hauteur disponible, sans défiler.
-const HAUT_FICHE = 636; // unités 827, avec une petite marge sous le trait
+// F26 (v1.8) : toute l'appli sous la barre d'état (heure, batterie) et sa bande floue d'iPadOS 26.
+// Marge du haut = zone de la barre d'état (env(safe-area-inset-top), mesurée par une sonde) + petite marge.
+// Écran d'accueil iPad / iPhone : iPadOS 26 peut annoncer 0 alors que la barre est là → au moins 24 px.
+// Ailleurs (PC, navigateur, Android sans encoche) : aucune marge ajoutée.
+const BARRE_ETAT_MIN = 24;
+const MARGE_SOUS_BARRE = 4;
+function majMargeHaut() {
+  let s = document.querySelector('.sonde-encoche');
+  if (!s) { s = document.createElement('div'); s.className = 'sonde-encoche'; s.setAttribute('aria-hidden', 'true'); document.body.appendChild(s); }
+  const encoche = s.getBoundingClientRect().height;
+  const ecranAccueilApple = navigator.standalone === true;
+  const barre = ecranAccueilApple ? Math.max(encoche, BARRE_ETAT_MIN) : encoche;
+  const marge = barre > 0 ? Math.round(barre + MARGE_SOUS_BARRE) : 0;
+  document.documentElement.style.setProperty('--marge-haut', `${marge}px`);
+  document.documentElement.dataset.margeHaut = String(marge);
+  // Avec une barre d'état, la barre grise et le haut de la fiche se resserrent (la marge du haut fait déjà l'espace) :
+  // la fiche garde la taille de la v1.7.
+  document.documentElement.classList.toggle('avec-barre-etat', marge > 0);
+}
+
+// La fiche entière, jusqu'au trait noir du bas (y = 630 sur 827, trait de 1 unité), remplit la hauteur disponible :
+// le trait arrive au ras du bas de l'écran (iPad paysage) ; les notes, dessous, se voient en faisant défiler.
+const HAUT_FICHE = 631.5;
 function ajusterPage() {
   const sc = $('scene');
   const cs = getComputedStyle(sc);
-  const h = sc.clientHeight - parseFloat(cs.paddingTop) - 8;
+  const h = sc.clientHeight - parseFloat(cs.paddingTop);
   const w = sc.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const l = Math.floor(Math.max(240, Math.min(w, (h * 827) / HAUT_FICHE, 1400)));
   if ($('page').style.width !== `${l}px`) {
@@ -435,7 +456,7 @@ async function importer(fichiers) {
       let cible = memes[0];
       if (memes.length > 1) {
         const v = await choisir('Quelle fiche mettre à jour ?', `Plusieurs fiches pour ${etiquette(champs)} le ${champs.date}. Le log ${fic.name} concerne laquelle ?`, {
-          boutons: [...memes.map((x) => ({ v: x.id, libelle: etiquetteEtape(x) })), { v: 'nouvelle', libelle: 'Créer une nouvelle fiche' }, { v: 'annuler', libelle: 'Annuler' }],
+          boutons: [...memes.map((x) => ({ v: x.id, libelle: etiquetteEtape(x) })), { v: 'nouvelle', libelle: 'Créer une nouvelle fiche' }, { v: 'annuler', libelle: 'Annuler', classe: 'bouton-fermer' }],
         });
         if (v === 'annuler') continue;
         if (v === 'nouvelle') { await nouvelleFiche(champs, defauts, cleLog, pdfGarde); continue; }
@@ -449,7 +470,7 @@ async function importer(fichiers) {
           'Vos saisies (étape, PAX, SLOT, cases jaunes et vertes, FRET, mini décollage tapé, notes, Carnet de vol) sont gardées.',
           envoye ? 'Ce vol a déjà été envoyé au Carnet de vol : un nouvel envoi remplacera l’ancien.' : '',
         ].filter(Boolean).join(' '),
-        boutons: [{ v: 'maj', libelle: 'Mettre à jour', classe: 'principal' }, { v: 'nouvelle', libelle: 'Créer une nouvelle fiche' }, { v: 'annuler', libelle: 'Annuler' }],
+        boutons: [{ v: 'maj', libelle: 'Mettre à jour', classe: 'principal' }, { v: 'nouvelle', libelle: 'Créer une nouvelle fiche' }, { v: 'annuler', libelle: 'Annuler', classe: 'bouton-fermer' }],
       });
       if (v === 'annuler') continue;
       if (v === 'nouvelle') { await nouvelleFiche(champs, defauts, cleLog, pdfGarde); continue; }
@@ -664,6 +685,11 @@ async function champCarnetModifie(cle, valeur) {
   for (const g of carnet.propagerCarnet(fiches, fiches.indexOf(f), recopie)) await enregistrer(g);
 }
 
+function fermerCarnet() {
+  $('dlg-carnet').hidden = true;
+  $('carnet-missions-liste').replaceChildren();
+}
+
 async function envoyerCarnet() {
   const f = ficheCourante();
   if (!f || envoiEnCours) return;
@@ -684,6 +710,9 @@ async function envoyerCarnet() {
     await enregistrer(f);
     etatCarnet(r.message, 'ok');
     majMarqueCarnet();
+    // F27 : le NAS a confirmé → la fenêtre se ferme seule, le message passe dans la barre grise.
+    fermerCarnet();
+    message(r.message, 'info', 6000);
   } else {
     etatCarnet(r.message, r.etat === 'injoignable' ? 'alerte' : 'erreur');
     $('carnet-reessayer').hidden = false;
@@ -693,7 +722,7 @@ async function envoyerCarnet() {
 
 function installerCarnet() {
   $('btn-carnet').addEventListener('click', ouvrirCarnet);
-  $('carnet-fermer').addEventListener('click', () => { $('dlg-carnet').hidden = true; $('carnet-missions-liste').replaceChildren(); });
+  $('carnet-fermer').addEventListener('click', fermerCarnet);
   $('carnet-envoyer').addEventListener('click', envoyerCarnet);
   $('carnet-reessayer').addEventListener('click', envoyerCarnet);
   $('carnet-avion').addEventListener('input', (e) => { e.target.value = carnet.normaliserAvion(e.target.value); champCarnetModifie('avion', e.target.value); });
@@ -754,6 +783,9 @@ function installerBalayage() {
 // ---------- Démarrage ----------
 async function demarrer() {
   $('version').textContent = 'v' + VERSION;
+  majMargeHaut();
+  window.addEventListener('resize', majMargeHaut);
+  window.addEventListener('orientationchange', () => setTimeout(majMargeHaut, 300));
   construireZones();
   installerMenu();
   clavier.surChangement(majVue);

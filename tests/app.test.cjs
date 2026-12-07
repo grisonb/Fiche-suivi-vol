@@ -758,6 +758,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg.tap('#carnet-envoyer');
   await attendre(pg, () => /Carnet de vol/.test(document.querySelector('#carnet-etat').textContent) && !/Envoi/.test(document.querySelector('#carnet-etat').textContent));
   verif('Envoi OK : message', await pg.textContent('#carnet-etat'), 'Vol envoyé au Carnet de vol');
+  verif('F27 : envoi confirmé → fenêtre fermée, message dans la barre grise', [await pg.isHidden('#dlg-carnet'), await pg.textContent('#message')], [true, 'Vol envoyé au Carnet de vol']);
   const idAttendu = `fiche-${ATTENDU.date.split('/').reverse().join('')}-${ATTENDU.dep}-${ATTENDU.arr}-${ATTENDU.etd}`;
   const vol = FAUX_NAS.vols[idAttendu];
   vrai('Envoi OK : id stable fiche-AAAAMMJJ-DEP-ARR-HHMM', !!vol, Object.keys(FAUX_NAS.vols).join(','));
@@ -773,27 +774,34 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   const post = FAUX_NAS.requetes.filter((q) => q.methode === 'POST');
   verif('En-têtes : clé X-Carnet-Cle, action vol-depot', [post.length, post[0] && post[0].action, post[0] && post[0].cle === FAUX_NAS.cle], [1, 'vol-depot', true]);
   vrai('Marque « envoyé le … » sur la fiche', /envoyé le/.test(await pg.textContent('#marque-carnet')));
+  await pg.tap('#btn-carnet');
+  await pg.waitForSelector('#dlg-carnet:not([hidden])');
   await pg.tap('#carnet-envoyer');
   await attendre(pg, () => /remplacé/.test(document.querySelector('#carnet-etat').textContent));
   verif('2e envoi du même vol : remplacé', await pg.textContent('#carnet-etat'), 'Vol remplacé dans le Carnet de vol');
   verif('2e envoi : même id, un seul vol au Carnet', Object.keys(FAUX_NAS.vols).length, 1);
+  verif('F27 : 2e envoi → fenêtre fermée, « Vol remplacé » dans la barre', [await pg.isHidden('#dlg-carnet'), await pg.textContent('#message')], [true, 'Vol remplacé dans le Carnet de vol']);
   // NAS éteint
+  await pg.tap('#btn-carnet');
+  await pg.waitForSelector('#dlg-carnet:not([hidden])');
   FAUX_NAS.mode = 'eteint';
   await pg.tap('#carnet-envoyer');
   await attendre(pg, () => /ne répond pas/.test(document.querySelector('#carnet-etat').textContent));
   vrai('NAS éteint : « Le NAS ne répond pas, réessaie plus tard »', /Le NAS ne répond pas, réessaie plus tard/.test(await pg.textContent('#carnet-etat')));
   verif('NAS éteint : bouton Réessayer', await pg.isVisible('#carnet-reessayer'), true);
+  verif('F27 : NAS éteint → la fenêtre reste ouverte', await pg.isVisible('#dlg-carnet'), true);
   FAUX_NAS.mode = 'ok';
   await pg.tap('#carnet-reessayer');
   await attendre(pg, () => /remplacé/.test(document.querySelector('#carnet-etat').textContent));
   verif('Réessayer après retour du NAS', await pg.textContent('#carnet-etat'), 'Vol remplacé dans le Carnet de vol');
+  verif('F27 : Réessayer réussi → fenêtre fermée', await pg.isHidden('#dlg-carnet'), true);
   // Clé refusée
-  await pg.tap('#carnet-fermer');
   await pg.evaluate(() => { const r = JSON.parse(localStorage.getItem('fsv-carnet-reglages')); r.cle = 'mauvaise-cle'; localStorage.setItem('fsv-carnet-reglages', JSON.stringify(r)); });
   await pg.tap('#btn-carnet');
   await pg.tap('#carnet-envoyer');
   await attendre(pg, () => /Clé/.test(document.querySelector('#carnet-etat').textContent));
   vrai('Clé refusée : message', /Clé du Carnet refusée/.test(await pg.textContent('#carnet-etat')), await pg.textContent('#carnet-etat'));
+  verif('F27 : clé refusée → la fenêtre reste ouverte', await pg.isVisible('#dlg-carnet'), true);
   await pg.tap('#carnet-fermer');
   await pg.evaluate((c) => { const r = JSON.parse(localStorage.getItem('fsv-carnet-reglages')); r.cle = c; localStorage.setItem('fsv-carnet-reglages', JSON.stringify(r)); }, FAUX_NAS.cle);
   // Avion, copi et mission gardés pour la fiche suivante
@@ -889,7 +897,12 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   const ctx2 = await nav.newContext({ ...IPAD, serviceWorkers: 'allow' });
   await surveiller(ctx2);
   const pg2 = await ctx2.newPage();
-  pg2.on('pageerror', (e) => { ko++; console.log('KO  erreur JavaScript (hors ligne) :', e.message); });
+  pg2.on('pageerror', (e) => {
+    // Demande au faux NAS coupée par le passage hors ligne / le rechargement : WebKit la signale comme erreur de page
+    // (« due to access control checks ») alors que l'appli l'attrape (NAS injoignable). Notée, pas comptée.
+    if (/faux-nas\/.*due to access control checks/.test(e.message)) { console.log('note : demande au faux NAS coupée par le rechargement hors ligne :', e.message); return; }
+    ko++; console.log('KO  erreur JavaScript (hors ligne) :', e.message);
+  });
   await pg2.goto(BASE);
   await pg2.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
   // réglages + liste des missions lue une fois en ligne
@@ -1536,7 +1549,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   const r4 = await noteIOS(1000, () => {});
   await pg6.evaluate(() => {});
   verif('F17 : un « . » tapé normalement reste un « . »', await (async () => {
-    await appuiLong(pg6, { x: 450, y: 1080 });
+    await appuiLong(pg6, { x: 450, y: 1090 }); // sous la note 1000–1080 (pas sur son bord)
     await pg6.waitForSelector('.editeur-note');
     await pg6.keyboard.type('FL 120. OK');
     const t = await texteEditeur(pg6);

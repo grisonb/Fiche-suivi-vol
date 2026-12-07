@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Fiche Suivi Vol">
-  <meta name="theme-color" content="#0b2a8a">
+  <meta name="theme-color" content="#e9ecf3">
   <!-- Réseau : uniquement l'appli elle-même, et le NAS du Carnet de vol (https) sur demande. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data: https:; object-src 'none'; base-uri 'self'; form-action 'none'">
   <link rel="manifest" href="manifest.webmanifest">
@@ -108,7 +108,7 @@
       <p id="saisie-erreur" class="erreur" hidden></p>
       <div class="boutons">
         <button type="button" id="saisie-effacer" class="bouton">Effacer</button>
-        <button type="button" id="saisie-annuler" class="bouton">Annuler</button>
+        <button type="button" id="saisie-annuler" class="bouton bouton-fermer">Annuler</button>
         <button type="submit" id="saisie-valider" class="bouton principal">Valider</button>
       </div>
     </form>
@@ -117,7 +117,7 @@
   <!-- Saisie carburant : même fenêtre que NPF-Q400 TEST (G, D, TOTAL) -->
   <div id="fuel-split-modal" class="fuel-split-modal" hidden>
     <div class="fuel-split-modal-content">
-      <button id="fuel-split-close-btn" class="fuel-split-close-btn" type="button" title="Fermer">&times;</button>
+      <button id="fuel-split-close-btn" class="fuel-split-close-btn bouton-fermer" type="button" title="Fermer" aria-label="Fermer">&times;</button>
       <h3>Saisie carburant</h3>
       <p id="fuel-split-libelle" class="fuel-split-libelle"></p>
       <div class="fuel-split-tanks-row">
@@ -168,7 +168,7 @@
       </div>
       <p id="carnet-etat" class="carnet-etat" aria-live="polite"></p>
       <div class="boutons">
-        <button type="button" id="carnet-fermer" class="bouton">Fermer</button>
+        <button type="button" id="carnet-fermer" class="bouton bouton-fermer">Fermer</button>
         <button type="button" id="carnet-reessayer" class="bouton" hidden>Réessayer</button>
         <button type="button" id="carnet-envoyer" class="bouton principal">Envoyer au Carnet de vol</button>
       </div>
@@ -187,7 +187,7 @@
       <p id="reglages-etat" class="aide"></p>
       <div class="boutons">
         <button type="button" id="reglages-oublier" class="bouton danger">Oublier</button>
-        <button type="button" id="reglages-fermer" class="bouton">Fermer</button>
+        <button type="button" id="reglages-fermer" class="bouton bouton-fermer">Fermer</button>
         <button type="submit" id="reglages-enregistrer" class="bouton principal">Enregistrer</button>
       </div>
     </form>
@@ -222,7 +222,7 @@
       <h2>PDF prêt</h2>
       <p id="pdf-texte"></p>
       <div class="boutons">
-        <button type="button" id="pdf-fermer" class="bouton">Fermer</button>
+        <button type="button" id="pdf-fermer" class="bouton bouton-fermer">Fermer</button>
         <button type="button" id="pdf-telecharger" class="bouton">Télécharger</button>
         <button type="button" id="pdf-partager" class="bouton principal">Partager / Imprimer</button>
       </div>
@@ -238,7 +238,7 @@
       <button id="vis-moins" class="bouton" type="button" aria-label="Réduire">&minus;</button>
       <button id="vis-zoom" class="bouton vis-zoom" type="button" aria-label="Taille normale">100 %</button>
       <button id="vis-plus" class="bouton" type="button" aria-label="Agrandir">+</button>
-      <button id="vis-fermer" class="bouton principal vis-fermer" type="button">Fermer</button>
+      <button id="vis-fermer" class="bouton bouton-fermer vis-fermer" type="button">Fermer</button>
     </div>
     <div id="visionneuse-defile" class="visionneuse-defile"></div>
   </div>
