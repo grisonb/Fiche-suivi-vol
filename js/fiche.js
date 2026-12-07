@@ -1,19 +1,33 @@
-// Définition des champs de la fiche et mise en page (validée, ne pas changer).
+// Définition des champs de la fiche et mise en page (validée, ne pas changer sans demande).
 // Coordonnées en « unités 827 » depuis le coin HAUT-GAUCHE de la page A4 portrait du modèle.
 // En points PDF : X = x × S, Y = 841.92 − y × S, avec S = 595.32 / 827 (Y = ligne de base).
+
+import { largeur } from './polices.js';
 
 export const PAGE_L = 595.32;
 export const PAGE_H = 841.92;
 export const S = PAGE_L / 827;
-export const COULEUR = '#0b2a8a';
-export const COULEUR_RGB = [11 / 255, 42 / 255, 138 / 255];
+export const PAGE_H_U = PAGE_H / S; // hauteur de la page en unités 827 (≈ 1169,6)
 
-// Zone de la fiche (moitié haute de la page) affichée à l'écran, en unités 827.
+// Zone de la fiche (moitié haute) = image de fond ; zone des notes en dessous.
 export const ZONE_ECRAN = { l: 827, h: 630 };
+export const ZONE_NOTES = { gauche: 10, droite: 817, haut: 632, bas: 1150 };
+
+// Styles de texte.
+export const BLEU = '#0b2a8a';
+export const VIOLET = '#5b0a91';
+export const ROUGE = '#e00000';
+export const NOIR = '#000000';
+const STYLE = {
+  bleu: { police: 'hb', couleur: BLEU },
+  prevu: { police: 'bo', couleur: VIOLET },
+  rouge: { police: 'hb', couleur: ROUGE },
+  main: { police: 'ph', couleur: NOIR, contour: 0.9 }, // Patrick Hand + faux gras (contour 0,9 pt)
+};
 
 // Champs remplissables.
 //  source : 'log' (lu dans le log de nav) ou 'saisie' (tapé dans l'appli).
-//  type   : 'nombre', 'oaci', 'indicatif', 'date', 'heure', 'dixieme'.
+//  type   : 'nombre', 'carburant', 'oaci', 'indicatif', 'date', 'heure', 'dixieme', 'fret'.
 //  zone   : rectangle de tap [x, y, largeur, hauteur] en unités 827.
 export const CHAMPS = [
   { cle: 'date', libelle: 'Date du vol', source: 'log', type: 'date', zone: [60, 50, 176, 40] },
@@ -23,25 +37,42 @@ export const CHAMPS = [
   { cle: 'indicatif', libelle: 'Indicatif MILAN', source: 'log', type: 'indicatif', zone: [372, 113, 82, 50] },
   { cle: 'altCode', libelle: 'Dégagement (OACI)', source: 'log', type: 'oaci', zone: [76, 190, 110, 38] },
   { cle: 'altDist', libelle: 'Distance dégagement (Nm)', source: 'log', type: 'nombre', zone: [198, 190, 72, 38] },
-  { cle: 'altFuel', libelle: 'Carburant dégagement (kg)', source: 'log', type: 'nombre', zone: [326, 190, 112, 38] },
+  { cle: 'altFuel', libelle: 'Carburant dégagement (kg)', source: 'log', type: 'carburant', zone: [326, 190, 112, 38] },
   { cle: 'fl', libelle: 'Niveau de vol (FL)', source: 'log', type: 'nombre', zone: [332, 258, 136, 56] },
   { cle: 'nm', libelle: 'Distance totale (Nm)', source: 'log', type: 'nombre', zone: [333, 325, 135, 43] },
   { cle: 'tempsVol', libelle: 'Temps de vol (h, dixièmes)', source: 'log', type: 'dixieme', zone: [332, 374, 135, 46] },
   { cle: 'etd', libelle: 'Heure de départ UTC', source: 'log', type: 'heure', zone: [7, 427, 136, 49] },
   { cle: 'eta', libelle: 'Heure d’arrivée UTC', source: 'log', type: 'heure', zone: [656, 424, 134, 46] },
-  { cle: 'conso', libelle: 'Consommation d’étape (kg)', source: 'log', type: 'nombre', zone: [329, 542, 142, 50] },
-  { cle: 'fuelTO', libelle: 'Carburant au décollage (kg)', source: 'log', type: 'nombre', zone: [658, 478, 136, 46] },
-  { cle: 'fuelLdg', libelle: 'Carburant à l’atterrissage (kg)', source: 'log', type: 'nombre', zone: [656, 559, 134, 47] },
-  { cle: 'miniKg', libelle: 'Mini décollage (kg)', source: 'saisie', type: 'nombre', zone: [5, 482, 145, 52] },
+  { cle: 'conso', libelle: 'Consommation d’étape (kg)', source: 'log', type: 'carburant', zone: [329, 542, 142, 50] },
+  { cle: 'fuelTO', libelle: 'Carburant au décollage (kg)', source: 'log', type: 'carburant', zone: [658, 478, 136, 46] },
+  { cle: 'fuelLdg', libelle: 'Carburant à l’atterrissage (kg)', source: 'log', type: 'carburant', zone: [656, 559, 134, 47] },
+  { cle: 'miniKg', libelle: 'Mini décollage (kg)', source: 'saisie', type: 'carburant', zone: [5, 482, 145, 52] },
   { cle: 'miniCode', libelle: 'Mini décollage pour (OACI)', source: 'saisie', type: 'oaci', zone: [5, 561, 145, 51] },
+  // v1.1
+  { cle: 'pax', libelle: 'PAX (nombre de passagers)', source: 'saisie', type: 'nombre', zone: [580, 96, 58, 40] },
+  { cle: 'fret', libelle: 'FRET (kg, ex. 40 + 250)', source: 'saisie', type: 'fret', zone: [555, 149, 242, 58] },
+  { cle: 'slot1', libelle: 'SLOT (case du haut)', source: 'saisie', type: 'heure', zone: [12, 317, 124, 41] },
+  { cle: 'slot2', libelle: 'SLOT (case du bas)', source: 'saisie', type: 'heure', zone: [12, 365, 124, 42] },
+  { cle: 'blocDep', libelle: 'Heure bloc départ UTC', source: 'saisie', type: 'heure', zone: [175, 421, 137, 49] },
+  { cle: 'blocArr', libelle: 'Heure bloc arrivée UTC', source: 'saisie', type: 'heure', zone: [493, 421, 134, 49] },
+  { cle: 'fuelDep', libelle: 'Carburant réel au départ (kg)', source: 'saisie', type: 'carburant', zone: [175, 478, 137, 47] },
+  { cle: 'fuelArr', libelle: 'Carburant réel à l’arrivée (kg)', source: 'saisie', type: 'carburant', zone: [493, 478, 134, 47] },
 ];
+
+// Cases calculées (non tapables) : zone utilisée pour l'entourage orange et les tests.
+export const ZONES_CALCULEES = {
+  paxTotal: [657, 70, 98, 70],
+  pob: [656, 280, 140, 125],
+  tempsBloc: [331, 421, 138, 49],
+  consoReelle: [331, 478, 138, 47],
+};
 
 export const CHAMPS_LOG = CHAMPS.filter((c) => c.source === 'log').map((c) => c.cle);
 export const champ = (cle) => CHAMPS.find((c) => c.cle === cle);
 
 const deux = (n) => String(n).padStart(2, '0');
 
-// Découpe une heure « HHMM » en [heures, minutes] (minutes toujours sur 2 chiffres).
+// Découpe une heure « HHMM » en [heures, minutes] (sur 2 chiffres).
 export function decouperHeure(v) {
   const m = /^(\d{1,2})(\d{2})$/.exec(String(v || ''));
   if (!m) return ['', ''];
@@ -54,13 +85,57 @@ export function decouperDixieme(v) {
   return m ? [m[1], m[2]] : ['', ''];
 }
 
-// Liste des textes à poser pour une fiche : { cle, t, x, y, taille (pt), align: 'g'|'d'|'c' }.
+// Minutes → dixièmes d'heure, arrondi SUPÉRIEUR (1h18 → 1.3 ; 1h12 → 1.2).
+export function minutesEnDixiemes(minutes) {
+  const d = Math.ceil(minutes / 6 - 1e-9);
+  return `${Math.floor(d / 10)}.${d % 10}`;
+}
+
+const minutesHeure = (v) => { const m = /^(\d{2})(\d{2})$/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : null; };
+
+// ---------- Valeurs calculées ----------
+export function calculs(f) {
+  const c = {};
+  const n = /^\d+$/.test(f.pax || '') ? +f.pax : null;
+  c.paxTotal = n === null ? '' : String(2 + n);
+  c.pob = n === null ? '' : String(4 + n);
+  const d = minutesHeure(f.blocDep), a = minutesHeure(f.blocArr);
+  c.tempsBloc = d === null || a === null ? '' : minutesEnDixiemes((a - d + 1440) % 1440);
+  const fd = /^\d+$/.test(f.fuelDep || '') ? +f.fuelDep : null;
+  const fa = /^\d+$/.test(f.fuelArr || '') ? +f.fuelArr : null;
+  c.consoReelleInvalide = fd !== null && fa !== null && fa > fd;
+  c.consoReelle = fd !== null && fa !== null && fa <= fd ? String(fd - fa) : '';
+  return c;
+}
+
+// « 40+250 » → « 40 + 250 = 290 kg » ; « 250 » → « 250 kg ».
+export function texteFret(v) {
+  const vals = String(v || '').split('+').filter(Boolean).map(Number);
+  if (!vals.length) return '';
+  if (vals.length === 1) return `${vals[0]} kg`;
+  return `${vals.join(' + ')} = ${vals.reduce((a, b) => a + b, 0)} kg`;
+}
+
+export const FRET_LARGEUR_MAX = 226; // unités 827
+export const FRET_TAILLE = 24;
+export const FRET_TAILLE_MIN = 10;
+
+// Liste des textes à poser pour une fiche :
+// { cle, t, x (début du texte, unités 827), y, taille (pt), police, couleur, contour (pt) }.
+// L'alignement (g / d / c) est calculé ici avec les mesures des polices : écran et PDF identiques.
 export function textesFiche(f) {
   const out = [];
-  const pose = (cle, t, x, y, taille, align) => { if (t !== '' && t != null) out.push({ cle, t: String(t), x, y, taille, align }); };
-  pose('date', f.date, 130, 79, 20, 'c');
-  pose('dep', f.dep, 120, 135, 20, 'd');
-  pose('arr', f.arr, 142, 135, 20, 'g');
+  const pose = (cle, t, x, y, taille, align, style = STYLE.bleu) => {
+    if (t === '' || t == null) return;
+    const texte = String(t);
+    const l = largeur(texte, style.police, taille) / S;
+    const x0 = align === 'd' ? x - l : align === 'c' ? x - l / 2 : x;
+    out.push({ cle, t: texte, x: x0, y, taille, police: style.police, couleur: style.couleur, contour: style.contour || 0, largeur: l });
+  };
+  const c = calculs(f);
+  pose('date', f.date, 130, 82, 20, 'c');
+  pose('dep', f.dep, 113, 138, 20, 'd');
+  pose('arr', f.arr, 149, 138, 20, 'g');
   pose('etape', f.etape, 402, 85, 30, 'c');
   pose('indicatif', f.indicatif, 414, 152, 24, 'c');
   pose('altCode', f.altCode, 133, 220, 20, 'c');
@@ -77,11 +152,44 @@ export function textesFiche(f) {
   const [ah, am] = decouperHeure(f.eta);
   pose('eta', ah, 714, 463, 24, 'd');
   pose('eta', am, 731, 463, 24, 'g');
-  pose('conso', f.conso, 438, 579, 24, 'd');
-  pose('fuelTO', f.fuelTO, 759, 514, 24, 'd');
-  pose('fuelLdg', f.fuelLdg, 756, 596, 24, 'd');
-  pose('miniKg', f.miniKg, 111, 521, 24, 'd');
-  pose('miniCode', f.miniCode, 78, 600, 24, 'c');
+  // Carburant PRÉVU : violet, Black Ops One 22 pt
+  pose('conso', f.conso, 438, 579, 22, 'd', STYLE.prevu);
+  pose('fuelTO', f.fuelTO, 759, 514, 22, 'd', STYLE.prevu);
+  pose('fuelLdg', f.fuelLdg, 756, 596, 22, 'd', STYLE.prevu);
+  pose('miniKg', f.miniKg, 111, 521, 22, 'd', STYLE.prevu);
+  pose('miniCode', f.miniCode, 78, 600, 22, 'c', STYLE.prevu);
+  // PAX, cadre bleu (2 + n), POB (cadre + 2)
+  pose('pax', f.pax, 608, 127, 20, 'c');
+  pose('paxTotal', c.paxTotal, 707, 118, 24, 'c');
+  pose('pob', c.pob, 727, 359, 48, 'c', STYLE.rouge);
+  // FRET : rapetissé pour tenir dans 226 unités (minimum 10 pt)
+  const tf = texteFret(f.fret);
+  if (tf) {
+    const l24 = largeur(tf, 'hb', FRET_TAILLE) / S;
+    const taille = l24 <= FRET_LARGEUR_MAX ? FRET_TAILLE : Math.max(FRET_TAILLE_MIN, Math.floor(FRET_TAILLE * FRET_LARGEUR_MAX / l24 * 10) / 10);
+    pose('fret', tf, 677, 190, taille, 'c');
+  }
+  // SLOT (rouge)
+  const [s1h, s1m] = decouperHeure(f.slot1);
+  pose('slot1', s1h, 67, 354, 24, 'd', STYLE.rouge);
+  pose('slot1', s1m, 84, 354, 24, 'g', STYLE.rouge);
+  const [s2h, s2m] = decouperHeure(f.slot2);
+  pose('slot2', s2h, 67, 402, 24, 'd', STYLE.rouge);
+  pose('slot2', s2m, 84, 402, 24, 'g', STYLE.rouge);
+  // Cases jaunes : heures bloc réelles + temps calculé (Patrick Hand 30 pt, faux gras)
+  const [bdh, bdm] = decouperHeure(f.blocDep);
+  pose('blocDep', bdh, 231, 465, 30, 'd', STYLE.main);
+  pose('blocDep', bdm, 258, 465, 30, 'g', STYLE.main);
+  const [te, td] = decouperDixieme(c.tempsBloc);
+  pose('tempsBloc', te, 392, 465, 30, 'd', STYLE.main);
+  pose('tempsBloc', td, 407, 465, 30, 'g', STYLE.main);
+  const [bah, bam] = decouperHeure(f.blocArr);
+  pose('blocArr', bah, 547, 465, 30, 'd', STYLE.main);
+  pose('blocArr', bam, 574, 465, 30, 'g', STYLE.main);
+  // Cases vertes : carburant réel
+  pose('fuelDep', f.fuelDep, 276, 514, 30, 'd', STYLE.main);
+  pose('consoReelle', c.consoReelle, 432, 514, 30, 'd', STYLE.main);
+  pose('fuelArr', f.fuelArr, 591, 514, 30, 'd', STYLE.main);
   return out;
 }
 
@@ -90,9 +198,15 @@ export function normaliser(type, brut) {
   const v = String(brut ?? '').trim();
   if (v === '') return { ok: true, valeur: '' };
   switch (type) {
-    case 'nombre': {
+    case 'nombre':
+    case 'carburant': {
       const n = v.replace(/\s/g, '');
       return /^\d{1,6}$/.test(n) ? { ok: true, valeur: String(+n) } : { ok: false, erreur: 'Nombre entier attendu.' };
+    }
+    case 'fret': {
+      const n = v.replace(/\s/g, '').replace(/kg$/i, '');
+      if (!/^\d{1,6}(\+\d{1,6})*$/.test(n)) return { ok: false, erreur: 'Nombres entiers séparés par « + » attendus, par exemple 40 + 250.' };
+      return { ok: true, valeur: n.split('+').map(Number).join('+') };
     }
     case 'oaci': {
       const n = v.toUpperCase().replace(/\s/g, '');
@@ -103,7 +217,7 @@ export function normaliser(type, brut) {
       return /^[A-Z0-9]{1,6}$/.test(n) ? { ok: true, valeur: n } : { ok: false, erreur: 'Lettres et chiffres uniquement.' };
     }
     case 'date': {
-      let m = /^(\d{1,2})\D+(\d{1,2})\D+(\d{4})$/.exec(v) || /^(\d{2})(\d{2})(\d{4})$/.exec(v);
+      const m = /^(\d{1,2})\D+(\d{1,2})\D+(\d{4})$/.exec(v) || /^(\d{2})(\d{2})(\d{4})$/.exec(v);
       if (!m) return { ok: false, erreur: 'Date attendue au format JJ/MM/AAAA.' };
       const [j, mo, a] = [+m[1], +m[2], +m[3]];
       if (j < 1 || j > 31 || mo < 1 || mo > 12) return { ok: false, erreur: 'Date invalide.' };
@@ -126,6 +240,7 @@ export function normaliser(type, brut) {
 export function valeurPourSaisie(type, v) {
   if (!v) return '';
   if (type === 'heure') { const [h, m] = decouperHeure(v); return `${h}${m}`; }
+  if (type === 'fret') return String(v).split('+').join(' + ');
   return String(v);
 }
 

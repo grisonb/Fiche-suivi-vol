@@ -1,9 +1,13 @@
-// Fiche de suivi de vol — application principale. Tout se passe dans le navigateur : aucun envoi réseau.
+// Fiche de suivi de vol — application principale. Tout se passe dans le navigateur.
+// Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
-import { CHAMPS, CHAMPS_LOG, champ, textesFiche, normaliser, valeurPourSaisie, cleTri, S } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, champ, textesFiche, calculs, normaliser, valeurPourSaisie, cleTri, S } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
+import { POLICES, preparerPolices } from './polices.js';
 import * as stock from './stockage.js';
+import * as notesUI from './notes-ui.js';
+import * as carnet from './carnet.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -23,6 +27,8 @@ function trier() {
 
 const manquants = (f) => CHAMPS_LOG.filter((k) => !f[k]);
 const etiquette = (f) => `${f.dep || '????'} – ${f.arr || '????'}`;
+const ficheCourante = () => fiches[index] || null;
+const lireOctets = async (chemin) => new Uint8Array(await (await fetch(chemin)).arrayBuffer());
 
 let minuterieMessage = null;
 function message(texte, genre = 'info', duree = 0) {
@@ -36,11 +42,18 @@ function message(texte, genre = 'info', duree = 0) {
 
 // Message permanent : champs manquants de la fiche affichée.
 function afficherMessageFiche() {
-  const f = fiches[index];
+  const f = ficheCourante();
   if (!f) { message(''); return; }
   const m = manquants(f);
-  if (m.length) message(`Champs non trouvés dans le log, à taper (cases orange) : ${m.map((k) => champ(k).libelle).join(', ')}.`, 'alerte');
+  const parties = [];
+  if (m.length) parties.push(`Champs non trouvés dans le log, à taper (cases orange) : ${m.map((k) => champ(k).libelle).join(', ')}.`);
+  if (calculs(f).consoReelleInvalide) parties.push('Carburant réel : l’arrivée est plus grande que le départ (case orange).');
+  if (parties.length) message(parties.join(' '), 'alerte');
   else message('');
+}
+
+async function enregistrer(f) {
+  if (f) await stock.enregistrerFiche(f);
 }
 
 // ---------- Affichage de la fiche ----------
@@ -56,54 +69,64 @@ function construireZones() {
   for (const c of CHAMPS) {
     const [x, y, l, h] = c.zone;
     const r = el('rect', { x, y, width: l, height: h, rx: 10, class: 'zone', 'data-cle': c.cle }, g);
-    r.addEventListener('click', () => ouvrirSaisie(c.cle));
+    r.addEventListener('click', () => { if (!notesUI.enEdition()) ouvrirSaisie(c.cle); });
   }
 }
 
 function afficher() {
   const n = fiches.length;
   if (index >= n) index = Math.max(0, n - 1);
-  const f = fiches[index];
+  const f = ficheCourante();
   $('vide').hidden = n > 0;
+  $('page').hidden = n === 0;
   $('indication').textContent = n ? `Étape ${index + 1} / ${n}` : 'Aucune fiche';
   $('btn-prec').disabled = index <= 0;
   $('btn-suiv').disabled = index >= n - 1;
   $('btn-supprimer').disabled = !n;
   $('btn-pdf').disabled = !n;
+  $('btn-note').disabled = !n;
+  $('btn-carnet').disabled = !n;
 
   const gt = $('calque-textes');
   const gm = $('calque-manquants');
   gt.replaceChildren();
   gm.replaceChildren();
+  majMarqueCarnet();
+  notesUI.rendreNotes();
   if (!f) return;
   for (const t of textesFiche(f)) {
-    const e = el('text', {
-      x: t.x, y: t.y, 'font-size': (t.taille / S).toFixed(2), class: 'texte', 'data-cle': t.cle,
-      'text-anchor': t.align === 'd' ? 'end' : t.align === 'c' ? 'middle' : 'start',
-    }, gt);
+    const attrs = {
+      x: t.x.toFixed(3), y: t.y, 'font-size': (t.taille / S).toFixed(3), class: 'texte', 'data-cle': t.cle,
+      'font-family': POLICES[t.police].css, 'font-weight': POLICES[t.police].poids, fill: t.couleur,
+    };
+    if (t.contour) Object.assign(attrs, { stroke: t.couleur, 'stroke-width': (t.contour / S).toFixed(3), 'stroke-linejoin': 'miter' });
+    const e = el('text', attrs, gt);
+    e.setAttribute('xml:space', 'preserve');
     e.textContent = t.t;
   }
-  for (const k of manquants(f)) {
-    const [x, y, l, h] = champ(k).zone;
-    el('rect', { x, y, width: l, height: h, rx: 10, class: 'manquant', 'data-cle': k }, gm);
-  }
+  const orange = manquants(f).map((k) => [k, champ(k).zone]);
+  if (calculs(f).consoReelleInvalide) orange.push(['consoReelle', ZONES_CALCULEES.consoReelle]);
+  for (const [k, [x, y, l, h]] of orange) el('rect', { x, y, width: l, height: h, rx: 10, class: 'manquant', 'data-cle': k }, gm);
   afficherMessageFiche();
 }
 
 function aller(delta) {
   const i = index + delta;
   if (i < 0 || i >= fiches.length) return;
+  notesUI.changementDeFiche();
   index = i;
   afficher();
+  $('scene').scrollTop = 0;
 }
 
 // ---------- Saisie d'une case ----------
 let saisieCle = null;
 
 function ouvrirSaisie(cle) {
-  const f = fiches[index];
+  const f = ficheCourante();
   if (!f) return;
   const c = champ(cle);
+  if (c.type === 'carburant') { ouvrirCarburant(cle); return; }
   saisieCle = cle;
   const inp = $('saisie-valeur');
   $('saisie-titre').textContent = c.libelle;
@@ -112,8 +135,8 @@ function ouvrirSaisie(cle) {
   inp.setAttribute('autocapitalize', c.type === 'oaci' || c.type === 'indicatif' ? 'characters' : 'off');
   const aides = {
     nombre: 'Nombre entier.', oaci: 'Code OACI (4 lettres).', indicatif: 'Lettres et chiffres après MILAN (ex. 4K).',
-    date: 'Format JJ/MM/AAAA (ou 8 chiffres JJMMAAAA).', heure: 'Heure UTC : 4 chiffres, ex. 1145.',
-    dixieme: 'Heures et dixièmes, ex. 1.3',
+    date: 'Format JJ/MM/AAAA (ou 8 chiffres JJMMAAAA).', heure: 'Heure UTC : 4 chiffres, ex. 1050.',
+    dixieme: 'Heures et dixièmes, ex. 1.3', fret: 'En kg : une valeur (250) ou une somme (40 + 250).',
   };
   if (c.type === 'nombre' || c.type === 'heure') inp.inputMode = 'numeric';
   else if (c.type === 'dixieme') inp.inputMode = 'decimal';
@@ -133,10 +156,19 @@ function fermerSaisie() {
   saisieCle = null;
 }
 
+async function poserValeur(cle, valeur) {
+  const f = ficheCourante();
+  if (!f) return;
+  f[cle] = valeur;
+  const id = f.id;
+  if (cle === 'date' || cle === 'etd') { trier(); index = fiches.findIndex((x) => x.id === id); }
+  afficher();
+  await enregistrer(f);
+}
+
 async function validerSaisie(ev) {
   ev.preventDefault();
-  const f = fiches[index];
-  if (!f || !saisieCle) return fermerSaisie();
+  if (!ficheCourante() || !saisieCle) return fermerSaisie();
   const c = champ(saisieCle);
   const r = normaliser(c.type, $('saisie-valeur').value);
   if (!r.ok) {
@@ -144,12 +176,71 @@ async function validerSaisie(ev) {
     $('saisie-erreur').hidden = false;
     return;
   }
-  f[saisieCle] = r.valeur;
+  const cle = saisieCle;
   fermerSaisie();
-  const id = f.id;
-  if (c.cle === 'date' || c.cle === 'etd') { trier(); index = fiches.findIndex((x) => x.id === id); }
-  afficher();
-  await stock.enregistrerFiche(f);
+  await poserValeur(cle, r.valeur);
+}
+
+// ---------- Saisie carburant (même fenêtre que NPF-Q400 TEST : G, D, TOTAL) ----------
+let carburantCle = null;
+const chiffres = (v) => String(v || '').replace(/[^0-9]/g, '');
+
+function majTotalCarburant() {
+  const g = $('fuel-split-left'), d = $('fuel-split-right'), t = $('fuel-split-total');
+  g.value = chiffres(g.value);
+  d.value = chiffres(d.value);
+  const vg = g.value ? parseInt(g.value, 10) : 0;
+  const vd = d.value ? parseInt(d.value, 10) : 0;
+  t.value = (g.value || d.value) ? String(vg + vd) : '';
+}
+
+function ouvrirCarburant(cle) {
+  const f = ficheCourante();
+  carburantCle = cle;
+  $('fuel-split-libelle').textContent = champ(cle).libelle;
+  $('fuel-split-left').value = '';
+  $('fuel-split-right').value = '';
+  const t = $('fuel-split-total');
+  t.value = chiffres(f[cle]);
+  $('fuel-split-modal').hidden = false;
+  // focus immédiat : indispensable sur iPad pour ouvrir le clavier
+  t.focus({ preventScroll: false });
+  t.select();
+}
+
+function fermerCarburant() {
+  ['fuel-split-left', 'fuel-split-right', 'fuel-split-total'].forEach((id) => $(id).blur());
+  $('fuel-split-modal').hidden = true;
+  carburantCle = null;
+}
+
+async function validerCarburant() {
+  if (!carburantCle) return fermerCarburant();
+  const cle = carburantCle;
+  const total = chiffres($('fuel-split-total').value);
+  fermerCarburant();
+  await poserValeur(cle, total ? String(parseInt(total, 10)) : '');
+}
+
+function installerCarburant() {
+  const g = $('fuel-split-left'), d = $('fuel-split-right'), t = $('fuel-split-total');
+  [g, d].forEach((inp) => {
+    inp.addEventListener('input', majTotalCarburant);
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); (inp === g ? d : t).focus(); }
+      if (e.key === 'Escape') { e.preventDefault(); fermerCarburant(); }
+    });
+  });
+  t.addEventListener('input', () => { t.value = chiffres(t.value); });
+  t.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); validerCarburant(); }
+    if (e.key === 'Escape') { e.preventDefault(); fermerCarburant(); }
+  });
+  $('fuel-split-validate-btn').addEventListener('click', validerCarburant);
+  $('fuel-split-clear-btn').addEventListener('click', () => { g.value = ''; d.value = ''; t.value = ''; t.focus(); });
+  $('fuel-split-cancel-btn').addEventListener('click', fermerCarburant);
+  $('fuel-split-close-btn').addEventListener('click', fermerCarburant);
+  $('fuel-split-modal').addEventListener('click', (e) => { if (e.target === $('fuel-split-modal')) fermerCarburant(); });
 }
 
 // ---------- Confirmation dans l'appli ----------
@@ -190,15 +281,16 @@ async function importer(fichiers) {
       if (m.length === CHAMPS_LOG.length) { erreurs.push(`${fic.name} : ce n’est pas un log de nav reconnu`); continue; }
       const dup = fiches.find((x) => champs.dep && x.dep === champs.dep && x.arr === champs.arr && x.date === champs.date && x.etd === champs.etd);
       if (dup) { doublons.push(etiquette(champs)); continue; }
-      const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', miniKg: '', miniCode: '' };
+      const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', miniKg: '', miniCode: '', notes: [] };
       fiches.push(f);
       ajoutees.push(f);
-      await stock.enregistrerFiche(f);
+      await enregistrer(f);
     } catch (e) {
       erreurs.push(`${fic.name} : lecture impossible (${e && e.message ? e.message : e})`);
     }
   }
   trier();
+  notesUI.changementDeFiche();
   if (ajoutees.length) index = fiches.indexOf(ajoutees[0]);
   afficher();
   const parties = [];
@@ -213,10 +305,11 @@ async function importer(fichiers) {
 // ---------- PDF à imprimer ----------
 async function creerPdf() {
   if (!fiches.length) return;
+  await notesUI.fermerEditeur();
   message('Création du PDF…');
   try {
-    const modele = new Uint8Array(await (await fetch('modele/modele.pdf')).arrayBuffer());
-    const octets = await genererPdf(window.PDFLib, modele, fiches);
+    const modele = await lireOctets('modele/modele.pdf');
+    const octets = await genererPdf({ PDFLib: window.PDFLib, fontkit: window.fontkit, modele, fiches, lireOctets });
     const d = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(fiches[0].date || '');
     const nom = `fiches-suivi-vol${d ? `-${d[3]}-${d[2]}-${d[1]}` : ''}.pdf`;
     pdfPret = { octets, nom };
@@ -253,13 +346,203 @@ function telechargerPdf() {
   $('dlg-pdf').hidden = true;
 }
 
+// ---------- Carnet de vol ----------
+const dateCourte = (iso) => {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} à ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+function majMarqueCarnet() {
+  const f = ficheCourante();
+  const m = $('marque-carnet');
+  if (f && f.carnet && f.carnet.envoyeLe) {
+    m.textContent = `Carnet : ${f.carnet.remplace ? 'remplacé' : 'envoyé'} le ${dateCourte(f.carnet.envoyeLe)}`;
+    m.hidden = false;
+  } else m.hidden = true;
+}
+
+let envoiEnCours = false;
+let missionChoisieIndex = -1;
+
+function majChoix(id, valeur) {
+  $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('actif', b.dataset.v === valeur));
+}
+
+function etatCarnet(texte, genre = '') {
+  const e = $('carnet-etat');
+  e.textContent = texte;
+  e.className = 'carnet-etat' + (genre ? ' ' + genre : '');
+}
+
+function majVoletCarnet() {
+  const f = ficheCourante();
+  if (!f) return;
+  const c = carnet.carnetDeFiche(f);
+  $('carnet-vol-titre').textContent = `${etiquette(f)}${f.date ? ' du ' + f.date : ''}`;
+  if (document.activeElement !== $('carnet-avion')) $('carnet-avion').value = carnet.normaliserAvion(c.avion);
+  if (document.activeElement !== $('carnet-copi')) $('carnet-copi').value = c.copi || '';
+  majChoix('carnet-fonction', c.fonction);
+  majChoix('carnet-regles', c.regles);
+  if (document.activeElement !== $('carnet-approches')) $('carnet-approches').value = c.approches;
+  if (document.activeElement !== $('carnet-atterrissages')) $('carnet-atterrissages').value = c.atterrissages;
+  if (document.activeElement !== $('carnet-mission')) $('carnet-mission').value = c.mission || '';
+  const manque = carnet.manquesCarnet(f);
+  const sansReglages = !carnet.reglagesComplets();
+  $('carnet-envoyer').disabled = envoiEnCours || manque.length > 0 || sansReglages;
+  if (!envoiEnCours && !$('carnet-etat').dataset.garde) {
+    if (sansReglages) etatCarnet('Réglez d’abord l’adresse du NAS et la clé (bouton ⚙ en haut).', 'alerte');
+    else if (manque.length) etatCarnet(`Il manque : ${manque.join(' ; ')}.`, 'alerte');
+    else if (c.envoyeLe) etatCarnet(`${c.remplace ? 'Remplacé' : 'Envoyé'} au Carnet le ${dateCourte(c.envoyeLe)}. Un nouvel envoi remplace le vol.`, 'ok');
+    else etatCarnet('Prêt à envoyer.');
+  }
+}
+
+function majListeMissions() {
+  const f = ficheCourante();
+  const liste = carnet.lireMissions();
+  const recherche = $('carnet-mission').value;
+  const actuelle = f ? carnet.carnetDeFiche(f).mission : '';
+  const trouvees = carnet.filtrerMissions(liste.missions || [], recherche === actuelle && document.activeElement !== $('carnet-mission') ? '' : recherche);
+  const boite = $('carnet-missions-liste');
+  boite.replaceChildren();
+  if (document.activeElement === $('carnet-mission') || recherche !== actuelle) {
+    for (const m of trouvees.slice(0, 100)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = m;
+      b.setAttribute('role', 'option');
+      if (m === actuelle) b.classList.add('actif');
+      b.addEventListener('pointerdown', (e) => e.preventDefault());
+      b.addEventListener('click', () => choisirMission(m));
+      boite.appendChild(b);
+    }
+  }
+  const etat = $('carnet-missions-etat');
+  if (liste.indisponible) etat.textContent = 'Liste des missions indisponible : tapez le libellé.';
+  else if (liste.missions && liste.missions.length) etat.textContent = `${liste.missions.length} mission(s)${liste.majLe ? `, liste du ${dateCourte(liste.majLe) || liste.majLe}` : ''}.`;
+  else etat.textContent = carnet.reglagesComplets() ? 'Aucune liste de missions pour l’instant : tapez le libellé.' : '';
+}
+
+async function choisirMission(m) {
+  const f = ficheCourante();
+  const c = carnet.carnetDeFiche(f);
+  c.mission = m;
+  c.touche = true;
+  $('carnet-mission').value = m;
+  $('carnet-mission').blur();
+  carnet.memoriserDefauts(c);
+  $('carnet-missions-liste').replaceChildren();
+  majVoletCarnet();
+  majListeMissions();
+  await enregistrer(f);
+}
+
+async function ouvrirCarnet() {
+  const f = ficheCourante();
+  if (!f) return;
+  await notesUI.fermerEditeur();
+  carnet.preremplir(f);
+  delete $('carnet-etat').dataset.garde;
+  $('carnet-reessayer').hidden = true;
+  $('dlg-carnet').hidden = false;
+  majVoletCarnet();
+  majListeMissions();
+  await enregistrer(f);
+  // Lecture de la liste des missions (si réseau)
+  const r = await carnet.actualiserMissions();
+  if (!$('dlg-carnet').hidden) majListeMissions();
+  if (r.etat === 'indisponible') message('Liste des missions indisponible.', 'info', 4000);
+}
+
+async function champCarnetModifie(cle, valeur) {
+  const f = ficheCourante();
+  if (!f) return;
+  const c = carnet.carnetDeFiche(f);
+  c[cle] = valeur;
+  c.touche = true;
+  if (cle === 'regles') c.approches = valeur === 'VFR' ? '0' : '1';
+  if (['avion', 'copi', 'mission'].includes(cle)) carnet.memoriserDefauts(c);
+  delete $('carnet-etat').dataset.garde;
+  majVoletCarnet();
+  await enregistrer(f);
+}
+
+async function envoyerCarnet() {
+  const f = ficheCourante();
+  if (!f || envoiEnCours) return;
+  const { vol, manque } = carnet.construireVol(f);
+  if (!vol) { etatCarnet(`Il manque : ${manque.join(' ; ')}.`, 'alerte'); return; }
+  envoiEnCours = true;
+  $('carnet-envoyer').disabled = true;
+  $('carnet-reessayer').hidden = true;
+  etatCarnet('Envoi au Carnet de vol…');
+  const r = await carnet.envoyerVol(vol);
+  envoiEnCours = false;
+  const c = carnet.carnetDeFiche(f);
+  $('carnet-etat').dataset.garde = '1';
+  if (r.etat === 'envoye') {
+    c.envoyeLe = new Date().toISOString();
+    c.remplace = r.remplace;
+    carnet.memoriserDefauts(c);
+    await enregistrer(f);
+    etatCarnet(r.message, 'ok');
+    majMarqueCarnet();
+  } else {
+    etatCarnet(r.message, r.etat === 'injoignable' ? 'alerte' : 'erreur');
+    $('carnet-reessayer').hidden = false;
+  }
+  $('carnet-envoyer').disabled = carnet.manquesCarnet(f).length > 0 || !carnet.reglagesComplets();
+}
+
+function installerCarnet() {
+  $('btn-carnet').addEventListener('click', ouvrirCarnet);
+  $('carnet-fermer').addEventListener('click', () => { $('dlg-carnet').hidden = true; $('carnet-missions-liste').replaceChildren(); });
+  $('carnet-envoyer').addEventListener('click', envoyerCarnet);
+  $('carnet-reessayer').addEventListener('click', envoyerCarnet);
+  $('carnet-avion').addEventListener('input', (e) => { e.target.value = carnet.normaliserAvion(e.target.value); champCarnetModifie('avion', e.target.value); });
+  $('carnet-copi').addEventListener('input', (e) => { e.target.value = carnet.normaliserCopi(e.target.value); champCarnetModifie('copi', e.target.value); });
+  $('carnet-approches').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); champCarnetModifie('approches', e.target.value); });
+  $('carnet-atterrissages').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); champCarnetModifie('atterrissages', e.target.value); });
+  $('carnet-mission').addEventListener('input', (e) => { champCarnetModifie('mission', e.target.value); majListeMissions(); });
+  $('carnet-mission').addEventListener('focus', majListeMissions);
+  $('carnet-mission').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('carnet-mission')) $('carnet-missions-liste').replaceChildren(); }, 200));
+  $('carnet-fonction').addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) champCarnetModifie('fonction', v); });
+  $('carnet-regles').addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) champCarnetModifie('regles', v); });
+
+  // Réglages
+  $('btn-reglages').addEventListener('click', () => {
+    const r = carnet.lireReglages();
+    $('reglage-adresse').value = r.adresse || '';
+    $('reglage-cle').value = r.cle || '';
+    $('reglages-etat').textContent = r.adresse && r.cle ? 'Réglages enregistrés sur cet iPad.' : 'Aucun réglage enregistré.';
+    $('dlg-reglages').hidden = false;
+  });
+  $('form-reglages').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    carnet.ecrireReglages($('reglage-adresse').value, $('reglage-cle').value);
+    $('dlg-reglages').hidden = true;
+    message('Réglages du Carnet de vol enregistrés sur cet iPad.', 'info', 3000);
+    await carnet.actualiserMissions();
+  });
+  $('reglages-fermer').addEventListener('click', () => { $('dlg-reglages').hidden = true; });
+  $('reglages-oublier').addEventListener('click', async () => {
+    if (!await confirmer('Oublier les réglages', 'Effacer l’adresse du NAS et la clé de cet iPad ?', 'Oublier')) return;
+    carnet.oublierReglages();
+    $('reglage-adresse').value = '';
+    $('reglage-cle').value = '';
+    $('reglages-etat').textContent = 'Aucun réglage enregistré.';
+  });
+}
+
 // ---------- Balayage ----------
 function installerBalayage() {
   // Événements « pointer » (doigt, stylet ou souris) ; touch-action: pan-y laisse le geste horizontal à l'appli.
   let x0 = null, y0 = null, t0 = 0, id = null;
   const scene = $('scene');
   scene.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary) { x0 = null; return; }
+    if (!e.isPrimary || notesUI.notesOccupees() || (e.target.closest && e.target.closest('.note, .poignee, .editeur-note'))) { x0 = null; return; }
     x0 = e.clientX; y0 = e.clientY; t0 = Date.now(); id = e.pointerId;
   });
   scene.addEventListener('pointercancel', () => { x0 = null; });
@@ -276,6 +559,15 @@ async function demarrer() {
   $('version').textContent = 'v' + VERSION;
   construireZones();
   installerBalayage();
+  installerCarburant();
+  installerCarnet();
+  notesUI.installerNotes({
+    fiche: ficheCourante,
+    toutesLesFiches: () => fiches,
+    enregistrer,
+    confirmer,
+    message,
+  });
 
   $('choix-fichiers').addEventListener('change', async (e) => {
     const liste = [...e.target.files];
@@ -286,6 +578,7 @@ async function demarrer() {
   $('btn-suiv').addEventListener('click', () => aller(1));
   $('form-saisie').addEventListener('submit', validerSaisie);
   $('saisie-annuler').addEventListener('click', fermerSaisie);
+  $('saisie-effacer').addEventListener('click', () => { $('saisie-valeur').value = ''; $('saisie-valeur').focus(); });
   $('saisie-valeur').addEventListener('input', (e) => {
     if (e.target.classList.contains('majuscules')) {
       const p = e.target.selectionStart;
@@ -298,30 +591,46 @@ async function demarrer() {
   $('pdf-telecharger').addEventListener('click', telechargerPdf);
   $('pdf-fermer').addEventListener('click', () => { $('dlg-pdf').hidden = true; });
   $('btn-supprimer').addEventListener('click', async () => {
-    const f = fiches[index];
+    const f = ficheCourante();
     if (!f) return;
     if (!await confirmer('Supprimer la fiche', `Supprimer la fiche ${etiquette(f)} (étape ${index + 1} / ${fiches.length}) ?`, 'Supprimer')) return;
+    notesUI.changementDeFiche();
     fiches.splice(index, 1);
     await stock.supprimerFiche(f.id);
     afficher();
   });
   $('btn-nouvelle').addEventListener('click', async () => {
     if (!await confirmer('Nouvelle journée', fiches.length ? `Effacer les ${fiches.length} fiche(s) en cours ?` : 'Aucune fiche à effacer. Repartir de zéro ?', 'Tout effacer')) return;
+    notesUI.changementDeFiche();
     await stock.toutEffacer();
     fiches = []; index = 0;
     afficher();
     message('Toutes les fiches ont été effacées.', 'info', 4000);
   });
   document.addEventListener('keydown', (e) => {
-    if (!$('dlg-saisie').hidden || !$('dlg-confirmer').hidden || !$('dlg-pdf').hidden) {
+    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'fuel-split-modal'].some((id) => !$(id).hidden);
+    if (ouverts || notesUI.enEdition()) {
       if (e.key === 'Escape') { fermerSaisie(); $('dlg-pdf').hidden = true; }
       return;
     }
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
     if (e.key === 'ArrowLeft') aller(-1);
     if (e.key === 'ArrowRight') aller(1);
   });
 
+  // Polices : mêmes mesures à l'écran et dans le PDF.
+  try {
+    await preparerPolices(window.PDFLib, window.fontkit, lireOctets);
+    await Promise.race([
+      Promise.all([document.fonts.load('30px "Patrick Hand"'), document.fonts.load('22px "Black Ops One"')]),
+      new Promise((r) => setTimeout(r, 4000)),
+    ]);
+  } catch (e) {
+    message(`Polices indisponibles : ${e && e.message ? e.message : e}`, 'erreur');
+  }
+
   try { fiches = await stock.toutesLesFiches(); } catch (e) { fiches = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
+  for (const f of fiches) if (!f.notes) f.notes = [];
   trier();
   index = 0;
   afficher();
@@ -329,6 +638,8 @@ async function demarrer() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   document.body.dataset.pret = '1';
+  // Liste des missions (si réseau et réglages) : gardée pour le hors ligne.
+  carnet.actualiserMissions().then((r) => { if (r.etat === 'indisponible') message('Liste des missions indisponible.', 'info', 4000); }).catch(() => {});
 }
 
 demarrer();

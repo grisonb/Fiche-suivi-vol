@@ -1,0 +1,192 @@
+// Envoi d'un vol au Carnet de vol (copie NAS), comme NPF-Q400 : format « carnet-vol-npf » version 2.
+// SEUL envoi réseau de l'application, et uniquement sur appui du bouton « Envoyer au Carnet de vol »
+// (plus la lecture de la liste des missions). Adresse du NAS et clé : réglages gardés sur l'iPad seulement.
+
+const CLE_REGLAGES = 'fsv-carnet-reglages';
+const CLE_DEFAUTS = 'fsv-carnet-defauts';
+const CLE_MISSIONS = 'fsv-carnet-missions';
+export const DELAI_MS = 15000;
+
+const lireJson = (k, def) => { try { return JSON.parse(localStorage.getItem(k) || '') || def; } catch (_) { return def; } };
+const ecrireJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
+
+// ---------- Réglages (adresse du NAS + clé) ----------
+export const lireReglages = () => lireJson(CLE_REGLAGES, { adresse: '', cle: '' });
+export function ecrireReglages(adresse, cle) {
+  ecrireJson(CLE_REGLAGES, { adresse: normaliserAdresse(adresse), cle: String(cle || '') });
+}
+export const oublierReglages = () => { try { localStorage.removeItem(CLE_REGLAGES); } catch (_) {} };
+export const reglagesComplets = () => { const r = lireReglages(); return !!(r.adresse && r.cle); };
+export function normaliserAdresse(a) {
+  let v = String(a || '').trim().replace(/\/+$/, '').replace(/\/carnet\.php$/i, '');
+  if (v && !/^https?:\/\//i.test(v)) v = 'https://' + v;
+  return v;
+}
+const urlCarnet = (action) => `${lireReglages().adresse}/carnet.php?action=${action}&v=2`;
+
+// ---------- Valeurs gardées pour la fiche suivante ----------
+export const lireDefauts = () => lireJson(CLE_DEFAUTS, { avion: '', copi: '', mission: '' });
+export function memoriserDefauts(c) {
+  const d = lireDefauts();
+  ecrireJson(CLE_DEFAUTS, { avion: c.avion || d.avion || '', copi: c.copi ?? d.copi ?? '', mission: c.mission || d.mission || '' });
+}
+
+// Volet « Carnet de vol » d'une fiche, avec les valeurs par défaut.
+export function carnetDeFiche(f) {
+  if (!f.carnet) {
+    const d = lireDefauts();
+    f.carnet = { avion: d.avion, copi: d.copi, fonction: 'CDB', regles: 'IFR', approches: '1', atterrissages: '1', mission: d.mission, envoyeLe: '', remplace: false, touche: false };
+  }
+  return f.carnet;
+}
+
+// Tant que le volet d'une fiche n'a pas été modifié à la main, il reprend avion, copi et mission de la fiche précédente.
+export function preremplir(f) {
+  const c = carnetDeFiche(f);
+  if (c.touche || c.envoyeLe) return c;
+  const d = lireDefauts();
+  if (d.avion) c.avion = d.avion;
+  if (d.copi) c.copi = d.copi;
+  if (d.mission) c.mission = d.mission;
+  return c;
+}
+
+// « M » + numéro : « 073 » → « 73 » (le « M » est fixe).
+export const normaliserAvion = (v) => String(v || '').toUpperCase().replace(/^M/, '').replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 4);
+export const normaliserCopi = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+
+const iso = (d) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+const hhmm = (v) => (/^\d{4}$/.test(v || '') ? `${v.slice(0, 2)}:${v.slice(2)}` : '');
+
+// Ce qui manque pour envoyer (le bouton reste grisé tant que la liste n'est pas vide).
+export function manquesCarnet(f) {
+  const c = carnetDeFiche(f);
+  const m = [];
+  if (!f.blocDep) m.push('heure bloc départ (case jaune gauche)');
+  if (!f.blocArr) m.push('heure bloc arrivée (case jaune droite)');
+  if (!normaliserAvion(c.avion)) m.push('avion (numéro après le « M »)');
+  if (!f.dep) m.push('départ');
+  if (!f.arr) m.push('arrivée');
+  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(f.date || '')) m.push('date du vol');
+  const copi = normaliserCopi(c.copi);
+  if (copi && copi.length !== 3) m.push('trigramme du copi complet (3 lettres, ou vide)');
+  return m;
+}
+
+// Identifiant stable : fiche-AAAAMMJJ-DEP-ARR-HHMM (heure ETD prévue ; à défaut, heure bloc départ).
+export function idVol(f) {
+  const [j, mo, a] = String(f.date || '').split('/');
+  return `fiche-${a}${mo}${j}-${f.dep}-${f.arr}-${f.etd || f.blocDep}`;
+}
+
+export function construireVol(f, maintenant = new Date()) {
+  const manque = manquesCarnet(f);
+  if (manque.length) return { manque };
+  const c = carnetDeFiche(f);
+  const [j, mo, a] = f.date.split('/');
+  const vol = {
+    format: 'carnet-vol-npf',
+    version: 2,
+    id: idVol(f),
+    exporteLe: iso(maintenant),
+    date: `${a}-${mo}-${j}`,
+    blocDepart: hhmm(f.blocDep),
+    blocArrivee: hhmm(f.blocArr),
+    blocArriveeJ1: f.blocArr < f.blocDep,
+    nomAvion: `M${normaliserAvion(c.avion)}`,
+    depart: f.dep,
+    arrivee: f.arr,
+  };
+  const copi = normaliserCopi(c.copi);
+  if (copi) vol.copilote = copi;
+  vol.atterrissages = Math.max(0, parseInt(c.atterrissages, 10) || 0);
+  vol.source = 'fiche-suivi-vol';
+  vol.regles = c.regles === 'VFR' ? 'VFR' : 'IFR';
+  vol.fonction = c.fonction === 'TRI' ? 'INST' : 'CDB';
+  vol.approches = Math.max(0, parseInt(c.approches, 10) || 0);
+  vol.mission = String(c.mission || '').trim();
+  return { vol };
+}
+
+function messageErreur(erreur, detail) {
+  const e = String(erreur || '');
+  if (e === 'mot-de-passe') return 'Clé du Carnet refusée par le NAS : corrige-la dans les réglages.';
+  if (e === 'trop-d-essais') return 'Trop d’essais de clé : le NAS attend un peu, réessaie plus tard.';
+  if (e === 'origine') return 'Le NAS refuse cette appli (origine non autorisée).';
+  if (e === 'action' || e === 'methode') return 'Le NAS ne connaît pas cette action (carnet.php à mettre à jour).';
+  if (e === 'trop-gros') return 'Vol trop gros pour le NAS.';
+  if (e === 'stockage') return 'Le NAS ne peut pas enregistrer pour l’instant, réessaie plus tard.';
+  return `Le NAS refuse le vol : ${e || 'erreur inconnue'}${detail ? ` (${String(detail).slice(0, 120)})` : ''}`;
+}
+
+async function appeler(url, options) {
+  const controle = new AbortController();
+  const minuterie = setTimeout(() => controle.abort(), DELAI_MS);
+  try {
+    const r = await fetch(url, { ...options, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: controle.signal });
+    let donnees = null;
+    try { donnees = await r.json(); } catch (_) { donnees = null; }
+    return { statut: r.status, donnees };
+  } catch (_) {
+    return { injoignable: true };
+  } finally {
+    clearTimeout(minuterie);
+  }
+}
+
+// Envoi : { etat: 'envoye' | 'injoignable' | 'erreur', message, remplace }.
+export async function envoyerVol(vol) {
+  const { cle } = lireReglages();
+  if (navigator.onLine === false) return { etat: 'injoignable', message: 'Pas de réseau : le NAS ne répond pas, réessaie plus tard. Rien n’est perdu.' };
+  const r = await appeler(urlCarnet('vol-depot'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Carnet-Cle': cle },
+    body: JSON.stringify(vol),
+  });
+  if (r.injoignable) return { etat: 'injoignable', message: 'Le NAS ne répond pas, réessaie plus tard. Rien n’est perdu.' };
+  const d = r.donnees;
+  if (d && d.ok === true) {
+    return { etat: 'envoye', remplace: !!d.remplace, message: d.remplace ? 'Vol remplacé dans le Carnet de vol' : 'Vol envoyé au Carnet de vol' };
+  }
+  if (d && d.erreur) {
+    const code = Number(d.code) || r.statut;
+    if (code >= 500 && d.erreur !== 'action') return { etat: 'injoignable', message: `${messageErreur(d.erreur, d.detail)}` };
+    return { etat: 'erreur', message: messageErreur(d.erreur, d.detail), erreur: String(d.erreur) };
+  }
+  return { etat: 'injoignable', message: `Réponse illisible du NAS (HTTP ${r.statut}), réessaie plus tard.` };
+}
+
+// ---------- Liste des missions ----------
+export const lireMissions = () => lireJson(CLE_MISSIONS, { missions: [], majLe: '', lueLe: '', indisponible: false });
+
+// Lit la liste sur le NAS (si réseau et réglages) ; garde la dernière liste pour le hors ligne.
+// Renvoie { etat: 'ok' | 'hors-ligne' | 'indisponible' | 'sans-reglages', liste }.
+export async function actualiserMissions() {
+  const garde = lireMissions();
+  if (!reglagesComplets()) return { etat: 'sans-reglages', liste: garde };
+  if (navigator.onLine === false) return { etat: 'hors-ligne', liste: garde };
+  const r = await appeler(urlCarnet('missions-liste'), { method: 'GET', headers: { 'X-Carnet-Cle': lireReglages().cle } });
+  if (r.injoignable) return { etat: 'hors-ligne', liste: garde };
+  const d = r.donnees;
+  if (d && d.ok === true && Array.isArray(d.missions)) {
+    const liste = {
+      missions: [...new Set(d.missions.map((m) => String(m || '').trim()).filter(Boolean))].slice(0, 2000),
+      majLe: String(d.majLe || ''), lueLe: new Date().toISOString(), indisponible: false,
+    };
+    ecrireJson(CLE_MISSIONS, liste);
+    return { etat: 'ok', liste };
+  }
+  // Ancienne version du NAS (action inconnue) ou refus : saisie libre.
+  const liste = { ...garde, indisponible: true };
+  ecrireJson(CLE_MISSIONS, liste);
+  return { etat: 'indisponible', liste, erreur: d && d.erreur };
+}
+
+// Filtre de recherche (sans accents ni majuscules).
+const plat = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+export function filtrerMissions(missions, recherche) {
+  const r = plat(recherche).trim();
+  if (!r) return missions.slice();
+  const mots = r.split(/\s+/);
+  return missions.filter((m) => mots.every((w) => plat(m).includes(w)));
+}

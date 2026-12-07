@@ -9,12 +9,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Suivi vol">
   <meta name="theme-color" content="#0b2a8a">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <!-- Réseau : uniquement l'appli elle-même, et le NAS du Carnet de vol (https) sur demande. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data: https:; object-src 'none'; base-uri 'self'; form-action 'none'">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icones/icone-180.png">
   <link rel="icon" href="icones/icone-192.png">
   <link rel="stylesheet" href="css/app.css">
   <script src="vendor/pdf-lib.min.js" defer></script>
+  <script src="vendor/fontkit.umd.min.js" defer></script>
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
@@ -25,6 +27,7 @@
       <input id="choix-fichiers" type="file" accept="application/pdf,.pdf" multiple hidden>
       <button id="btn-pdf" class="bouton" type="button">PDF à imprimer</button>
       <button id="btn-nouvelle" class="bouton danger" type="button">Nouvelle journée</button>
+      <button id="btn-reglages" class="bouton icone-bouton" type="button" aria-label="Réglages du Carnet de vol" title="Réglages du Carnet de vol">&#9881;</button>
     </div>
   </header>
 
@@ -32,18 +35,51 @@
     <button id="btn-prec" class="bouton fleche" type="button" aria-label="Fiche précédente">&#8249;</button>
     <div id="indication" class="indication">Aucune fiche</div>
     <button id="btn-suiv" class="bouton fleche" type="button" aria-label="Fiche suivante">&#8250;</button>
+    <button id="btn-note" class="bouton" type="button" aria-pressed="false">Note</button>
+    <button id="btn-coller" class="bouton" type="button" hidden>Coller</button>
+    <button id="btn-coller-toutes" class="bouton" type="button" hidden>Coller sur toutes les fiches</button>
+    <button id="btn-carnet" class="bouton" type="button">Carnet de vol</button>
+    <span id="marque-carnet" class="marque-carnet" hidden></span>
     <button id="btn-supprimer" class="bouton discret" type="button">Supprimer la fiche</button>
   </nav>
+
+  <!-- Barre d'une note sélectionnée / en cours de saisie -->
+  <div id="barre-note" class="barre-note" hidden>
+    <div id="barre-note-selection" class="groupe">
+      <span class="etiquette">Note :</span>
+      <button id="note-modifier" class="bouton" type="button">Modifier le texte</button>
+      <button id="note-copier" class="bouton" type="button">Copier</button>
+      <button id="note-supprimer" class="bouton danger" type="button">Supprimer</button>
+      <button id="note-fermer" class="bouton" type="button">OK</button>
+    </div>
+    <div id="barre-note-edition" class="groupe" hidden>
+      <button id="style-moins" class="bouton style" type="button" aria-label="Plus petit">A&#8722;</button>
+      <span id="style-taille" class="style-taille">14 pt</span>
+      <button id="style-plus" class="bouton style" type="button" aria-label="Plus grand">A+</button>
+      <span id="style-couleurs" class="couleurs"></span>
+      <button id="style-gras" class="bouton style" type="button"><b>G</b></button>
+      <button id="style-souligne" class="bouton style" type="button"><u>S</u></button>
+      <button id="note-termine" class="bouton principal" type="button">Terminé</button>
+    </div>
+    <div id="barre-note-aide" class="aide-note"></div>
+  </div>
 
   <div id="message" class="message" role="status" hidden></div>
 
   <main id="scene" class="scene">
-    <svg id="fiche" class="fiche" viewBox="0 0 827 630" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
-      <image href="img/fond-fiche.png" x="0" y="0" width="827" height="630"/>
-      <g id="calque-manquants"></g>
-      <g id="calque-textes"></g>
-      <g id="calque-zones"></g>
-    </svg>
+    <div id="page" class="page">
+      <svg id="fiche" class="fiche" viewBox="0 0 827 1169.6" xmlns="http://www.w3.org/2000/svg">
+        <rect x="0" y="0" width="827" height="1169.6" fill="#ffffff"/>
+        <image href="img/fond-fiche.png" x="0" y="0" width="827" height="630"/>
+        <line class="limite-notes" x1="0" y1="1150" x2="827" y2="1150"/>
+        <g id="calque-manquants"></g>
+        <g id="calque-textes"></g>
+        <g id="calque-zones"></g>
+        <g id="calque-notes"></g>
+        <g id="calque-outils"></g>
+      </svg>
+      <div id="calque-editeur" class="calque-editeur"></div>
+    </div>
     <div id="vide" class="vide" hidden>
       <p>Aucune fiche pour l’instant.</p>
       <p>Touchez « Importer des logs » et choisissez un ou plusieurs logs de nav (PDF).</p>
@@ -58,8 +94,88 @@
       <p id="saisie-aide" class="aide"></p>
       <p id="saisie-erreur" class="erreur" hidden></p>
       <div class="boutons">
+        <button type="button" id="saisie-effacer" class="bouton">Effacer</button>
         <button type="button" id="saisie-annuler" class="bouton">Annuler</button>
         <button type="submit" id="saisie-valider" class="bouton principal">Valider</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Saisie carburant : même fenêtre que NPF-Q400 TEST (G, D, TOTAL) -->
+  <div id="fuel-split-modal" class="fuel-split-modal" hidden>
+    <div class="fuel-split-modal-content">
+      <button id="fuel-split-close-btn" class="fuel-split-close-btn" type="button" title="Fermer">&times;</button>
+      <h3>Saisie carburant</h3>
+      <p id="fuel-split-libelle" class="fuel-split-libelle"></p>
+      <div class="fuel-split-tanks-row">
+        <label class="fuel-split-field">
+          <span>G</span>
+          <input type="text" id="fuel-split-left" inputmode="numeric" autocomplete="off">
+        </label>
+        <label class="fuel-split-field">
+          <span>D</span>
+          <input type="text" id="fuel-split-right" inputmode="numeric" autocomplete="off">
+        </label>
+      </div>
+      <label class="fuel-split-total-field">
+        <span>TOTAL</span>
+        <input type="text" id="fuel-split-total" inputmode="numeric" autocomplete="off">
+      </label>
+      <div class="fuel-split-actions">
+        <button type="button" id="fuel-split-clear-btn">Effacer</button>
+        <button type="button" id="fuel-split-cancel-btn">Annuler</button>
+        <button type="button" id="fuel-split-validate-btn">Valider</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Volet Carnet de vol (à l'écran seulement, jamais imprimé) -->
+  <div id="dlg-carnet" class="fond-dialogue" hidden>
+    <div class="dialogue carnet">
+      <h2>Carnet de vol <span id="carnet-vol-titre" class="sous-titre"></span></h2>
+      <div class="carnet-grille">
+        <label for="carnet-avion">Avion</label>
+        <span class="carnet-avion"><span class="carnet-m" aria-hidden="true">M</span><input id="carnet-avion" class="champ" type="text" inputmode="numeric" maxlength="4" placeholder="00" autocomplete="off" spellcheck="false" aria-label="Numéro de l'avion (après le M)"></span>
+        <label for="carnet-copi">Copi</label>
+        <input id="carnet-copi" class="champ court" type="text" maxlength="3" placeholder="ABC" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">
+        <span class="etiquette">Ma fonction</span>
+        <span class="choix" id="carnet-fonction"><button type="button" data-v="CDB">CdB</button><button type="button" data-v="TRI">TRI</button></span>
+        <span class="etiquette">Règles</span>
+        <span class="choix" id="carnet-regles"><button type="button" data-v="IFR">IFR</button><button type="button" data-v="VFR">VFR</button></span>
+        <label for="carnet-approches">Approches</label>
+        <input id="carnet-approches" class="champ court" type="text" inputmode="numeric" maxlength="2" autocomplete="off">
+        <label for="carnet-atterrissages">Atterrissages</label>
+        <input id="carnet-atterrissages" class="champ court" type="text" inputmode="numeric" maxlength="2" autocomplete="off">
+        <label for="carnet-mission">Mission</label>
+        <div class="carnet-mission">
+          <input id="carnet-mission" class="champ" type="text" placeholder="Rechercher ou taper une mission" autocomplete="off" autocorrect="off" spellcheck="false">
+          <div id="carnet-missions-liste" class="missions-liste" role="listbox"></div>
+          <div id="carnet-missions-etat" class="missions-etat"></div>
+        </div>
+      </div>
+      <p id="carnet-etat" class="carnet-etat" aria-live="polite"></p>
+      <div class="boutons">
+        <button type="button" id="carnet-fermer" class="bouton">Fermer</button>
+        <button type="button" id="carnet-reessayer" class="bouton" hidden>Réessayer</button>
+        <button type="button" id="carnet-envoyer" class="bouton principal">Envoyer au Carnet de vol</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Réglages du Carnet de vol (gardés sur l'iPad seulement) -->
+  <div id="dlg-reglages" class="fond-dialogue" hidden>
+    <form id="form-reglages" class="dialogue" autocomplete="off" novalidate>
+      <h2>Réglages du Carnet de vol</h2>
+      <label class="ligne-reglage" for="reglage-adresse">Adresse du NAS</label>
+      <input id="reglage-adresse" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://mon-nas.exemple/dossier">
+      <label class="ligne-reglage" for="reglage-cle">Clé de dépôt du Carnet</label>
+      <input id="reglage-cle" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Clé">
+      <p class="aide">Gardées sur cet iPad uniquement. Elles ne sont jamais imprimées ni envoyées ailleurs qu’au NAS.</p>
+      <p id="reglages-etat" class="aide"></p>
+      <div class="boutons">
+        <button type="button" id="reglages-oublier" class="bouton danger">Oublier</button>
+        <button type="button" id="reglages-fermer" class="bouton">Fermer</button>
+        <button type="submit" id="reglages-enregistrer" class="bouton principal">Enregistrer</button>
       </div>
     </form>
   </div>

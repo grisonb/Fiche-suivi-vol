@@ -1,7 +1,9 @@
 # Fiche de suivi de vol — règles du projet
 
 PWA iPad (Safari, écran d'accueil) qui importe des logs de nav PDF (DH8D) et remplit la fiche de suivi de vol GASC.
-Tout se passe dans le navigateur : aucun appel réseau, aucune bibliothèque chargée depuis un CDN.
+Tout se passe dans le navigateur, aucune bibliothèque ni police chargée depuis un CDN.
+**Seule exception réseau** : le volet « Carnet de vol » (`js/carnet.js`) — envoi d'un vol au NAS de l'utilisateur
+sur appui du bouton, et lecture de la liste des missions. Aucun autre appel réseau ne doit être ajouté.
 
 ## Règles
 - **Textes en français** : interface, messages, commentaires, documentation, messages de commit.
@@ -9,21 +11,29 @@ Tout se passe dans le navigateur : aucun appel réseau, aucune bibliothèque cha
 - **Aucune donnée de vol ni donnée personnelle dans le dépôt** : les logs de nav et les valeurs attendues vont dans
   `donnees-privees/` (ignoré par git). Les sorties de test (`tests/sorties/`) sont ignorées aussi.
   Les exemples dans le code et les tests sont fictifs. Le modèle `modele/modele.pdf` est sans métadonnées.
+- **Jamais dans le dépôt** : adresse du NAS, clé du Carnet, trigrammes réels, missions réelles, liste des avions.
+- **Tests : jamais le vrai NAS**, uniquement le faux NAS local de `tests/commun.cjs` (`/faux-nas/carnet.php`).
+- Le projet NPF-Q400 TEST se consulte en **lecture seule** ; dire à l'utilisateur ce qui en est repris.
 - **Jamais de `--force`** (push, etc.).
-- Avant chaque push : vérifier les fichiers suivis (aucun log, aucun nom, métadonnées PDF), montrer ce qui part
-  et attendre le « OK » tapé par l'utilisateur.
-- Mise en page de la fiche (coordonnées, police Helvetica-Bold, couleur #0b2a8a) : validée, **ne pas changer** (`js/fiche.js`).
+- Avant chaque push : vérifier les fichiers suivis (aucun log, nom, clé, adresse du NAS, trigramme ou mission réels,
+  métadonnées PDF), montrer ce qui part et attendre le « OK » tapé par l'utilisateur.
+- Mise en page de la fiche (coordonnées, polices, couleurs) : validée, **ne pas changer** sans demande (`js/fiche.js`).
+- L'écran et le PDF doivent rester strictement identiques : les largeurs de texte sont mesurées avec les mêmes
+  polices (`js/polices.js`) pour l'écran et le PDF.
 
 ## Organisation
-- `index.html`, `css/app.css`, `js/app.js` : interface.
-- `js/analyse.js` : lecture du log (par libellés). `js/fiche.js` : champs, mise en page, saisies.
+- `index.html`, `css/app.css`, `js/app.js` : interface (fiche en SVG, saisies, fenêtre carburant G/D/Total).
+- `js/analyse.js` : lecture du log (par libellés). `js/fiche.js` : champs, mise en page, calculs (PAX, POB, temps bloc, conso réelle).
+- `js/polices.js` : polices (Helvetica, Black Ops One, Patrick Hand), mesures et incorporation dans le PDF.
+- `js/notes.js` (modèle, mise en page, PDF) et `js/notes-ui.js` (tracé, déplacement, éditeur, guides, copier/coller) : notes.
+- `js/carnet.js` : volet Carnet de vol (réglages, valeurs gardées, envoi, missions).
 - `js/impression.js` : PDF A4 paysage, 2 fiches par feuille (réduction 70,71 %).
 - `js/stockage.js` : IndexedDB. `sw.js` : cache hors ligne (liste des fichiers à tenir à jour).
-- `vendor/` : pdf.js (lecture) et pdf-lib (écriture), copiés depuis `node_modules`.
+- `vendor/` : pdf.js, pdf-lib, fontkit, copiés depuis `node_modules`. `polices/` : TTF + licences OFL.
 - `outils/` : `nettoyer-modele.mjs` (modèle sans métadonnées), `fabriquer-images.cjs` (fond de fiche + icônes).
 
 ## Tests
-- `node tests/analyse.test.mjs` : analyseur et arrondi (Node sous WSL).
+- `node tests/analyse.test.mjs` : analyseur, arrondis, calculs (Node sous WSL).
 - `outils/nodew.sh tests/app.test.cjs` : bout en bout dans Playwright **WebKit** (Node et Playwright côté Windows),
-  sans réseau ; images dans `tests/sorties/`.
+  avec le faux NAS ; images et mesures de position dans `tests/sorties/`.
 - Les deux demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

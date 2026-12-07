@@ -50,16 +50,31 @@ body {
 .message.erreur { background: #fdecea; border-color: var(--rouge); color: #7f1d1d; }
 
 .scene {
-  flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
   padding: 0 8px 8px; position: relative; touch-action: pan-y;
 }
-.fiche { width: 100%; height: 100%; display: block; }
-.fiche .texte { font-family: Helvetica, "Helvetica Neue", Arial, sans-serif; font-weight: 700; fill: #0b2a8a; }
+.page { position: relative; width: 100%; max-width: 1400px; margin: 0 auto; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.15); }
+.fiche { width: 100%; height: auto; display: block; }
+.fiche.dessin { cursor: crosshair; touch-action: none; }
+.fiche .texte { font-kerning: none; }
 .fiche .zone { fill: transparent; cursor: pointer; }
 .fiche .zone:active { fill: rgba(29, 78, 216, .12); }
 .fiche .manquant { fill: rgba(255, 140, 0, .10); stroke: var(--orange); stroke-width: 4; }
+.fiche .limite-notes { stroke: #c9cfdd; stroke-width: 1; stroke-dasharray: 6 6; }
+.fiche .note-fond { fill: transparent; stroke: #9aa6c2; stroke-width: 1; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; cursor: move; touch-action: none; }
+.fiche .note.choisie .note-fond { stroke: #1d4ed8; stroke-width: 2; stroke-dasharray: none; }
+.fiche .poignee { fill: #fff; stroke: #1d4ed8; stroke-width: 2; vector-effect: non-scaling-stroke; touch-action: none; }
+.fiche .guide { stroke: #ff00aa; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.fiche .trace { fill: rgba(29, 78, 216, .08); stroke: #1d4ed8; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.calque-editeur { position: absolute; inset: 0; pointer-events: none; }
+.editeur-note {
+  position: absolute; pointer-events: auto; box-sizing: border-box; outline: 2px solid #1d4ed8; background: rgba(255,255,255,.92);
+  white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; line-height: 1.25; overflow: hidden;
+  font-family: Helvetica, "Helvetica Neue", Arial, sans-serif; font-kerning: none;
+  -webkit-user-select: text; user-select: text; cursor: text; touch-action: auto;
+}
 .vide {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; font-size: 18px; color: #3b4256; padding: 20px; background: var(--fond);
 }
 
@@ -82,3 +97,93 @@ body {
 .aide { color: #5b6378; font-size: 14px !important; margin-top: 8px !important; }
 .erreur { color: var(--rouge); font-weight: 600; }
 .boutons { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+
+/* ---------- v1.1 ---------- */
+@font-face { font-family: "Black Ops One"; src: url("../polices/BlackOpsOne-Regular.ttf") format("truetype"); font-display: block; }
+@font-face { font-family: "Patrick Hand"; src: url("../polices/PatrickHand-Regular.ttf") format("truetype"); font-display: block; }
+
+.icone-bouton { font-size: 22px; padding: 8px 12px; }
+.barre .icone-bouton { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); }
+.navigation { flex-wrap: wrap; }
+.marque-carnet { font-size: 14px; color: #0a6b2b; font-weight: 600; }
+
+.barre-note { margin: 0 12px 6px; padding: 6px 10px; border-radius: 10px; background: #fff; border: 1px solid #b8c0d6; }
+.barre-note .groupe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.barre-note .etiquette { font-weight: 700; color: var(--bleu); }
+.barre-note .bouton.style { min-width: 48px; }
+.barre-note .bouton.style.actif { background: #dbe5ff; border-color: #1d4ed8; }
+.style-taille { min-width: 54px; text-align: center; font-weight: 700; }
+.couleurs { display: inline-flex; gap: 6px; }
+.pastille { width: 38px; height: 38px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #8a93a8; cursor: pointer; padding: 0; }
+.pastille.actif { box-shadow: 0 0 0 3px #1d4ed8; }
+.aide-note { font-size: 14px; color: #5b6378; margin-top: 4px; }
+.aide-note:empty { display: none; }
+
+/* Volet Carnet de vol */
+.dialogue.carnet { width: min(94vw, 560px); max-height: calc(100dvh - 40px); overflow-y: auto; }
+.sous-titre { font-weight: 400; font-size: 16px; color: #5b6378; }
+.carnet-grille { display: grid; grid-template-columns: 130px 1fr; gap: 10px 12px; align-items: center; margin-bottom: 10px; }
+.carnet-grille label, .carnet-grille .etiquette { font-weight: 600; }
+.champ { font: inherit; font-size: 18px; padding: 8px 10px; border: 2px solid #b8c0d6; border-radius: 10px; -webkit-user-select: text; user-select: text; min-width: 0; }
+.champ:focus { outline: none; border-color: #1d4ed8; }
+.champ.court { width: 90px; text-transform: uppercase; }
+.champ.large { width: 100%; margin-bottom: 10px; }
+.carnet-avion { display: inline-flex; align-items: center; gap: 4px; }
+.carnet-avion .champ { width: 90px; }
+.carnet-m { font-size: 22px; font-weight: 800; color: var(--bleu); }
+.choix { display: inline-flex; border: 2px solid #b8c0d6; border-radius: 10px; overflow: hidden; width: fit-content; }
+.choix button { font: inherit; font-size: 16px; font-weight: 700; padding: 8px 18px; border: 0; background: #fff; color: var(--bleu); min-height: 40px; }
+.choix button.actif { background: #1d4ed8; color: #fff; }
+.carnet-mission { position: relative; }
+.carnet-mission .champ { width: 100%; }
+.missions-liste { max-height: 180px; overflow-y: auto; border: 1px solid #d2d8e6; border-radius: 8px; margin-top: 4px; background: #fff; }
+.missions-liste:empty { display: none; }
+.missions-liste button { display: block; width: 100%; text-align: left; font: inherit; font-size: 16px; padding: 9px 10px; border: 0; border-bottom: 1px solid #eef1f6; background: #fff; }
+.missions-liste button.actif { background: #e7eeff; font-weight: 700; }
+.missions-etat { font-size: 13px; color: #6b7280; margin-top: 4px; }
+.carnet-etat { min-height: 1.3em; font-weight: 600; }
+.carnet-etat.ok { color: #0a6b2b; }
+.carnet-etat.erreur { color: var(--rouge); }
+.carnet-etat.alerte { color: #7a4100; }
+.ligne-reglage { display: block; font-weight: 600; margin-bottom: 4px; }
+
+/* Saisie carburant : même présentation que NPF-Q400 TEST (fenêtre G / D / TOTAL) */
+.fuel-split-modal {
+  position: fixed; inset: 0; z-index: 2500; background: rgba(10, 25, 45, 0.35);
+  display: flex; align-items: center; justify-content: center; padding: 10px; box-sizing: border-box;
+  backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+}
+.fuel-split-modal-content {
+  position: relative; width: min(410px, calc(100vw - 24px)); max-height: min(430px, calc(100dvh - 28px)); overflow-y: auto;
+  background: linear-gradient(180deg, #ffffff 0%, #f2f7fc 100%); border: 2px solid #d8e4f0; border-radius: 18px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.30); padding: 12px 14px 14px; box-sizing: border-box; color: #1f2d3d;
+}
+.fuel-split-modal-content h3 {
+  margin: 0 34px 8px; text-align: center; color: #005a9c; font-size: 18px; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.fuel-split-libelle { margin: -4px 0 8px; text-align: center; font-size: 13px; color: #5b6378; }
+.fuel-split-close-btn {
+  position: absolute; top: 8px; right: 9px; width: 32px; height: 32px; border: 1px solid #d6dde8; border-radius: 999px;
+  background: #ffffff; color: #6b7280; font-size: 24px; font-weight: 900; line-height: 1; cursor: pointer; box-shadow: 0 2px 7px rgba(0,0,0,0.12);
+}
+.fuel-split-tanks-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; margin-bottom: 10px; }
+.fuel-split-field, .fuel-split-total-field { display: flex; flex-direction: column; align-items: stretch; gap: 5px; font-weight: 900; color: #34495e; }
+.fuel-split-field span, .fuel-split-total-field span { text-align: center; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+.fuel-split-field input, .fuel-split-total-field input {
+  width: 100%; height: 42px; box-sizing: border-box; border: 2px solid #cfdce9; border-radius: 13px; background: #ffffff;
+  text-align: center; font-size: 22px; font-weight: 900; color: #111827; outline: none; -webkit-appearance: none;
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.08), 0 3px 10px rgba(0,0,0,0.06); -webkit-user-select: text; user-select: text;
+}
+.fuel-split-field input:focus, .fuel-split-total-field input:focus { border-color: #005a9c; box-shadow: 0 0 0 3px rgba(0, 90, 156, 0.16), inset 0 1px 3px rgba(0,0,0,0.08); }
+.fuel-split-total-field {
+  width: min(290px, 100%); margin: 0 auto 10px; padding: 8px 10px; border-radius: 15px;
+  background: linear-gradient(180deg, #eaf6ff 0%, #ffffff 100%); border: 2px solid #005a9c; box-shadow: 0 6px 14px rgba(0, 90, 156, 0.18);
+}
+.fuel-split-total-field span { color: #005a9c; margin-bottom: 1px; }
+.fuel-split-total-field input { height: 46px; border-color: #b8d7ee; font-size: 25px; }
+.fuel-split-total-field input:focus { border-color: #e3001b; box-shadow: 0 0 0 3px rgba(227, 0, 27, 0.14), inset 0 1px 3px rgba(0,0,0,0.08); }
+.fuel-split-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+.fuel-split-actions button { min-width: 0; height: 38px; border: none; border-radius: 12px; font-size: 13px; font-weight: 900; cursor: pointer; box-shadow: 0 3px 8px rgba(0,0,0,0.16); }
+#fuel-split-clear-btn { background: #ffffff; color: #e3001b; border: 2px solid #e3001b; }
+#fuel-split-cancel-btn { background: #eef2f7; color: #374151; border: 2px solid #d1d8e0; }
+#fuel-split-validate-btn { background: #28a745; color: #ffffff; }

@@ -12,3 +12,16 @@ Première version.
 - Conservation dans IndexedDB, « Nouvelle journée » avec confirmation dans l'appli.
 - PDF à imprimer A4 paysage, 2 fiches par feuille (70,71 %), partage iPad ou téléchargement.
 - Hors ligne (service worker), icône dessinée, aucun appel réseau.
+
+## v1.1 — 7 décembre 2026
+- Retouches de mise en page : date, départ/arrivée, carburants prévus en violet (Black Ops One).
+- PAX (total 2 + n dans la case bleue), POB en rouge dans le rond, FRET (« 40 + 250 = 290 kg », taille réduite si trop long), SLOT.
+- Cases jaunes (heures bloc réelles et temps bloc en dixièmes, arrondi supérieur, passage de minuit) et
+  cases vertes (carburant réel départ/arrivée, conso calculée ; case entourée en orange si incohérent),
+  écriture « à la main » (Patrick Hand) identique à l'écran et dans le PDF.
+- Fenêtre de saisie du carburant G / D / Total reprise de NPF-Q400 ; bouton Effacer dans les saisies.
+- Page complète à l'écran (défilement) et zone de notes : rectangles déplaçables et redimensionnables, texte enrichi
+  (taille, couleur, gras, souligné), guides d'alignement, copier / coller / coller sur toutes les fiches, impression.
+- Volet « Carnet de vol » : envoi du vol au NAS (format carnet-vol-npf v2), remplacement si renvoi, liste des missions
+  hors ligne. Seul envoi réseau de l'application.
+- Polices incluses (OFL), nouveau cache hors ligne.

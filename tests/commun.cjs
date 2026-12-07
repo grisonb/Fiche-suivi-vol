@@ -14,10 +14,45 @@ const TYPES = {
   '.png': 'image/png', '.svg': 'image/svg+xml', '.pdf': 'application/pdf',
 };
 
+// Faux NAS du Carnet de vol (jamais le vrai) : /faux-nas/carnet.php, même comportement que carnet.php v2
+// (erreurs en HTTP 200 + { erreur, code }). État modifiable par les tests.
+const FAUX_NAS = {
+  cle: 'cle-de-test-fictive', mode: 'ok', // 'ok' | 'eteint' | 'ancien'
+  vols: {}, requetes: [], missions: ['Mission fictive A', 'Mission fictive B', 'Entraînement fictif'], majLe: '2030-01-01T08:00:00Z',
+};
+function fauxNas(req, res, url) {
+  let corps = '';
+  req.on('data', (c) => { corps += c; });
+  req.on('end', () => {
+    const action = url.searchParams.get('action');
+    FAUX_NAS.requetes.push({ methode: req.method, action, cle: req.headers['x-carnet-cle'] || '', corps });
+    if (FAUX_NAS.mode === 'eteint') { req.socket.destroy(); return; }
+    const rep = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if ((req.headers['x-carnet-cle'] || '') !== FAUX_NAS.cle) return rep({ erreur: 'mot-de-passe', code: 401 });
+    if (action === 'missions-liste' && req.method === 'GET') {
+      if (FAUX_NAS.mode === 'ancien') return rep({ erreur: 'action', code: 400 });
+      return rep({ ok: true, missions: FAUX_NAS.missions, majLe: FAUX_NAS.majLe });
+    }
+    if (action === 'vol-depot' && req.method === 'POST') {
+      let v = null;
+      try { v = JSON.parse(corps); } catch (_) { return rep({ erreur: 'vol-invalide', code: 400, detail: 'json' }); }
+      if (v.format !== 'carnet-vol-npf' || v.version !== 2) return rep({ erreur: 'vol-invalide', code: 400, detail: 'format' });
+      if (!/^M\d{1,6}$/.test(v.nomAvion || '')) return rep({ erreur: 'vol-invalide', code: 400, detail: 'nomAvion' });
+      if (!/^\d{2}:\d{2}$/.test(v.blocDepart || '') || !/^\d{2}:\d{2}$/.test(v.blocArrivee || '')) return rep({ erreur: 'vol-invalide', code: 400, detail: 'bloc' });
+      const remplace = !!FAUX_NAS.vols[v.id];
+      FAUX_NAS.vols[v.id] = v;
+      return rep({ ok: true, id: v.id, remplace });
+    }
+    return rep({ erreur: 'action', code: 400 });
+  });
+}
+
 function demarrerServeur(racine = RACINE, port = 0) {
   return new Promise((ok) => {
     const srv = http.createServer((req, res) => {
-      let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      const u = new URL(req.url, 'http://x');
+      if (u.pathname === '/faux-nas/carnet.php') return fauxNas(req, res, u);
+      let p = decodeURIComponent(u.pathname);
       if (p.endsWith('/')) p += 'index.html';
       const f = path.join(racine, p);
       if (!f.startsWith(racine) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
@@ -41,9 +76,32 @@ async function rendrePdf(navigateur, baseUrl, octets, sortie, numPage = 1, echel
   await pg.close();
 }
 
-module.exports = { webkit, demarrerServeur, rendrePdf, RACINE };
+// Découpe un rectangle d'une image PNG (fractions 0..1 de la largeur / hauteur).
+async function decouperPng(navigateur, entree, sortie, fx, fy, fl, fh) {
+  const pg = await navigateur.newPage();
+  const b64 = fs.readFileSync(entree).toString('base64');
+  const url = await pg.evaluate(async ([b, fx, fy, fl, fh]) => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + b; await img.decode();
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * fl); c.height = Math.round(img.height * fh);
+    c.getContext('2d').drawImage(img, -Math.round(img.width * fx), -Math.round(img.height * fy));
+    return c.toDataURL('image/png');
+  }, [b64, fx, fy, fl, fh]);
+  fs.writeFileSync(sortie, Buffer.from(url.split(',')[1], 'base64'));
+  await pg.close();
+}
+
+module.exports = { webkit, demarrerServeur, rendrePdf, decouperPng, RACINE, FAUX_NAS };
 
 // Utilisation directe : node.exe tests/commun.cjs rendre fichier.pdf sortie.png [page] [echelle]
+if (require.main === module && process.argv[2] === 'decouper') {
+  (async () => {
+    const [, , , e, s, fx, fy, fl, fh] = process.argv;
+    const nav = await webkit.launch();
+    await decouperPng(nav, e, s, +fx, +fy, +fl, +fh);
+    await nav.close();
+  })().catch((e) => { console.error(e); process.exit(1); });
+}
 if (require.main === module && process.argv[2] === 'rendre') {
   (async () => {
     const [, , , f, s, n = '1', e = '2'] = process.argv;
