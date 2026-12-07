@@ -368,6 +368,30 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   const fretL = await pg.$eval('#calque-textes text[data-cle="fret"]', (e) => ({ l: e.getBBox().width, pt: +e.getAttribute('font-size') * 595.32 / 827 }));
   vrai('FRET long rapetissé et tient dans 226 unités', fretL.pt < 24 && fretL.pt >= 10 && fretL.l <= 226.5, `${fretL.pt.toFixed(1)} pt, ${fretL.l.toFixed(1)} unités`);
   await saisir(pg, 'fret', '40 + 250');
+  // F10 : clavier chiffres + bouton « + » inséré au curseur, sans fermer le clavier
+  await ouvrirCase(pg, 'pax');
+  await pg.waitForSelector('#dlg-saisie:not([hidden])');
+  verif('F10 : pas de bouton « + » hors FRET', await pg.isVisible('#saisie-plus'), false);
+  await pg.tap('#saisie-annuler');
+  await ouvrirCase(pg, 'fret');
+  await pg.waitForSelector('#dlg-saisie:not([hidden])');
+  verif('F10 : FRET ouvre le clavier chiffres (inputmode numeric) et montre le bouton « + »', [await pg.$eval('#saisie-valeur', (i) => i.inputMode), await pg.isVisible('#saisie-plus')], ['numeric', true]);
+  const etatSaisie = () => pg.evaluate(() => { const i = document.querySelector('#saisie-valeur'); return [i.value, i.selectionStart, i.selectionEnd, document.activeElement === i]; });
+  await pg.fill('#saisie-valeur', '');
+  await pg.keyboard.type('40');
+  await pg.tap('#saisie-plus');
+  verif('F10 : « + » ajouté au curseur, focus (clavier) gardé', await etatSaisie(), ['40 + ', 5, 5, true]);
+  await pg.keyboard.type('250');
+  verif('F10 : la frappe continue après le « + »', await etatSaisie(), ['40 + 250', 8, 8, true]);
+  await clavierSimule(pg, 430);
+  await pg.screenshot({ path: path.join(SORTIES, 'ecran-fret-plus.png') }); images.push('ecran-fret-plus.png');
+  await clavierSimule(pg, 0);
+  await pg.evaluate(() => { const i = document.querySelector('#saisie-valeur'); i.value = '40250'; i.setSelectionRange(2, 2); });
+  await pg.click('#saisie-plus');
+  verif('F10 : « + » inséré au milieu (40|250), curseur juste après', await etatSaisie(), ['40 + 250', 5, 5, true]);
+  await pg.tap('#saisie-valider');
+  await pg.waitForSelector('#dlg-saisie', { state: 'hidden' });
+  verif('F10 : 40 + 250 → « 40 + 250 = 290 kg »', (await textes(pg)).fret, '40 + 250 = 290 kg');
 
   // SLOT
   await saisir(pg, 'slot1', '1050');
@@ -911,6 +935,66 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await importer3(LOG, 2);
   await importer3(await fauxLog(pg3, { dep: 'AAAA', arr: 'BBBB', date: dateLog, etd: '0500' }), 3);
   verif('Étapes 1 / 2 / 3 dans l\u2019ordre chronologique (import dans le désordre)', await etapes(), [['AAAA', '1'], [ATTENDU.dep, '2'], ['BBBB', '3']]);
+  // F12 : rang du jour « J.1 », « J.2 »… au-dessus du numéro d'étape
+  const jours = async () => {
+    await pg3.evaluate(() => { while (!document.querySelector('#btn-prec').disabled) document.querySelector('#btn-prec').click(); });
+    const out = [];
+    for (;;) {
+      const t = await textes(pg3);
+      out.push([t.dep, t.etape, t.jour || '']);
+      if (await pg3.isDisabled('#btn-suiv')) break;
+      await pg3.evaluate(() => document.querySelector('#btn-suiv').click());
+    }
+    return out;
+  };
+  verif('F12 : une seule date → aucun « J. »', (await jours()).map((j) => j[2]), ['', '', '']);
+  const veille = new Date(+aaaa, +mm - 1, +jj - 1);
+  const dateVeille = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][veille.getMonth()]} ${veille.getDate()}, ${veille.getFullYear()}`;
+  // Import dans le désordre : la veille arrive après les fiches du jour
+  await importer3(await fauxLog(pg3, { dep: 'DDDD', arr: 'EEEE', date: dateVeille, etd: '1000' }), 4);
+  verif('F12 : la veille = J.1 (étape 1), le jour suivant = J.2 (étapes 1, 2, 3)', await jours(), [['DDDD', '1', 'J.1'], ['AAAA', '1', 'J.2'], [ATTENDU.dep, '2', 'J.2'], ['BBBB', '3', 'J.2']]);
+  await pg3.evaluate(() => { document.querySelector('#btn-suiv').click(); });
+  const tj = await pg3.$eval('#calque-textes text[data-cle="jour"]', (e) => {
+    const b = e.getBBox();
+    return { t: e.textContent, fill: e.getAttribute('fill'), pt: +(+e.getAttribute('font-size') * 595.32 / 827).toFixed(1), police: getComputedStyle(e).fontFamily + ' ' + (e.getAttribute('font-weight') || getComputedStyle(e).fontWeight), centre: +(b.x + b.width / 2).toFixed(1), base: +e.getAttribute('y') };
+  });
+  vrai('F12 : « J.2 » Helvetica-Bold 11 pt bleu, centré sur 402, ligne de base 38', tj.t === 'J.2' && tj.fill === '#0b2a8a' && tj.pt === 11 && /helvetica/i.test(tj.police) && /bold|700/i.test(tj.police) && Math.abs(tj.centre - 402) <= 1 && tj.base === 38, JSON.stringify(tj));
+  verif('F12 : « J. » non modifiable (pas de case à toucher)', await pg3.$$eval('#calque-zones rect[data-cle="jour"]', (x) => x.length), 0);
+  await pg3.screenshot({ path: path.join(SORTIES, 'ecran-jour-J2.png'), clip: { x: 0, y: 0, width: 1080, height: 300 } }); images.push('ecran-jour-J2.png');
+  const pdfJ = await telechargerPdf(pg3, 'test-jours.pdf');
+  await rendrePdf(nav, BASE, pdfJ.octets, path.join(SORTIES, 'pdf-jours-p1.png'), 1, 2); images.push('pdf-jours-p1.png');
+  const jPdf = await pg3.evaluate(async (b64) => {
+    const pdfjs = await import('./vendor/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
+    const fiche = await import('./js/fiche.js');
+    const imp = await import('./js/impression.js');
+    const d = await pdfjs.getDocument({ data: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) }).promise;
+    const out = [];
+    for (let p = 1; p <= d.numPages; p++) {
+      const page = await d.getPage(p);
+      await page.getOperatorList();
+      const tc = await page.getTextContent();
+      for (const it of tc.items) {
+        if (!/^J\.\d$/.test(it.str)) continue;
+        const gauche = it.transform[4] < imp.FEUILLE_L / 2;
+        const x0 = gauche ? 0 : imp.FEUILLE_L / 2;
+        const u = (v) => +(v / (fiche.S * imp.K)).toFixed(1);
+        out.push({ p, t: it.str, police: page.commonObjs.get(it.fontName).name, pt: +(it.transform[0] / imp.K).toFixed(1), centre: u(it.transform[4] - x0 + it.width / 2), base: u(imp.FEUILLE_H - it.transform[5]) });
+      }
+    }
+    return out;
+  }, pdfJ.octets.toString('base64'));
+  vrai('F12 : PDF = écran (J.1 puis J.2 ×3, Helvetica-Bold 11 pt, centré 402, ligne de base 38)',
+    jPdf.map((j) => j.t).join(',') === 'J.1,J.2,J.2,J.2' && jPdf.every((j) => /Helvetica-Bold/.test(j.police) && j.pt === 11 && Math.abs(j.centre - 402) <= 1 && Math.abs(j.base - 38) <= 0.5), JSON.stringify(jPdf));
+  // Suppression de toutes les fiches de la veille → plus qu'une date → plus de « J. »
+  await pg3.evaluate(() => { while (!document.querySelector('#btn-prec').disabled) document.querySelector('#btn-prec').click(); });
+  await pg3.tap('#btn-supprimer');
+  await pg3.tap('#confirmer-oui');
+  await pg3.waitForFunction(() => / 3$/.test(document.querySelector('#indication').textContent));
+  verif('F12 : fiches de la veille supprimées → plus aucun « J. », étapes inchangées', await jours(), [['AAAA', '1', ''], [ATTENDU.dep, '2', ''], ['BBBB', '3', '']]);
+  await pg3.reload();
+  await pg3.waitForSelector('body[data-pret="1"]');
+  verif('F12 : après rechargement, toujours aucun « J. »', (await jours()).map((j) => j[2]), ['', '', '']);
   // Suppression de la 1re fiche → renumérotation
   await pg3.evaluate(() => { while (!document.querySelector('#btn-prec').disabled) document.querySelector('#btn-prec').click(); });
   await pg3.tap('#btn-supprimer');
@@ -926,12 +1010,146 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg3.reload();
   await pg3.waitForSelector('body[data-pret="1"]');
   verif('Étapes conservées après rechargement', await etapes(), [['AAAA', '1'], [ATTENDU.dep, '3'], ['BBBB', '4']]);
+  await importer3(await fauxLog(pg3, { dep: 'DDDD', arr: 'EEEE', date: dateVeille, etd: '1000' }), 4);
+  verif('F12 : veille réimportée → J.1 / J.2', (await jours()).map((j) => j[2]), ['J.1', 'J.2', 'J.2', 'J.2']);
   await menu(pg3, '#btn-nouvelle');
   await pg3.tap('#confirmer-oui');
   await pg3.waitForFunction(() => document.querySelector('#indication').textContent === 'Aucune fiche');
   await importer3(LOG, 1);
   verif('Nouvelle journée puis import : étape 1', await etapes(), [[ATTENDU.dep, '1']]);
+  verif('F12 : Nouvelle journée puis import : aucun « J. »', (await jours()).map((j) => j[2]), ['']);
   await ctx3.close();
+
+  // ===== 8. Notes : style choisi AVANT d'écrire (F11) =====
+  const ctx4 = await nav.newContext({ ...IPAD, serviceWorkers: 'block' });
+  await surveiller(ctx4);
+  const pg4 = await ctx4.newPage();
+  pg4.on('pageerror', (e) => { ko++; console.log('KO  erreur JavaScript (style avant d’écrire) :', e.message); });
+  await pg4.goto(BASE);
+  await pg4.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
+  await pg4.setInputFiles('#choix-fichiers', LOG);
+  await pg4.waitForFunction(() => document.querySelector('#indication').textContent.startsWith('Étape'));
+  const ROUGE_N = '#e00000';
+  const etatBarre = () => pg4.evaluate(() => ({
+    taille: document.querySelector('#style-taille').textContent,
+    gras: document.querySelector('#style-gras').classList.contains('actif'),
+    souligne: document.querySelector('#style-souligne').classList.contains('actif'),
+    couleur: [...document.querySelectorAll('#style-couleurs .pastille.actif')].map((p) => p.dataset.couleur),
+  }));
+  const pt4 = (u) => +(u * 595.32 / 827).toFixed(1);
+  const runsNote = () => pg4.evaluate(async () => {
+    const tous = await new Promise((ok) => { const r = indexedDB.open('fiche-suivi-vol', 1); r.onsuccess = () => { const q = r.result.transaction('fiches').objectStore('fiches').getAll(); q.onsuccess = () => ok(q.result); }; });
+    return tous[0].notes[0].runs.map((r) => [r.t, r.taille, r.couleur, r.gras, r.souligne]);
+  });
+  // Styles affichés dans la zone d'écriture (ce que voit l'utilisateur pendant la frappe)
+  const stylesEditeur4 = () => pg4.evaluate(() => {
+    const ed = document.querySelector('.editeur-note');
+    const k = document.querySelector('#fiche').getBoundingClientRect().width / 827 / (595.32 / 827);
+    const out = [];
+    const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const e = w.currentNode.parentElement; const cs = getComputedStyle(e);
+      out.push([w.currentNode.data, Math.round(parseFloat(cs.fontSize) / k), cs.color, cs.fontWeight, /underline/.test(cs.textDecorationLine || e.style.textDecoration)]);
+    }
+    return out;
+  });
+  const ROUGE_CSS = 'rgb(224, 0, 0)';
+  await appuiLong(pg4, { x: 60, y: 700 }, { x: 460, y: 800 });
+  await pg4.waitForSelector('.editeur-note');
+  verif('F11 : note vide ouverte, barre au style standard (14 pt, bleu, ni G ni S)', await etatBarre(), { taille: '14 pt', gras: false, souligne: false, couleur: ['#0b2a8a'] });
+  // Sans sélection : 10 pt + gras + souligné + rouge, choisis AVANT d'écrire
+  for (let i = 0; i < 3; i++) await pg4.click('#style-moins');
+  await pg4.click('#style-gras');
+  await pg4.click('#style-souligne');
+  await pg4.click(`#style-couleurs .pastille[data-couleur="${ROUGE_N}"]`);
+  verif('F11 : sans sélection, pas de message « Sélectionnez… »', await pg4.evaluate(() => /Sélectionnez/.test(document.querySelector('#message').textContent)), false);
+  verif('F11 : la barre montre le style choisi (10 pt, rouge entouré, G et S enfoncés)', await etatBarre(), { taille: '10 pt', gras: true, souligne: true, couleur: [ROUGE_N] });
+  verif('F11 : boutons de style → clavier gardé (focus) et curseur à sa place', [await editeurActif(pg4), await curseurEditeur(pg4)], [true, 0]);
+  await pg4.keyboard.type('Alerte givrage');
+  verif('F11 : texte tapé affiché en 10 pt gras rouge souligné (zone d\u2019écriture)', await stylesEditeur4(), [['Alerte givrage', 10, ROUGE_CSS, '700', true]]);
+  verif('F11 : en continuant de taper, la barre garde le style', await etatBarre(), { taille: '10 pt', gras: true, souligne: true, couleur: [ROUGE_N] });
+  await pg4.keyboard.press('Enter');
+  await pg4.keyboard.type('Suite FL120');
+  verif('F11 : nouvelle ligne → même style (zone d\u2019écriture)', await stylesEditeur4(), [['Alerte givrage', 10, ROUGE_CSS, '700', true], ['Suite FL120', 10, ROUGE_CSS, '700', true]]);
+  await pg4.waitForTimeout(700); // enregistrement (400 ms après la frappe)
+  verif('F11 : nouvelle ligne → même style (note enregistrée)', await runsNote(), [['Alerte givrage\nSuite FL120', 10, ROUGE_N, true, true]]);
+  verif('F11 : texte et focus après la nouvelle ligne', [await texteEditeur(pg4), await editeurActif(pg4)], ['Alerte givrage\nSuite FL120', true]);
+  verif('F11 : barre toujours au style du curseur', await etatBarre(), { taille: '10 pt', gras: true, souligne: true, couleur: [ROUGE_N] });
+  await clavierSimule(pg4, 430);
+  await pg4.screenshot({ path: path.join(SORTIES, 'ecran-note-style-avant.png') }); images.push('ecran-note-style-avant.png');
+  await clavierSimule(pg4, 0);
+  // Changement en cours de ligne : bleu non gras, puis on tape → seul le nouveau texte change
+  await pg4.click('#style-couleurs .pastille[data-couleur="#0b2a8a"]');
+  await pg4.click('#style-gras');
+  await pg4.keyboard.type(' ok');
+  await pg4.waitForTimeout(700);
+  verif('F11 : style changé en cours de ligne → seul le texte suivant change', await runsNote(), [['Alerte givrage\nSuite FL120', 10, ROUGE_N, true, true], [' ok', 10, '#0b2a8a', false, true]]);
+  // Le curseur déplacé ailleurs : le style suit le texte à cet endroit
+  await selectionnerTexte(pg4, 6, 6);
+  verif('F11 : curseur dans « Alerte » → la barre montre son style', await etatBarre(), { taille: '10 pt', gras: true, souligne: true, couleur: [ROUGE_N] });
+  // Avec une sélection : comportement inchangé (seuls les mots sélectionnés changent)
+  await selectionnerTexte(pg4, 0, 6);
+  await pg4.click('#style-plus');
+  await pg4.waitForTimeout(100);
+  verif('F11 : avec sélection, seul « Alerte » passe en 11 pt (le reste inchangé)', await runsNote(), [['Alerte', 11, ROUGE_N, true, true], [' givrage\nSuite FL120', 10, ROUGE_N, true, true], [' ok', 10, '#0b2a8a', false, true]]);
+  verif('F11 : avec sélection, sélection et clavier gardés', [await pg4.evaluate(() => window.getSelection().toString()), await editeurActif(pg4)], ['Alerte', true]);
+  await pg4.click('#note-termine');
+  const segs4 = await segmentsNote(pg4, (await geomNotes(pg4))[0].id);
+  const segMot = (m) => segs4.find((x) => x.t.includes(m)) || {};
+  verif('F11 : note dessinée : « Alerte » 11 pt, « Suite » 10 pt gras rouge, « ok » 10 pt bleu', [pt4(segMot('Alerte').taille), pt4(segMot('Suite').taille), segMot('Suite').gras, segMot('Suite').couleur, pt4(segMot('ok').taille), segMot('ok').gras, segMot('ok').couleur], [11, 10, true, ROUGE_N, 10, false, '#0b2a8a']);
+  verif('F11 : note dessinée sur 2 lignes, soulignée', [[...new Set(segs4.map((x) => x.y.toFixed(1)))].length, await pg4.$$eval('#calque-notes .note rect:not(.note-fond)', (rs) => rs.length >= 2)], [2, true]);
+  // PDF identique à l'écran
+  const pdf4 = await telechargerPdf(pg4, 'test-note-style.pdf');
+  await rendrePdf(nav, BASE, pdf4.octets, path.join(SORTIES, 'pdf-note-style.png'), 1, 3); images.push('pdf-note-style.png');
+  const notePdf = await pg4.evaluate(async (b64) => {
+    const pdfjs = await import('./vendor/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
+    const fiche = await import('./js/fiche.js');
+    const imp = await import('./js/impression.js');
+    const d = await pdfjs.getDocument({ data: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) }).promise;
+    const page = await d.getPage(1);
+    const ops = await page.getOperatorList();
+    const tc = await page.getTextContent();
+    const ECH = 3;
+    const vp = page.getViewport({ scale: ECH });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: x, viewport: vp }).promise;
+    const img = x.getImageData(0, 0, c.width, c.height);
+    const rouge = (X, Y) => { const i = (Y * c.width + X) * 4; return img.data[i] > 170 && img.data[i + 1] < 90 && img.data[i + 2] < 90; };
+    const bleu = (X, Y) => { const i = (Y * c.width + X) * 4; return img.data[i] < 80 && img.data[i + 1] < 90 && img.data[i + 2] > 100; };
+    const u = (v) => +(v / (fiche.S * imp.K)).toFixed(1);
+    const out = [];
+    for (const it of tc.items) {
+      if (!it.str.trim() || it.transform[5] > imp.FEUILLE_H * 0.47) continue; // moitié basse = notes
+      const taille = it.transform[0];
+      const X0 = Math.round(it.transform[4] * ECH), X1 = Math.round((it.transform[4] + it.width) * ECH);
+      const B = Math.round((imp.FEUILLE_H - it.transform[5]) * ECH);
+      const H = Math.round(taille * 0.75 * ECH);
+      let nr = 0, nb = 0;
+      for (let Y = B - H; Y <= B; Y++) for (let X = X0; X <= X1; X++) { if (rouge(X, Y)) nr++; if (bleu(X, Y)) nb++; }
+      // soulignement : une ligne juste sous la ligne de base, colorée sur ≥ 90 % de la largeur
+      let souligne = false;
+      for (let Y = B + 1; Y <= B + Math.round(taille * 0.3 * ECH); Y++) {
+        let n = 0; for (let X = X0; X <= X1; X++) if (rouge(X, Y) || bleu(X, Y)) n++;
+        if (n >= 0.9 * (X1 - X0 + 1)) { souligne = true; break; }
+      }
+      out.push({ t: it.str, police: page.commonObjs.get(it.fontName).name, pt: +(taille / imp.K).toFixed(1), couleur: nr > nb ? 'rouge' : nb > nr ? 'bleu' : '?', souligne, x: u(it.transform[4]), base: u(imp.FEUILLE_H - it.transform[5]) });
+    }
+    return out;
+  }, pdf4.octets.toString('base64'));
+  const ecran4 = await segmentsNote(pg4, (await geomNotes(pg4))[0].id);
+  const resume = (l) => l.filter((x) => x.t.trim()).map((x) => x.t.trim()).join(' ');
+  verif('F11 : PDF, mêmes textes que l\u2019écran', resume(notePdf), resume(ecran4));
+  const motPdf = (m) => notePdf.find((x) => x.t.includes(m)) || {};
+  verif('F11 : PDF « Alerte » Helvetica-Bold 11 pt rouge souligné', [motPdf('Alerte').police, motPdf('Alerte').pt, motPdf('Alerte').couleur, motPdf('Alerte').souligne], ['Helvetica-Bold', 11, 'rouge', true]);
+  verif('F11 : PDF « Suite FL120 » (nouvelle ligne) Helvetica-Bold 10 pt rouge souligné', [motPdf('Suite').police, motPdf('Suite').pt, motPdf('Suite').couleur, motPdf('Suite').souligne], ['Helvetica-Bold', 10, 'rouge', true]);
+  verif('F11 : PDF « ok » Helvetica 10 pt bleu souligné', [motPdf('ok').police, motPdf('ok').pt, motPdf('ok').couleur, motPdf('ok').souligne], ['Helvetica', 10, 'bleu', true]);
+  // (pdf.js retire l'espace de tête d'un morceau : on compare les morceaux qui commencent par une lettre)
+  const posEcran = ecran4.filter((x) => x.t.trim() && !/^\s/.test(x.t)).map((x) => [+x.x.toFixed(1), +x.y.toFixed(1)]);
+  const posPdf = notePdf.filter((x) => posEcran.some((p) => Math.abs(p[1] - x.base) <= 0.5 && Math.abs(p[0] - x.x) <= 2)).map((x) => [x.x, x.base]);
+  vrai('F11 : PDF, mots aux mêmes positions qu\u2019à l\u2019écran (±0,5 unité)', posEcran.length === posPdf.length && posEcran.every((p, i) => Math.abs(p[0] - posPdf[i][0]) <= 0.5 && Math.abs(p[1] - posPdf[i][1]) <= 0.5), JSON.stringify({ posEcran, posPdf }));
+  await ctx4.close();
 
   verif('Aucun appel réseau extérieur', exterieures, []);
   await nav.close(); srv.close();

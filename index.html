@@ -88,7 +88,10 @@
   <div id="dlg-saisie" class="fond-dialogue" hidden>
     <form id="form-saisie" class="dialogue" autocomplete="off" novalidate>
       <h2 id="saisie-titre">Saisie</h2>
-      <input id="saisie-valeur" class="saisie" type="text" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div class="ligne-saisie">
+        <input id="saisie-valeur" class="saisie" type="text" autocomplete="off" autocorrect="off" spellcheck="false">
+        <button type="button" id="saisie-plus" class="bouton-plus" aria-label="Ajouter +" hidden>+</button>
+      </div>
       <p id="saisie-aide" class="aide"></p>
       <p id="saisie-erreur" class="erreur" hidden></p>
       <div class="boutons">

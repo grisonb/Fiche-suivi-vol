@@ -31,7 +31,7 @@ const vrai = (nom, cond, detail = '') => {
   await pg.waitForFunction(() => document.querySelector('#indication').textContent.startsWith('Étape'));
   // Mêmes valeurs finales que app.test.cjs (fictives), écrites directement dans la fiche enregistrée.
   const saisies = {
-    etape: '1', miniCode: 'ZZZY', miniKg: '1500', fuelDep: '2380', fuelArr: '1150', altFuel: ATTENDU.altFuel,
+    etape: '1', jour: 'J.2', miniCode: 'ZZZY', miniKg: '1500', fuelDep: '2380', fuelArr: '1150', altFuel: ATTENDU.altFuel,
     pax: '3', fret: '40+250', slot1: '1050', slot2: '1105', blocDep: '1140', blocArr: '1258',
   };
   await pg.evaluate(async (s) => {

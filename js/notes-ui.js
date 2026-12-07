@@ -11,6 +11,7 @@ import { S, ZONE_NOTES } from './fiche.js';
 import {
   COULEURS_NOTE, TAILLES_NOTE, STYLE_DEFAUT, MARGE, INTERLIGNE, TAILLE_MIN,
   normaliserRuns, appliquerStyle, stylesPlage, lignesVisibles, ajusterHauteur, contraindre, aimanter, guides, soulignement, texteNote,
+  styleA, insererTexte,
 } from './notes.js';
 import { POLICES } from './polices.js';
 import { vue, hauteurClavier } from './clavier.js';
@@ -31,6 +32,8 @@ let geste = null; // geste en cours : 'trace' | 'deplace' | 'taille'
 let appui = null; // doigt posé, pas encore décidé : { id, cx, cy, p, pointer, long, minuterie }
 let editeur = null; // { el, note }
 let selectionSauvee = null; // { a, b }
+// Style choisi AVANT d'écrire (sans sélection) : s'applique au texte tapé à cette position du curseur.
+let frappe = null; // { pos, style }
 let absorbeJusqua = 0; // un toucher qui a désélectionné une note n'ouvre pas la case de la fiche dessous
 
 const svg = () => $('fiche');
@@ -481,6 +484,7 @@ function pointDepuisPosition(racine, pos) {
   for (const a of liste) {
     if (a.node.nodeType === 3 && pos >= a.debut && pos <= a.debut + a.long) return [a.node, pos - a.debut];
     if (a.br && pos === a.debut) return [a.node.parentNode, [...a.node.parentNode.childNodes].indexOf(a.node)];
+    if (a.br && pos === a.debut + 1) return [a.node.parentNode, [...a.node.parentNode.childNodes].indexOf(a.node) + 1];
   }
   const der = [...liste].reverse().find((a) => a.node.nodeType === 3);
   return der ? [der.node, der.long] : [racine, 0];
@@ -534,6 +538,8 @@ export function ouvrirEditeur(n, point) {
   $('calque-editeur').appendChild(div);
   placerEditeur();
   ecrireEditeur(div, normaliserRuns(n.runs).length ? normaliserRuns(n.runs) : []);
+  frappe = null;
+  div.addEventListener('beforeinput', surAvantSaisie);
   div.addEventListener('input', surSaisie);
   div.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); deselectionner(); } });
   rendreNotes();
@@ -564,6 +570,37 @@ function surSaisie() {
   minuterieEnregistrement = setTimeout(() => ctx.enregistrer(ctx.fiche()), 400);
 }
 
+// Style au curseur (sans sélection) : celui choisi avant d'écrire, sinon celui du caractère précédent,
+// sinon celui du premier caractère, sinon le style standard.
+function styleCurseur(pos, runs = lireEditeur(editeur.el)) {
+  if (frappe && frappe.pos === pos) return { ...frappe.style };
+  if (pos > 0 && runs.length) return styleA(runs, pos);
+  return runs.length ? styleA(runs, 1) : { ...STYLE_DEFAUT };
+}
+
+// Frappe interceptée : le texte est écrit dans le modèle (style exact), puis l'éditeur est redessiné.
+// - texte tapé alors qu'un style a été choisi avant d'écrire ;
+// - retour à la ligne (toujours) : la nouvelle ligne garde le style du curseur.
+function surAvantSaisie(e) {
+  if (!editeur || e.isComposing) return;
+  const sel = lireSelection();
+  if (!sel) return;
+  let texte = null;
+  if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') texte = '\n';
+  else if (e.inputType === 'insertText' && e.data && frappe && frappe.pos === sel.a && sel.a === sel.b) texte = e.data;
+  if (texte === null) return;
+  e.preventDefault();
+  const runs = lireEditeur(editeur.el);
+  const st = sel.b > sel.a ? styleA(runs, sel.a + 1) : styleCurseur(sel.a, runs);
+  ecrireEditeur(editeur.el, insererTexte(runs, sel.a, sel.b, texte, st));
+  const p = sel.a + texte.length;
+  poserSelection(p, p);
+  selectionSauvee = { a: p, b: p };
+  frappe = { pos: p, style: st };
+  surSaisie();
+  majBoutonsStyle();
+}
+
 export async function fermerEditeur() {
   if (!editeur) return;
   const { el: div, note: n } = editeur;
@@ -575,6 +612,7 @@ export async function fermerEditeur() {
     if (!r.t) n.runs.pop(); else break;
   }
   editeur = null;
+  frappe = null;
   div.remove();
   mode = 'normal';
   clearTimeout(minuterieEnregistrement);
@@ -594,8 +632,13 @@ export async function fermerEditeur() {
 function appliquer(changement) {
   if (!editeur) return;
   const sel = lireSelection() || selectionSauvee;
-  if (!sel || sel.b <= sel.a) {
-    ctx.message('Sélectionnez d’abord un ou plusieurs mots au doigt.', 'alerte', 3000);
+  if (!sel) return;
+  if (sel.b <= sel.a) {
+    // Pas de sélection : le style choisi s'applique au texte qui va être tapé ici.
+    const base = styleCurseur(sel.a);
+    frappe = { pos: sel.a, style: { ...base, ...changement(base) } };
+    if (document.activeElement !== editeur.el) { editeur.el.focus(); poserSelection(sel.a, sel.a); }
+    majBoutonsStyle();
     return;
   }
   const n = editeur.note;
@@ -613,7 +656,8 @@ function appliquer(changement) {
 function stylesSelection() {
   if (!editeur) return [];
   const sel = lireSelection() || selectionSauvee;
-  if (!sel || sel.b <= sel.a) return [];
+  if (!sel) return [];
+  if (sel.b <= sel.a) return [styleCurseur(sel.a)];
   return stylesPlage(lireEditeur(editeur.el), sel.a, sel.b);
 }
 
@@ -685,6 +729,7 @@ async function supprimer() {
 // Changement de fiche : on ferme tout.
 export function changementDeFiche() {
   if (editeur) { editeur.el.remove(); editeur = null; }
+  frappe = null;
   mode = 'normal';
   choisie = null;
   geste = null;
@@ -737,6 +782,8 @@ export function installerNotes(contexte) {
   document.addEventListener('selectionchange', () => {
     if (!editeur) return;
     const sel = lireSelection();
+    // Le curseur a bougé ailleurs : le style choisi avant d'écrire est oublié.
+    if (frappe && (!sel || sel.a !== frappe.pos || sel.b !== sel.a)) frappe = null;
     if (sel) { selectionSauvee = sel; majBoutonsStyle(); }
     cancelAnimationFrame(attente);
     attente = requestAnimationFrame(garderVisible);

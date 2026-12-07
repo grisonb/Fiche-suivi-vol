@@ -80,7 +80,7 @@ async function mesurerPositions(pg, { vrai, echec, fichier }) {
       const u = (v) => +(v / pxU).toFixed(1);
       res.push({
         cle, sansCase: sansCase.includes(cle),
-        encre: [u(il), u(it), u(ir), u(ib)],
+        encre: [u(il), u(it), u(ir), u(ib)], centreX: u((il + ir + 1) / 2),
         ecartHaut: hautBord >= 0 ? u(it - hautBord - 1) : null, ecartBas: basBord >= 0 ? u(basBord - ib - 1) : null,
         ecartGauche: gaucheBord >= 0 ? u(il - gaucheBord - 1) : null, ecartDroite: droiteBord >= 0 ? u(droiteBord - ir - 1) : null,
       });
@@ -91,6 +91,13 @@ async function mesurerPositions(pg, { vrai, echec, fichier }) {
   const decentres = [];
   for (const m of mesures) {
     if (m.erreur) { ko++; console.log(`KO  Position ${m.cle} : ${m.erreur}`); continue; }
+    if (m.cle === 'jour') {
+      // « J.2 » au-dessus de la case d'étape : centré sur x = 402, sans toucher la case.
+      const ok = Math.abs(m.centreX - 402) <= 1 && m.ecartBas !== null && m.ecartBas >= 2;
+      lignesRapport.push(`jour ; ${m.ecartHaut} ; ${m.ecartBas} ; - ; - ; - ; ${ok ? 'centré au-dessus de la case d’étape' : 'MAL PLACÉ'} ; centre x ${m.centreX} (visé 402), encre y ${m.encre[1]} à ${m.encre[3]}`);
+      vrai('Position jour (J.2) : centré sur 402, au-dessus de la case d’étape', ok, `centre x ${m.centreX}, écart à la case ${m.ecartBas}`);
+      continue;
+    }
     if (m.sansCase) {
       const ok = m.ecartBas !== null && m.ecartBas >= 0;
       lignesRapport.push(`${m.cle} ; ${m.ecartHaut} ; ${m.ecartBas} ; - ; ${m.ecartGauche} ; ${m.ecartDroite} ; sur la ligne (pas de case)`);

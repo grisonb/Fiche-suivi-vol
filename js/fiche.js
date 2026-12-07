@@ -138,6 +138,7 @@ export function textesFiche(f) {
   pose('date', f.date, 130, 82, 20, 'c');
   pose('dep', f.dep, 113, 138, 20, 'd');
   pose('arr', f.arr, 149, 138, 20, 'g');
+  pose('jour', f.jour, 402, 38, 11, 'c'); // « J.2 » au-dessus de la case d'étape (non modifiable)
   pose('etape', f.etape, 402, 85, 30, 'c');
   pose('indicatif', f.indicatif, 414, 152, 24, 'c');
   pose('altCode', f.altCode, 133, 220, 20, 'c');
@@ -257,19 +258,24 @@ export function cleTri(f) {
 // Numéro d'étape automatique : 1, 2, 3… dans l'ordre des fiches (déjà triées par date puis heure de départ),
 // en repartant de 1 à chaque nouvelle date. Une valeur tapée à la main (etapeManuelle) est gardée telle quelle
 // et les fiches suivantes continuent à partir d'elle. Renvoie les fiches modifiées (à enregistrer).
+// Rang du jour (« J.1 », « J.2 »…) : rang de la date de la fiche parmi les dates présentes (la plus ancienne = J.1).
+// Rien quand une seule date est présente. Les fiches arrivent triées (date puis ETD).
 export function numeroterEtapes(fiches) {
-  const changees = [];
+  const changees = new Set();
+  const dates = [...new Set(fiches.map((f) => f.date))];
   let n = 0;
   let jour = null;
   for (const f of fiches) {
+    const rang = dates.length > 1 ? `J.${dates.indexOf(f.date) + 1}` : '';
+    if ((f.jour || '') !== rang) { f.jour = rang; changees.add(f); }
     if (f.date !== jour) { jour = f.date; n = 0; }
     if (f.etapeManuelle && /^\d+$/.test(f.etape || '')) { n = +f.etape; continue; }
     n += 1;
     if (f.etape !== String(n) || f.etapeManuelle) {
       f.etape = String(n);
       f.etapeManuelle = false;
-      changees.push(f);
+      changees.add(f);
     }
   }
-  return changees;
+  return [...changees];
 }

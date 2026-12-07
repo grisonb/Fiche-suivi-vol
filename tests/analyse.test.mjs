@@ -66,6 +66,19 @@ numeroterEtapes(fs3);
 verif('Nouvelle date : on repart de 1', fs3.map((f) => f.etape), ['1', '2', '1']);
 const ch = numeroterEtapes(fs3);
 verif('Rien à renuméroter : aucune fiche à enregistrer', ch.length, 0);
+verif('Deux dates : J.1 / J.1 / J.2', fs3.map((f) => f.jour), ['J.1', 'J.1', 'J.2']);
+fs3 = jour([{}, {}]);
+numeroterEtapes(fs3);
+verif('Une seule date : pas de rang du jour', fs3.map((f) => f.jour || ''), ['', '']);
+fs3 = [{ date: '10/03/2030', etd: '0900' }, { date: '11/03/2030', etd: '0800' }, { date: '12/03/2030', etd: '0700' }];
+numeroterEtapes(fs3);
+verif('Trois dates : J.1 / J.2 / J.3', fs3.map((f) => f.jour), ['J.1', 'J.2', 'J.3']);
+fs3 = fs3.slice(1);
+verif('Date retirée : les 2 fiches changent', numeroterEtapes(fs3).length, 2);
+verif('Date retirée : J.1 / J.2', fs3.map((f) => f.jour), ['J.1', 'J.2']);
+fs3 = fs3.slice(1);
+numeroterEtapes(fs3);
+verif('Plus qu’une date : rang effacé', fs3.map((f) => f.jour), ['']);
 
 // Messages d'erreur du NAS (protocole &v=2 : code dans le JSON)
 verif('NAS 401', /Clé du Carnet refusée/.test(messageErreur('mot-de-passe', 401)), true);

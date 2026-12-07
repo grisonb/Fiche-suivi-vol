@@ -183,8 +183,10 @@ function ouvrirSaisie(cle) {
   };
   if (c.type === 'nombre' || c.type === 'heure') inp.inputMode = 'numeric';
   else if (c.type === 'dixieme') inp.inputMode = 'decimal';
-  else if (c.type === 'date') inp.inputMode = 'numeric';
+  else if (c.type === 'date' || c.type === 'fret') inp.inputMode = 'numeric';
   else inp.inputMode = 'text';
+  // FRET : bouton « + » à côté de la case (le clavier chiffres de l'iPad n'a pas toujours le +).
+  $('saisie-plus').hidden = c.type !== 'fret';
   $('saisie-aide').textContent = aides[c.type] || '';
   inp.value = valeurPourSaisie(c.type, f[cle]);
   $('dlg-saisie').hidden = false;
@@ -635,6 +637,26 @@ async function demarrer() {
   $('form-saisie').addEventListener('submit', validerSaisie);
   $('saisie-annuler').addEventListener('click', fermerSaisie);
   $('saisie-effacer').addEventListener('click', () => { $('saisie-valeur').value = ''; $('saisie-valeur').focus(); });
+  // « + » de FRET : inséré au curseur ; le bouton ne prend pas le focus (le clavier reste ouvert, le curseur ne saute pas).
+  const plus = $('saisie-plus');
+  for (const ev of ['pointerdown', 'mousedown', 'touchstart']) plus.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  const insererPlus = () => {
+    const inp = $('saisie-valeur');
+    const v = inp.value;
+    const a = inp.selectionStart ?? v.length;
+    const b = inp.selectionEnd ?? v.length;
+    const avant = v.slice(0, a).trimEnd();
+    const apres = v.slice(b).trimStart();
+    inp.value = `${avant}${avant ? ' ' : ''}+ ${apres}`;
+    const p = inp.value.length - apres.length;
+    if (document.activeElement !== inp) inp.focus();
+    inp.setSelectionRange(p, p);
+  };
+  // Un toucher iPad (touchstart annulé) ne produit pas toujours de « click » : on insère au relâcher,
+  // et le « click » éventuel qui suit ce toucher est ignoré (pas de double « + »).
+  let dernierToucher = 0;
+  plus.addEventListener('touchend', (e) => { e.preventDefault(); dernierToucher = Date.now(); insererPlus(); }, { passive: false });
+  plus.addEventListener('click', () => { if (Date.now() - dernierToucher > 700) insererPlus(); });
   $('saisie-valeur').addEventListener('input', (e) => {
     if (e.target.classList.contains('majuscules')) {
       const p = e.target.selectionStart;

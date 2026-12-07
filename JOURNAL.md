@@ -44,3 +44,15 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - Création d'une note par appui long (relâcher = taille standard ; glisser = tracer) ; plus de bouton « Note ».
 - Notes déplaçables (poignée ✥) et redimensionnables (4 coins) à tout moment, même pendant l'écriture ; poignées de 44 px.
 - Numéro d'étape automatique (ordre chronologique de la journée), modifiable à la main ; les fiches suivantes continuent.
+
+## v1.4 — 7 décembre 2026
+- FRET : le toucher ouvre la saisie avec le clavier chiffres ; gros bouton « + » à côté de la case, qui ajoute « + »
+  à l'endroit du curseur sans fermer le clavier (« 40 + 250 » → « 40 + 250 = 290 kg », le reste inchangé).
+- Notes : sans sélection, A− / A+, couleurs, G et S choisissent le style du texte qui va être tapé ; il reste en
+  tapant et sur les nouvelles lignes. Avec une sélection, rien ne change. La barre montre toujours le style au curseur ;
+  les boutons ne ferment pas le clavier et ne déplacent pas le curseur. PDF identique à l'écran.
+- Rang du jour « J.1 », « J.2 »… en petit au-dessus de la case d'étape (Helvetica-Bold 11 pt bleu, centré) :
+  rang de la date de la fiche parmi les dates présentes (la plus ancienne = J.1), recalculé à l'import, à la
+  suppression et à la nouvelle journée ; rien quand une seule date est présente. Le numéro d'étape repart
+  toujours de 1 à chaque date.
+- Nouveau cache hors ligne.

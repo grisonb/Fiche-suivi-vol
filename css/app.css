@@ -122,6 +122,14 @@ body {
   border-radius: 10px; color: var(--bleu); font-family: Helvetica, Arial, sans-serif; -webkit-user-select: text; user-select: text;
 }
 .saisie.majuscules { text-transform: uppercase; }
+.ligne-saisie { display: flex; gap: 10px; align-items: stretch; }
+.ligne-saisie .saisie { flex: 1; min-width: 0; }
+.bouton-plus {
+  flex: 0 0 72px; font-size: 40px; font-weight: 700; line-height: 1; border: 2px solid #1d4ed8; border-radius: 10px;
+  background: #e8eefc; color: var(--bleu); font-family: Helvetica, Arial, sans-serif; touch-action: manipulation;
+}
+.bouton-plus:active { background: #c9d6f7; }
+.bouton-plus[hidden] { display: none; }
 .saisie:focus { outline: none; border-color: #1d4ed8; }
 .aide { color: #5b6378; font-size: 14px !important; margin-top: 8px !important; }
 .erreur { color: var(--rouge); font-weight: 600; }

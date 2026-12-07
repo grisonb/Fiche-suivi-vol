@@ -80,6 +80,20 @@ export function styleA(runs, pos) {
   return dernier ? style(dernier) : { ...STYLE_DEFAUT };
 }
 
+// Remplace les caractères [a, b[ par « texte » écrit dans le style donné.
+export function insererTexte(runs, a, b, texte, st) {
+  const avant = [];
+  const apres = [];
+  let pos = 0;
+  for (const r of runs) {
+    const fin = pos + r.t.length;
+    if (pos < a) avant.push({ ...style(r), t: r.t.slice(0, Math.min(a, fin) - pos) });
+    if (fin > b) apres.push({ ...style(r), t: r.t.slice(Math.max(b, pos) - pos) });
+    pos = fin;
+  }
+  return normaliserRuns([...avant, { ...style(st), t: texte }, ...apres]);
+}
+
 const largeurU = (t, st) => largeur(t, st.gras ? 'hb' : 'h', st.taille) / S;
 
 // Coupe le texte en lignes dans la largeur de la note.
