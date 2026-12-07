@@ -719,8 +719,16 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg.fill('#reglage-cle', FAUX_NAS.cle);
   verif('Réglages : saisie masquée', await pg.$$eval('#reglage-adresse, #reglage-cle', (x) => x.map((i) => i.type)), ['password', 'password']);
   await pg.tap('#reglages-enregistrer');
+  await pg.waitForTimeout(800);
+  verif('v1.9 : réglages enregistrés sans Tester → aucun appel au NAS', FAUX_NAS.requetes.length, 0);
+  vrai('v1.9 : « touche Tester » demandé', /Touche Tester/.test(await pg.textContent('#message')), await pg.textContent('#message'));
+  await menu(pg, '#btn-reglages');
+  vrai('v1.9 : réglages « pas encore testée »', /pas encore testée/.test(await pg.textContent('#reglages-etat')), await pg.textContent('#reglages-etat'));
+  await pg.tap('#reglages-tester');
+  await attendre(pg, () => document.querySelector('#reglages-test').textContent === 'Connexion OK');
   await attendre(pg, () => (JSON.parse(localStorage.getItem('fsv-carnet-missions') || '{}').missions || []).length > 0);
-  verif('Liste des missions lue (GET, sans données de vol)', FAUX_NAS.requetes.map((q) => [q.methode, q.action, q.corps]), [['GET', 'missions-liste', '']]);
+  verif('Tester (un POST « test ») puis liste des missions lue (GET, sans données de vol)', FAUX_NAS.requetes.map((q) => [q.methode, q.action, q.corps]), [['POST', 'test', ''], ['GET', 'missions-liste', '']]);
+  if (await pg.isVisible('#dlg-reglages')) await pg.tap('#reglages-fermer');
   // Fiche sans heures bloc → bouton grisé
   await pg.tap('#btn-suiv');
   await pg.tap('#btn-carnet');
@@ -753,7 +761,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg.click('#carnet-missions-liste button');
   verif('Mission choisie', await pg.inputValue('#carnet-mission'), 'Mission fictive B');
   vrai('Date de mise à jour de la liste affichée', /3 mission\(s\), liste du/.test(await pg.textContent('#carnet-missions-etat')));
-  verif('Aucun envoi de vol avant l\u2019appui sur le bouton', FAUX_NAS.requetes.filter((q) => q.methode === 'POST').length, 0);
+  verif('Aucun envoi de vol avant l\u2019appui sur le bouton', FAUX_NAS.requetes.filter((q) => q.methode === 'POST' && q.action !== 'test').length, 0);
   verif('Bouton Envoyer actif', await pg.isDisabled('#carnet-envoyer'), false);
   await pg.tap('#carnet-envoyer');
   await attendre(pg, () => /Carnet de vol/.test(document.querySelector('#carnet-etat').textContent) && !/Envoi/.test(document.querySelector('#carnet-etat').textContent));
@@ -771,7 +779,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
       copilote: 'ABE', atterrissages: 1, source: 'fiche-suivi-vol', regles: 'IFR', fonction: 'INST', approches: 1, mission: 'Mission fictive B',
     });
   }
-  const post = FAUX_NAS.requetes.filter((q) => q.methode === 'POST');
+  const post = FAUX_NAS.requetes.filter((q) => q.methode === 'POST' && q.action !== 'test');
   verif('En-têtes : clé X-Carnet-Cle, action vol-depot', [post.length, post[0] && post[0].action, post[0] && post[0].cle === FAUX_NAS.cle], [1, 'vol-depot', true]);
   vrai('Marque « envoyé le … » sur la fiche', /envoyé le/.test(await pg.textContent('#marque-carnet')));
   await pg.tap('#btn-carnet');
@@ -796,14 +804,21 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   verif('Réessayer après retour du NAS', await pg.textContent('#carnet-etat'), 'Vol remplacé dans le Carnet de vol');
   verif('F27 : Réessayer réussi → fenêtre fermée', await pg.isHidden('#dlg-carnet'), true);
   // Clé refusée
-  await pg.evaluate(() => { const r = JSON.parse(localStorage.getItem('fsv-carnet-reglages')); r.cle = 'mauvaise-cle'; localStorage.setItem('fsv-carnet-reglages', JSON.stringify(r)); });
+  const bonneCle = FAUX_NAS.cle;
+  FAUX_NAS.cle = 'autre-cle-fictive'; // la clé testée n'est plus acceptée par le NAS
   await pg.tap('#btn-carnet');
-  await pg.tap('#carnet-envoyer');
-  await attendre(pg, () => /Clé/.test(document.querySelector('#carnet-etat').textContent));
-  vrai('Clé refusée : message', /Clé du Carnet refusée/.test(await pg.textContent('#carnet-etat')), await pg.textContent('#carnet-etat'));
+  // (la synchro ou la liste des missions peut voir le refus la première : Envoyer est alors déjà grisé, F29)
+  await pg.evaluate(() => { const b = document.querySelector('#carnet-envoyer'); if (!b.disabled) b.click(); });
+  await attendre(pg, () => /Clé refusée/.test(document.querySelector('#carnet-etat').textContent));
+  vrai('Clé refusée : message', /Clé refusée : corrige-la/.test(await pg.textContent('#carnet-etat')), await pg.textContent('#carnet-etat'));
   verif('F27 : clé refusée → la fenêtre reste ouverte', await pg.isVisible('#dlg-carnet'), true);
   await pg.tap('#carnet-fermer');
-  await pg.evaluate((c) => { const r = JSON.parse(localStorage.getItem('fsv-carnet-reglages')); r.cle = c; localStorage.setItem('fsv-carnet-reglages', JSON.stringify(r)); }, FAUX_NAS.cle);
+  FAUX_NAS.cle = bonneCle;
+  vrai('v1.9 : clé refusée → Envoyer grisé tant que Tester n’a pas réussi', await (async () => { await pg.tap('#btn-carnet'); const g = await pg.isDisabled('#carnet-envoyer'); await pg.tap('#carnet-fermer'); return g; })());
+  await menu(pg, '#btn-reglages');
+  await pg.tap('#reglages-tester');
+  await attendre(pg, () => document.querySelector('#reglages-test').textContent === 'Connexion OK');
+  if (await pg.isVisible('#dlg-reglages')) await pg.tap('#reglages-fermer');
   // Avion, copi et mission gardés pour la fiche suivante
   await pg.tap('#btn-suiv');
   await pg.tap('#btn-carnet');
@@ -832,8 +847,9 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
     await pg.tap('#carnet-fermer');
   }
   FAUX_NAS.mode = 'ok';
-  verif('Envois de vol = appuis sur le bouton (2 + 1 réessai + 1 clé refusée + 1 éteint + 3 erreurs)', FAUX_NAS.requetes.filter((q) => q.methode === 'POST').length, 8);
-  verif('Tous les appels au NAS avec « &v=2 » (missions-liste et vol-depot)', [...new Set(FAUX_NAS.requetes.map((q) => `${q.action}:${q.v2}`))].sort(), ['missions-liste:true', 'vol-depot:true']);
+  verif('Envois de vol = appuis sur le bouton (2 + 1 réessai + 1 clé refusée + 1 éteint + 3 erreurs)', FAUX_NAS.requetes.filter((q) => q.methode === 'POST' && q.action === 'vol-depot').length, 8);
+  verif('Tester = 2 POST « test » (réglages, puis après la clé refusée)', FAUX_NAS.requetes.filter((q) => q.methode === 'POST' && q.action === 'test').length, 2);
+  verif('Tous les appels au NAS avec « &v=2 » (test, missions-liste et vol-depot)', [...new Set(FAUX_NAS.requetes.map((q) => `${q.action}:${q.v2}`))].sort(), ['missions-liste:true', 'test:true', 'vol-depot:true']);
   const sansV2 = await pg.evaluate(async ([u, c]) => { const r = await fetch(u, { headers: { 'X-Carnet-Cle': c } }); return [r.status, (r.headers.get('content-type') || '').split(';')[0]]; }, [BASE + 'faux-nas/carnet.php?action=missions-liste', FAUX_NAS.cle]);
   verif('Faux NAS : appel sans « v=2 » refusé (vrai 401 en HTML, comme le serveur web du NAS)', sansV2, [401, 'text/html']);
   FAUX_NAS.requetes.pop();
@@ -906,7 +922,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg2.goto(BASE);
   await pg2.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
   // réglages + liste des missions lue une fois en ligne
-  await pg2.evaluate(([a, c]) => localStorage.setItem('fsv-carnet-reglages', JSON.stringify({ adresse: a, cle: c })), [BASE + 'faux-nas', FAUX_NAS.cle]);
+  await pg2.evaluate(async ([a, c]) => { localStorage.setItem('fsv-carnet-reglages', JSON.stringify({ adresse: a, cle: c })); (await import('./js/carnet.js')).noterTestReussi(a, c); }, [BASE + 'faux-nas', FAUX_NAS.cle]);
   const sw = await pg2.evaluate(async () => {
     const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), 15000))]);
     if (!reg) return 'pas de service worker';

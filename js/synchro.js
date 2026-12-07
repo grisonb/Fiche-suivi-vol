@@ -8,7 +8,7 @@
 // - PDF des logs : envoyés (en morceaux de 256 Ko) et téléchargés une seule fois (clé = empreinte SHA-256).
 // File d'attente et curseur : localStorage (petits) ; fiches et PDF : IndexedDB (stockage.js).
 import * as stock from './stockage.js';
-import { lireReglages, reglagesComplets, messageErreur, DELAI_MS } from './carnet.js';
+import { lireReglages, messageErreur, DELAI_MS, etatAcces, noterCleRefusee, surChangementAcces, MESSAGE_CLE_REFUSEE, MESSAGE_A_TESTER } from './carnet.js';
 
 const CLE_ETAT = 'fsv-synchro';
 const APRES_MODIF_MS = 4000;
@@ -62,6 +62,8 @@ function voyant(etat) {
     attente: 'Modifications en attente d’envoi au NAS.',
     injoignable: 'NAS injoignable : tout est gardé sur cet appareil, envoi dès son retour.',
     erreur: derniereErreur || 'Synchronisation refusée par le NAS.',
+    refusee: MESSAGE_CLE_REFUSEE,
+    'a-tester': MESSAGE_A_TESTER,
   };
   voyantActuel = etat;
   if (ctx) ctx.voyant(etat, textes[etat] || '');
@@ -129,6 +131,9 @@ async function telechargerPdf(cle) {
 }
 
 // ---------- Synchro ----------
+// Fin du tour de synchro en cours (s'il y en a un) : au démarrage, la liste des missions attend ce tour pour qu'une
+// clé refusée ne donne qu'UN appel refusé (F29).
+export const attendreTour = () => (enCours || Promise.resolve()).catch(() => {});
 export function synchroniser() {
   if (enCours) { relancer = true; return enCours; }
   const racine = document.documentElement.dataset;
@@ -143,7 +148,17 @@ export function synchroniser() {
   return enCours;
 }
 
+// v1.9 (F29) : clé refusée → plus AUCUN appel automatique (synchro, missions, envoi) jusqu'au prochain « Tester » réussi.
+const cleRefusee = (r) => r.code === 401 || r.erreur === 'mot-de-passe';
+
 function echec(r) {
+  if (cleRefusee(r)) {
+    noterCleRefusee();
+    derniereErreur = MESSAGE_CLE_REFUSEE;
+    if (ctx) ctx.message(MESSAGE_CLE_REFUSEE, 'erreur', 10000);
+    voyant('refusee');
+    return; // aucun nouvel essai programmé
+  }
   if (r.injoignable || r.code === 429 || (r.code >= 500 && r.erreur !== 'action')) {
     voyant('injoignable');
     planifier(r.code === 429 && r.attente ? Math.min(600, r.attente + 1) * 1000 : REESSAI_MS);
@@ -159,7 +174,9 @@ function echec(r) {
 async function unTour() {
   clearTimeout(minuterie);
   echeance = Infinity;
-  if (!reglagesComplets()) { voyant(''); return; }
+  const acces = etatAcces();
+  if (acces === 'sans-reglages') { voyant(''); return; }
+  if (acces !== 'ok') { voyant(acces); return; } // à tester, ou clé refusée : aucun appel
   let e = lireEtat();
   if (document.visibilityState === 'hidden' && !enAttente(e)) { planifier(PERIODE_MS); return; }
   if (navigator.onLine === false) { voyant('injoignable'); planifier(REESSAI_MS); return; }
@@ -246,6 +263,14 @@ async function unTour() {
   planifier(enAttente(fin) ? APRES_MODIF_MS : PERIODE_MS);
 }
 
+// Vrai si la fiche locale a été envoyée au Carnet PLUS récemment que la version reçue (ou si celle-ci n'a pas la marque).
+export function envoiPlusRecent(local, recue) {
+  const l = local && local.carnet && local.carnet.envoyeLe;
+  if (!l) return false;
+  const r = recue && recue.carnet && recue.carnet.envoyeLe;
+  return !r || r < l;
+}
+
 async function appliquer(elements, rep, bilan) {
   const e = lireEtat();
   const vus = new Set();
@@ -263,9 +288,18 @@ async function appliquer(elements, rep, bilan) {
     delete e.supprimes[el.id]; // version plus récente venue d'ailleurs : la suppression locale, plus ancienne, est abandonnée
     if (local && (local.maj || 0) >= el.maj) { if (e.attente[el.id] === local.maj && local.maj === el.maj) delete e.attente[el.id]; continue; }
     const f = { ...el.donnees, maj: el.maj };
+    // v1.9 (F30) : la marque « envoyé au Carnet » (et sa date) n'est jamais perdue : la version reçue gagne pour le
+    // reste, mais si cet appareil connaît un envoi plus récent (fiche modifiée ailleurs par un appareil resté hors
+    // ligne), il le garde et renvoie la fiche fusionnée au NAS pour les autres appareils.
+    const garderMarque = envoiPlusRecent(local, f);
+    if (garderMarque) {
+      f.carnet = { ...(f.carnet || local.carnet), envoyeLe: local.carnet.envoyeLe, remplace: !!local.carnet.remplace };
+      f.maj = Math.max(Date.now(), el.maj + 1);
+    }
     await stock.enregistrerFiche(f);
     const avaitAttente = !!e.attente[el.id];
     delete e.attente[el.id];
+    if (garderMarque) e.attente[el.id] = f.maj;
     bilan.recues++;
     if (local) bilan.remplacees.push({ id: el.id, conflit: avaitAttente, fiche: f });
   }
@@ -290,6 +324,8 @@ export function installerSynchro(c) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') planifier(300); });
   window.addEventListener('online', () => planifier(300));
   window.addEventListener('focus', () => planifier(300));
+  // Test réussi, clé refusée ailleurs (envoi, missions), réglages oubliés : voyant à jour, synchro relancée si permise.
+  surChangementAcces(() => { derniereErreur = ''; planifier(100); });
   planifier(50);
 }
 

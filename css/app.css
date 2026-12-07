@@ -336,3 +336,15 @@ html { background: var(--fond); }
    d'état garde le même gris. */
 .visionneuse { padding-top: 0; }
 .visionneuse-barre { padding-top: calc(8px + var(--marge-haut, env(safe-area-inset-top))); }
+
+/* ---------- v1.9 ---------- */
+/* F29 : voyant « clé refusée » rouge ; « à tester » gris (couleur par défaut). */
+.voyant-synchro.refusee::after { background: #e00000; }
+/* F31 : bouton Tester et son résultat dans les réglages. */
+.ligne-tester { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; flex-wrap: wrap; }
+.bouton-tester { min-width: 120px; }
+.resultat-test { margin: 0; font-size: 16px; font-weight: 700; flex: 1 1 200px; }
+.resultat-test.ok { color: #16803d; }
+.resultat-test.erreur { color: #e00000; }
+.resultat-test.alerte { color: #a15c00; }
+.resultat-test.en-cours { color: #5b6378; font-weight: 600; }

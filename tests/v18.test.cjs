@@ -176,7 +176,7 @@ const largeurV17 = (sceneSansMarge, largeurDispo) => Math.floor(Math.max(240, Ma
   verif('F26 : manifeste theme_color et background_color = gris de la barre', [manifeste.theme_color, manifeste.background_color], ['#e9ecf3', '#e9ecf3']);
 
   // ===== F27 : fenêtre Carnet de vol fermée seule après la confirmation du NAS =====
-  await pg.evaluate(([a, c]) => localStorage.setItem('fsv-carnet-reglages', JSON.stringify({ adresse: a, cle: c })), [BASE + 'faux-nas', FAUX_NAS.cle]);
+  await pg.evaluate(async ([a, c]) => { localStorage.setItem('fsv-carnet-reglages', JSON.stringify({ adresse: a, cle: c })); (await import('./js/carnet.js')).noterTestReussi(a, c); }, [BASE + 'faux-nas', FAUX_NAS.cle]);
   await pg.reload();
   await pg.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
   await saisir(pg, 'blocDep', '0710');
@@ -206,15 +206,18 @@ const largeurV17 = (sceneSansMarge, largeurDispo) => Math.floor(Math.max(240, Ma
   FAUX_NAS.mode = 'ok';
   // Erreur : clé fausse
   await pg.tap('#carnet-fermer');
-  await pg.evaluate(() => { const r = JSON.parse(localStorage.getItem('fsv-carnet-reglages')); r.cle = 'mauvaise-cle-fictive'; localStorage.setItem('fsv-carnet-reglages', JSON.stringify(r)); });
+  const bonneCle = FAUX_NAS.cle;
+  FAUX_NAS.cle = 'autre-cle-fictive'; // la clé testée de l'appareil n'est plus acceptée par le NAS
   await pg.tap('#btn-carnet');
   await pg.waitForSelector('#dlg-carnet:not([hidden])');
-  await pg.tap('#carnet-envoyer');
-  await attendre(pg, () => /Clé/.test(document.querySelector('#carnet-etat').textContent));
-  verif('F27 : clé fausse → la fenêtre reste ouverte avec le message', [await pg.isVisible('#dlg-carnet'), /Clé du Carnet refusée/.test(await pg.textContent('#carnet-etat'))], [true, true]);
+  // (la synchro ou la liste des missions peut voir le refus la première : Envoyer est alors déjà grisé, F29)
+  await pg.evaluate(() => { const b = document.querySelector('#carnet-envoyer'); if (!b.disabled) b.click(); });
+  await attendre(pg, () => /Clé refusée/.test(document.querySelector('#carnet-etat').textContent));
+  verif('F27 : clé fausse → la fenêtre reste ouverte avec le message', [await pg.isVisible('#dlg-carnet'), /Clé refusée : corrige-la/.test(await pg.textContent('#carnet-etat'))], [true, true]);
   await pg.screenshot({ path: path.join(SORTIES, 'f27-cle-fausse.png') }); images.push('f27-cle-fausse.png');
   await pg.tap('#carnet-fermer');
-  await pg.evaluate((c) => { const r = JSON.parse(localStorage.getItem('fsv-carnet-reglages')); r.cle = c; localStorage.setItem('fsv-carnet-reglages', JSON.stringify(r)); }, FAUX_NAS.cle);
+  FAUX_NAS.cle = bonneCle;
+  await pg.evaluate(async ([a, c]) => (await import('./js/carnet.js')).noterTestReussi(a, c), [BASE + 'faux-nas', FAUX_NAS.cle]);
 
   // ===== F28 : tous les boutons qui ferment une fenêtre, en rouge doux =====
   await menu(pg, '#btn-reglages');

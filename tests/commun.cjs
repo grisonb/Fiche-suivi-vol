@@ -35,6 +35,7 @@ function fauxNas(req, res, url) {
     const err = /^erreur-(\d{3})$/.exec(FAUX_NAS.mode);
     if (err) return rep({ erreur: { 403: 'origine', 405: 'methode', 500: 'stockage' }[err[1]] || 'inconnue', code: +err[1] });
     if ((req.headers['x-carnet-cle'] || '') !== FAUX_NAS.cle) return rep({ erreur: 'mot-de-passe', code: 401 });
+    if (action === 'test' && req.method === 'POST') return rep({ ok: true, copies: 0, cle: 'npf', version: 6 }); // bouton Tester (v1.9)
     if (action === 'missions-liste' && req.method === 'GET') {
       if (FAUX_NAS.mode === 'ancien') return rep({ erreur: 'action', code: 400 });
       return rep({ ok: true, missions: FAUX_NAS.missions, majLe: FAUX_NAS.majLe });

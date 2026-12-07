@@ -20,6 +20,9 @@ et la synchro des fiches entre vos appareils.
   journée » suivies. Hors ligne ou NAS éteint, tout reste sur l'appareil et part plus tard. Voyant à côté de la
   version : vert (à jour), orange (en attente), rouge (NAS injoignable ou refus).
 - L'adresse du NAS et la clé se saisissent dans les réglages (menu ☰ → ⚙) et restent sur l'appareil (jamais dans le dépôt).
+- Bouton « Tester » des réglages : un seul appel au NAS pour vérifier l'adresse et la clé. Envoi, liste des missions et
+  synchro ne partent qu'après un test réussi sur l'appareil (à refaire si l'adresse ou la clé change). Si le NAS refuse
+  la clé, l'appareil arrête tout appel automatique (voyant rouge) jusqu'au prochain « Tester » réussi.
 - Tous les appels portent « &v=2 » et la clé : le NAS renvoie alors ses erreurs lisibles par l'appli.
 Sans réglages, aucun appel n'est fait.
 

@@ -15,7 +15,7 @@ export const lireReglages = () => lireJson(CLE_REGLAGES, { adresse: '', cle: '' 
 export function ecrireReglages(adresse, cle) {
   ecrireJson(CLE_REGLAGES, { adresse: normaliserAdresse(adresse), cle: String(cle || '') });
 }
-export const oublierReglages = () => { try { localStorage.removeItem(CLE_REGLAGES); } catch (_) {} };
+export const oublierReglages = () => { try { localStorage.removeItem(CLE_REGLAGES); } catch (_) {} oublierAcces(); };
 export const reglagesComplets = () => { const r = lireReglages(); return !!(r.adresse && r.cle); };
 export function normaliserAdresse(a) {
   let v = String(a || '').trim().replace(/\/+$/, '').replace(/\/carnet\.php$/i, '');
@@ -23,6 +23,94 @@ export function normaliserAdresse(a) {
   return v;
 }
 const urlCarnet = (action) => `${lireReglages().adresse}/carnet.php?action=${action}&v=2`;
+
+// ---------- Accès au NAS : testé / refusé (v1.9, F29 et F31) ----------
+// Une clé refusée ne doit JAMAIS bloquer le NAS (chaque essai raté compte sur le NAS ; trop d'essais bloquent aussi
+// l'app Carnet de vol). Règle : AUCUN appel au NAS (synchro, liste des missions, envoi au Carnet) tant que les
+// réglages de cet appareil n'ont pas été validés par « Tester » ; dès qu'une clé est refusée, tout s'arrête jusqu'au
+// prochain test réussi. Changer l'adresse ou la clé oblige à retester. État gardé sur l'appareil :
+// localStorage « fsv-nas-acces » = { teste: signature des réglages testés avec succès, refus: signature refusée }.
+const CLE_ACCES = 'fsv-nas-acces';
+const EVENEMENT_ACCES = 'fsv-nas-acces';
+// Résumé des réglages (adresse + clé), jamais la clé en clair.
+export function signatureReglages(adresse = lireReglages().adresse, cle = lireReglages().cle) {
+  let h = 5381;
+  for (const c of `${normaliserAdresse(adresse)}\n${String(cle || '')}`) h = (Math.imul(h, 33) ^ c.codePointAt(0)) >>> 0;
+  return h.toString(36);
+}
+const lireAcces = () => lireJson(CLE_ACCES, null);
+function ecrireAcces(a) {
+  ecrireJson(CLE_ACCES, a);
+  try { window.dispatchEvent(new Event(EVENEMENT_ACCES)); } catch (_) { /* hors navigateur */ }
+}
+export const surChangementAcces = (f) => window.addEventListener(EVENEMENT_ACCES, f);
+// 'sans-reglages' | 'a-tester' | 'refusee' | 'ok'
+export function etatAcces() {
+  if (!reglagesComplets()) return 'sans-reglages';
+  const a = lireAcces() || {};
+  const sig = signatureReglages();
+  if (a.refus === sig) return 'refusee';
+  return a.teste === sig ? 'ok' : 'a-tester';
+}
+export const accesAutorise = () => etatAcces() === 'ok';
+export const MESSAGE_CLE_REFUSEE = 'Clé refusée : corrige-la dans ⚙ Réglages du Carnet de vol puis touche Tester.';
+export const MESSAGE_A_TESTER = 'Connexion au NAS à tester : ⚙ Réglages du Carnet de vol, puis Tester.';
+// Clé refusée par le NAS (synchro, missions ou envoi) : plus aucun appel automatique jusqu'au prochain test réussi.
+export function noterCleRefusee() {
+  if (!reglagesComplets()) return;
+  ecrireAcces({ ...(lireAcces() || {}), teste: '', refus: signatureReglages() });
+}
+export const noterTestReussi = (adresse, cle) => ecrireAcces({ teste: signatureReglages(adresse, cle), refus: '' });
+export const oublierAcces = () => ecrireAcces({ teste: '', refus: '' });
+// Passage à la v1.9 : un appareil déjà réglé dont la dernière synchro a réussi (voyant vert en v1.8) est considéré
+// comme déjà testé ; les autres devront toucher « Tester » une fois.
+export function migrerAcces() {
+  if (lireAcces() !== null || !reglagesComplets()) return;
+  const s = lireJson('fsv-synchro', {});
+  ecrireAcces({ teste: s && s.derniere ? signatureReglages() : '', refus: '' });
+}
+
+// Bouton « Tester » (F31) : UN appel à carnet.php (action « test », POST, adresse et clé tapées). Si la demande
+// n'aboutit pas du tout, une seconde demande SANS clé (rien n'est compté sur le NAS) distingue « le serveur répond
+// mais l'adresse est fausse » de « NAS injoignable ».
+// Renvoie { etat: 'ok' | 'cle' | 'injoignable' | 'adresse' | 'attente' | 'erreur', message }.
+export async function testerConnexion(adresseTapee, cleTapee) {
+  const adresse = normaliserAdresse(adresseTapee);
+  const cle = String(cleTapee || '');
+  let u = null;
+  try { u = new URL(adresse); } catch (_) { u = null; }
+  if (!u || !/^https?:$/.test(u.protocol) || !u.hostname || !cle) {
+    return { etat: 'adresse', message: !cle && u ? 'Clé absente : tape la clé du Carnet.' : 'Adresse incorrecte : vérifie l’adresse du NAS.' };
+  }
+  if (navigator.onLine === false) return { etat: 'injoignable', message: 'Pas de réseau sur cet appareil : réessaie quand il revient.' };
+  const r = await appeler(`${adresse}/carnet.php?action=test&v=2`, { method: 'POST', headers: { 'X-Carnet-Cle': cle } });
+  const d = r.donnees;
+  if (d && d.ok === true) { noterTestReussi(adresse, cle); return { etat: 'ok', message: 'Connexion OK' }; }
+  if (d && d.erreur) {
+    const code = Number(d.code) || r.statut;
+    if (code === 401 || d.erreur === 'mot-de-passe') return { etat: 'cle', message: 'Clé refusée : vérifie la clé du Carnet.' };
+    if (code === 429 || d.erreur === 'trop-d-essais') {
+      const min = Math.max(1, Math.ceil((Number(d.attente) || 60) / 60));
+      return { etat: 'attente', message: `Trop d’essais de clé : le NAS attend environ ${min} min avant d’accepter un nouvel essai.` };
+    }
+    if (code === 403 || d.erreur === 'origine' || d.erreur === 'action' || code === 404) return { etat: 'adresse', message: 'Adresse incorrecte : vérifie l’adresse du NAS.' };
+    return { etat: 'erreur', message: messageErreur(d.erreur, code, d.detail) };
+  }
+  if (!r.injoignable) return { etat: 'adresse', message: 'Adresse incorrecte : vérifie l’adresse du NAS.' }; // réponse sans JSON (page d'erreur)
+  // Rien de lisible : le serveur répond-il (adresse fausse, page sans autorisation) ou rien du tout (NAS éteint) ?
+  const repond = await sonder(`${adresse}/carnet.php?action=etat`);
+  return repond
+    ? { etat: 'adresse', message: 'Adresse incorrecte : vérifie l’adresse du NAS.' }
+    : { etat: 'injoignable', message: 'NAS injoignable (il est éteint de 23 h 59 à 6 h).' };
+}
+async function sonder(url) {
+  const controle = new AbortController();
+  const minuterie = setTimeout(() => controle.abort(), DELAI_MS);
+  try {
+    await fetch(url, { mode: 'no-cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: controle.signal });
+    return true;
+  } catch (_) { return false; } finally { clearTimeout(minuterie); }
+}
 
 // ---------- Valeurs gardées pour la fiche suivante ----------
 export const lireDefauts = () => lireJson(CLE_DEFAUTS, { avion: '', copi: '', mission: '' });
@@ -157,6 +245,7 @@ async function appeler(url, options) {
 // Envoi : { etat: 'envoye' | 'injoignable' | 'erreur', message, remplace }.
 export async function envoyerVol(vol) {
   const { cle } = lireReglages();
+  if (!accesAutorise()) return { etat: 'erreur', message: etatAcces() === 'refusee' ? MESSAGE_CLE_REFUSEE : MESSAGE_A_TESTER };
   if (navigator.onLine === false) return { etat: 'injoignable', message: 'Pas de réseau : le NAS ne répond pas, réessaie plus tard. Rien n’est perdu.' };
   const r = await appeler(urlCarnet('vol-depot'), {
     method: 'POST',
@@ -170,6 +259,7 @@ export async function envoyerVol(vol) {
   }
   if (d && d.erreur) {
     const code = Number(d.code) || r.statut;
+    if (code === 401 || d.erreur === 'mot-de-passe') { noterCleRefusee(); return { etat: 'erreur', message: MESSAGE_CLE_REFUSEE, erreur: String(d.erreur), code }; }
     const message = messageErreur(d.erreur, code, d.detail);
     // Stockage ou attente : passager, on peut réessayer.
     if ((code >= 500 && d.erreur !== 'action') || code === 429) return { etat: 'injoignable', message, code };
@@ -183,10 +273,11 @@ export async function envoyerVol(vol) {
 export const lireMissions = () => lireJson(CLE_MISSIONS, { missions: [], majLe: '', lueLe: '', indisponible: false });
 
 // Lit la liste sur le NAS (si réseau et réglages) ; garde la dernière liste pour le hors ligne.
-// Renvoie { etat: 'ok' | 'hors-ligne' | 'indisponible' | 'sans-reglages', liste }.
+// Renvoie { etat: 'ok' | 'hors-ligne' | 'indisponible' | 'refusee' | 'non-teste' | 'sans-reglages', liste }.
 export async function actualiserMissions() {
   const garde = lireMissions();
   if (!reglagesComplets()) return { etat: 'sans-reglages', liste: garde };
+  if (!accesAutorise()) return { etat: 'non-teste', liste: garde }; // pas d'appel tant que la connexion n'est pas testée
   if (navigator.onLine === false) return { etat: 'hors-ligne', liste: garde };
   const r = await appeler(urlCarnet('missions-liste'), { method: 'GET', headers: { 'X-Carnet-Cle': lireReglages().cle } });
   if (r.injoignable) return { etat: 'hors-ligne', liste: garde };
@@ -198,6 +289,10 @@ export async function actualiserMissions() {
     };
     ecrireJson(CLE_MISSIONS, liste);
     return { etat: 'ok', liste };
+  }
+  if (d && (Number(d.code) === 401 || d.erreur === 'mot-de-passe')) { // F29 : plus aucun appel jusqu'au prochain Tester
+    noterCleRefusee();
+    return { etat: 'refusee', liste: garde, message: MESSAGE_CLE_REFUSEE };
   }
   // Ancienne version du NAS (action inconnue) ou refus (clé, origine…) : saisie libre.
   const liste = { ...garde, indisponible: true };

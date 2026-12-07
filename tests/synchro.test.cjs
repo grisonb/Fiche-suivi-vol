@@ -113,7 +113,12 @@ const requetes = (action) => FAUX_SYNC.requetes.filter((q) => q.action === actio
     return { ctx, pg };
   };
   const regler = async (pg, cle = FAUX_NAS.cle) => {
-    await pg.evaluate(([a, c]) => localStorage.setItem('fsv-carnet-reglages', JSON.stringify({ adresse: a, cle: c })), [BASE + 'faux-nas', cle]);
+    // Réglages + connexion marquée « testée » (v1.9 : la synchro ne part qu'après un « Tester » réussi sur l'appareil)
+    await pg.evaluate(async ([a, c]) => {
+      localStorage.setItem('fsv-carnet-reglages', JSON.stringify({ adresse: a, cle: c }));
+      // écrit sans prévenir la page (pas de synchro lancée avant le rechargement)
+      localStorage.setItem('fsv-nas-acces', JSON.stringify({ teste: (await import('./js/carnet.js')).signatureReglages(a, c), refus: '' }));
+    }, [BASE + 'faux-nas', cle]);
     await pg.reload();
     await pg.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
   };
@@ -208,9 +213,9 @@ const requetes = (action) => FAUX_SYNC.requetes.filter((q) => q.action === actio
   await pB.screenshot({ path: path.join(SORTIES, 'synchro-cle-fausse.png'), clip: { x: 0, y: 0, width: 1080, height: 70 } }); images.push('synchro-cle-fausse.png');
   await saisir(pB, 'fret', '80');
   await synchroniser(pB);
-  verif('Clé fausse : voyant rouge, message clair, saisie gardée en local', [await voyant(pB), /^Synchronisation : Clé du Carnet refusée par le NAS/.test(msgB), (await textes(pB)).fret, Object.keys((await etatSync(pB)).attente).length], ['erreur', true, '80 kg', 1]);
+  verif('Clé fausse : voyant rouge, message clair, saisie gardée en local', [await voyant(pB), /^Clé refusée : corrige-la dans ⚙ Réglages du Carnet de vol puis touche Tester/.test(msgB), (await textes(pB)).fret, Object.keys((await etatSync(pB)).attente).length], ['refusee', true, '80 kg', 1]);
   await pB.tap('#voyant-synchro');
-  vrai('Clé fausse : toucher le voyant redonne l’explication', /Clé du Carnet refusée/.test(await pB.textContent('#message')), await pB.textContent('#message'));
+  vrai('Clé fausse : toucher le voyant redonne l’explication', /Clé refusée : corrige-la/.test(await pB.textContent('#message')), await pB.textContent('#message'));
   await regler(pB); // bonne clé remise : la saisie part
   await synchroniser(pB);
   await synchroniser(pA);

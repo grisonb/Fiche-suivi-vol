@@ -184,6 +184,10 @@
       <label class="ligne-reglage" for="reglage-cle">Clé de dépôt du Carnet</label>
       <input id="reglage-cle" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Clé">
       <p class="aide">Gardées sur cet appareil uniquement. Elles servent à l’envoi au Carnet de vol et à la synchronisation des fiches entre vos appareils ; elles ne sont jamais imprimées ni envoyées ailleurs qu’au NAS.</p>
+      <div class="ligne-tester">
+        <button type="button" id="reglages-tester" class="bouton bouton-tester">Tester</button>
+        <p id="reglages-test" class="resultat-test" role="status" aria-live="polite"></p>
+      </div>
       <p id="reglages-etat" class="aide"></p>
       <div class="boutons">
         <button type="button" id="reglages-oublier" class="bouton danger">Oublier</button>

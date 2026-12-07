@@ -43,6 +43,11 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   `pdf-presents`, `pdf-envoyer` (morceaux de 256 Ko), `pdf-lire`. Plus récent `maj` gagne, marques de suppression
   30 jours. File d'attente dans localStorage `fsv-synchro`. Paquet d'installation NAS (script, installateur, retour
   arrière, guide) : `donnees-privees/nas-fiche-sync/` (ignoré par git : il contient l'adresse du NAS).
+  `fiche-sync.php` v2 (v1.9) : compteur d'essais de clé à lui (`fiche-sync/essais.json`), séparé de `carnet.php`.
+- Accès au NAS (v1.9, `js/carnet.js`) : localStorage `fsv-nas-acces` = `{teste, refus}` (empreinte adresse + clé).
+  `etatAcces()` → `sans-reglages` | `a-tester` | `refusee` | `ok` ; envoi, missions et synchro seulement si `ok`.
+  « Tester » (`testerConnexion`, POST `carnet.php?action=test&v=2`) → `ok` ; un 401 n'importe où → `refusee` (plus
+  aucun appel). Migration : réglages présents + `fsv-synchro.derniere` → déjà testé.
 - `js/visionneuse.js` : bouton LOG, PDF du log en plein écran dans l'appli (pdf.js, zoom pincement / − +, Fermer).
 - `vendor/` : pdf.js, pdf-lib, fontkit, copiés depuis `node_modules`. `polices/` : TTF + licences OFL.
 - `outils/` : `nettoyer-modele.mjs` (modèle sans métadonnées), `fabriquer-images.cjs` (fond de fiche + icônes
@@ -61,5 +66,7 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   `donnees-privees/nas-fiche-sync/tests/avec-vrai-php.sh`).
 - `outils/nodew.sh tests/v18.test.cjs` : barre d'état simulée (iPad écran d'accueil, téléphone à encoche, PC),
   fenêtre Carnet fermée après envoi, boutons Fermer rouges ; captures `f26-*`, `f27-*`, `f28-*`.
+- `outils/nodew.sh tests/v19.test.cjs` : bouton Tester (4 messages), clé refusée puis 31 min simulées sans aucun appel
+  (horloge Playwright), retest obligatoire, migration v1.8, marque « envoyé » gardée (F30) ; captures `v19-*`.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

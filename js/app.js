@@ -603,10 +603,13 @@ function majVoletCarnet() {
   if (document.activeElement !== $('carnet-atterrissages')) $('carnet-atterrissages').value = c.atterrissages;
   if (document.activeElement !== $('carnet-mission')) $('carnet-mission').value = c.mission || '';
   const manque = carnet.manquesCarnet(f);
-  const sansReglages = !carnet.reglagesComplets();
+  const acces = carnet.etatAcces();
+  const sansReglages = acces !== 'ok';
   $('carnet-envoyer').disabled = envoiEnCours || manque.length > 0 || sansReglages;
   if (!envoiEnCours && !$('carnet-etat').dataset.garde) {
-    if (sansReglages) etatCarnet('Réglez d’abord l’adresse du NAS et la clé (menu ☰ → ⚙ Réglages du Carnet de vol).', 'alerte');
+    if (acces === 'sans-reglages') etatCarnet('Réglez d’abord l’adresse du NAS et la clé (menu ☰ → ⚙ Réglages du Carnet de vol).', 'alerte');
+    else if (acces === 'refusee') etatCarnet(carnet.MESSAGE_CLE_REFUSEE, 'erreur');
+    else if (acces === 'a-tester') etatCarnet(carnet.MESSAGE_A_TESTER, 'alerte');
     else if (manque.length) etatCarnet(`Il manque : ${manque.join(' ; ')}.`, 'alerte');
     else if (c.envoyeLe) etatCarnet(`${c.remplace ? 'Remplacé' : 'Envoyé'} au Carnet le ${dateCourte(c.envoyeLe)}. Un nouvel envoi remplace le vol.`, 'ok');
     else etatCarnet('Prêt à envoyer.');
@@ -667,7 +670,8 @@ async function ouvrirCarnet() {
   // Lecture de la liste des missions (si réseau)
   const r = await carnet.actualiserMissions();
   if (!$('dlg-carnet').hidden) majListeMissions();
-  if (r.etat === 'indisponible') message(`Liste des missions indisponible.${r.message ? ' ' + r.message : ''}`, 'info', 5000);
+  if (r.etat === 'refusee') message(carnet.MESSAGE_CLE_REFUSEE, 'erreur', 10000);
+  else if (r.etat === 'indisponible') message(`Liste des missions indisponible.${r.message ? ' ' + r.message : ''}`, 'info', 5000);
 }
 
 async function champCarnetModifie(cle, valeur) {
@@ -717,7 +721,7 @@ async function envoyerCarnet() {
     etatCarnet(r.message, r.etat === 'injoignable' ? 'alerte' : 'erreur');
     $('carnet-reessayer').hidden = false;
   }
-  $('carnet-envoyer').disabled = carnet.manquesCarnet(f).length > 0 || !carnet.reglagesComplets();
+  $('carnet-envoyer').disabled = carnet.manquesCarnet(f).length > 0 || !carnet.accesAutorise();
 }
 
 function installerCarnet() {
@@ -736,18 +740,54 @@ function installerCarnet() {
   $('carnet-regles').addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) champCarnetModifie('regles', v); });
 
   // Réglages
+  const resultatTest = (texte, genre = '') => { const p = $('reglages-test'); p.textContent = texte; p.className = `resultat-test ${genre}`.trim(); p.dataset.etat = genre; };
+  const etatReglages = () => {
+    const a = carnet.etatAcces();
+    $('reglages-etat').textContent = {
+      'sans-reglages': 'Aucun réglage enregistré.',
+      'a-tester': 'Réglages enregistrés sur cet appareil, connexion pas encore testée : touche Tester (rien n’est envoyé au NAS avant).',
+      refusee: carnet.MESSAGE_CLE_REFUSEE,
+      ok: 'Réglages enregistrés et testés sur cet appareil.',
+    }[a];
+  };
+  // Clé refusée (envoi, missions, synchro) ou test réussi : volet Carnet et réglages à jour.
+  carnet.surChangementAcces(() => { if (!$('dlg-carnet').hidden) majVoletCarnet(); if (!$('dlg-reglages').hidden) etatReglages(); });
   $('btn-reglages').addEventListener('click', () => {
     const r = carnet.lireReglages();
     $('reglage-adresse').value = r.adresse || '';
     $('reglage-cle').value = r.cle || '';
-    $('reglages-etat').textContent = r.adresse && r.cle ? 'Réglages enregistrés sur cet appareil.' : 'Aucun réglage enregistré.';
+    resultatTest('');
+    etatReglages();
     $('dlg-reglages').hidden = false;
+  });
+  // F31 : « Tester » : UN appel au NAS avec l'adresse et la clé tapées ; réussi → réglages enregistrés, envoi et
+  // synchro permis sur cet appareil.
+  $('reglages-tester').addEventListener('click', async () => {
+    const b = $('reglages-tester');
+    if (b.disabled) return;
+    b.disabled = true;
+    resultatTest('Test en cours…', 'en-cours');
+    const adresse = $('reglage-adresse').value, cle = $('reglage-cle').value;
+    const r = await carnet.testerConnexion(adresse, cle);
+    b.disabled = false;
+    if (r.etat === 'ok') {
+      carnet.ecrireReglages(adresse, cle);
+      $('reglage-adresse').value = carnet.lireReglages().adresse;
+      resultatTest('Connexion OK', 'ok');
+      etatReglages();
+      synchro.reglagesChanges();
+      carnet.actualiserMissions().catch(() => {});
+    } else {
+      resultatTest(r.message, r.etat === 'injoignable' || r.etat === 'attente' ? 'alerte' : 'erreur');
+    }
   });
   $('form-reglages').addEventListener('submit', async (e) => {
     e.preventDefault();
     carnet.ecrireReglages($('reglage-adresse').value, $('reglage-cle').value);
     $('dlg-reglages').hidden = true;
-    message('Réglages du NAS enregistrés sur cet appareil.', 'info', 3000);
+    const a = carnet.etatAcces();
+    if (a === 'ok') message('Réglages du NAS enregistrés sur cet appareil.', 'info', 3000);
+    else if (a !== 'sans-reglages') message('Réglages enregistrés. Touche Tester (⚙ Réglages du Carnet de vol) pour activer l’envoi et la synchro.', 'alerte', 8000);
     synchro.reglagesChanges();
     await carnet.actualiserMissions();
   });
@@ -903,10 +943,15 @@ async function demarrer() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   document.body.dataset.pret = '1';
   // Synchro entre les appareils par le NAS (seulement si l'adresse du NAS et la clé sont réglées).
-  $('voyant-synchro').addEventListener('click', () => { const v = $('voyant-synchro'); if (v.title) message(v.title, v.dataset.etat === 'erreur' ? 'erreur' : 'info', 5000); });
+  $('voyant-synchro').addEventListener('click', () => { const v = $('voyant-synchro'); if (v.title) message(v.title, ['erreur', 'refusee'].includes(v.dataset.etat) ? 'erreur' : v.dataset.etat === 'a-tester' ? 'alerte' : 'info', 6000); });
+  carnet.migrerAcces(); // v1.9 : appareils déjà synchronisés = déjà testés
   synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro });
-  // Liste des missions (si réseau et réglages) : gardée pour le hors ligne.
-  carnet.actualiserMissions().then((r) => { if (r.etat === 'indisponible') message('Liste des missions indisponible.', 'info', 4000); }).catch(() => {});
+  // Liste des missions (si réseau et réglages) : gardée pour le hors ligne. Lue APRÈS le premier tour de synchro :
+  // une clé refusée par la synchro coupe aussi cette lecture (un seul appel refusé, F29).
+  setTimeout(() => synchro.attendreTour().then(() => carnet.actualiserMissions()).then((r) => {
+    if (r.etat === 'refusee') message(carnet.MESSAGE_CLE_REFUSEE, 'erreur', 10000);
+    else if (r.etat === 'indisponible') message('Liste des missions indisponible.', 'info', 4000);
+  }).catch(() => {}), 200);
 }
 
 demarrer();

@@ -121,3 +121,20 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   réglages, PDF à imprimer, visionneuse LOG), × de la fenêtre carburant, Annuler des saisies et du réimport.
 - L'envoi au Carnet de vol n'a pas changé.
 - Nouveau cache hors ligne.
+
+## v1.9 — 7 décembre 2026
+- F31 : bouton « Tester » dans ⚙ Réglages du Carnet de vol : UN appel au NAS (`carnet.php`, action `test`) avec
+  l'adresse et la clé tapées ; réponses « Connexion OK » (vert), « Clé refusée », « NAS injoignable (il est éteint de
+  23 h 59 à 6 h) » ou « Adresse incorrecte ». Réussi, il enregistre les réglages. L'envoi au Carnet, la liste des
+  missions et la synchro ne partent qu'après un test réussi sur l'appareil ; changer l'adresse ou la clé demande un
+  nouveau test. Les appareils dont la dernière synchro v1.8 avait réussi sont considérés comme déjà testés.
+- F29 : une clé refusée (synchro, envoi au Carnet ou liste des missions) arrête TOUS les appels automatiques au NAS
+  sur cet appareil : voyant rouge et message « Clé refusée : corrige-la dans ⚙ Réglages du Carnet de vol puis touche
+  Tester » ; tout reprend après un « Tester » réussi. Au démarrage, la liste des missions attend la fin du premier
+  tour de synchro (un seul appel refusé). Rien n'est perdu : les saisies restent sur l'appareil.
+- F30 : la marque « envoyé au Carnet » et sa date ne sont jamais perdues lors d'une fusion : si une fiche modifiée
+  ailleurs (appareil resté hors ligne) arrive sans la marque, l'appareil qui connaît l'envoi le plus récent la garde
+  et renvoie la fiche fusionnée aux autres.
+- NAS : `fiche-sync.php` version 2 (paquet privé, non installé) : son propre compteur d'essais de clé, séparé de
+  celui de `carnet.php` (qui n'est pas modifié). L'appli v1.9 marche avec la version 1 et la version 2.
+- Nouveau cache hors ligne.
