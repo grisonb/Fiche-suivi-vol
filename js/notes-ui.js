@@ -1,23 +1,37 @@
-// Interface des notes : tracé au doigt, sélection, déplacement / redimensionnement avec aimantation,
-// éditeur de texte riche (styles mot par mot), copier / coller.
+// Interface des notes (v1.3) :
+// - création par APPUI LONG (≈ 0,5 s) dans la zone blanche : relâcher sans bouger = note de taille standard,
+//   glisser après l'appui long = tracer le rectangle ; un appui court ou un défilement ne crée rien ;
+// - toucher une note = la sélectionner (cadre bleu, 4 poignées rondes aux coins pour la taille, « ✥ » au milieu
+//   du bord du haut pour la déplacer) ; toucher le texte d'une note sélectionnée = écrire ; toucher ailleurs = désélectionner ;
+// - poignées utilisables à tout moment, même pendant l'écriture (clavier ouvert, texte et curseur conservés) ;
+// - aimantation et traits d'alignement, limites haute et basse ;
+// - éditeur de texte riche (styles mot par mot), copier / coller ;
+// - barre de mise en forme toujours visible, collée au-dessus du clavier (visualViewport).
 import { S, ZONE_NOTES } from './fiche.js';
 import {
   COULEURS_NOTE, TAILLES_NOTE, STYLE_DEFAUT, MARGE, INTERLIGNE, TAILLE_MIN,
   normaliserRuns, appliquerStyle, stylesPlage, lignesVisibles, ajusterHauteur, contraindre, aimanter, guides, soulignement, texteNote,
 } from './notes.js';
 import { POLICES } from './polices.js';
+import { vue, hauteurClavier } from './clavier.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
 const CLE_PRESSE_PAPIERS = 'fsv-presse-papiers-note';
 const SEUIL_PX = 8; // aimantation : quelques pixels d'écran
+const APPUI_LONG_MS = 500; // appui long pour créer une note
+const BOUGE_PX = 10; // au-delà, le doigt bouge : défilement, pas un appui
+const NOTE_STANDARD = { l: 300, h: 80 }; // unités 827
+const DEMI_POIGNEE = 22; // poignées de 44 px
 
-let ctx = null; // { fiche(), toutesLesFiches(), enregistrer(f), enregistrerToutes(), confirmer(), message() }
-let mode = 'normal'; // 'normal' | 'dessin' | 'edition'
+let ctx = null; // { fiche(), toutesLesFiches(), enregistrer(f), confirmer(), message() }
+let mode = 'normal'; // 'normal' | 'edition'
 let choisie = null; // id de la note sélectionnée
-let geste = null; // geste en cours
+let geste = null; // geste en cours : 'trace' | 'deplace' | 'taille'
+let appui = null; // doigt posé, pas encore décidé : { id, cx, cy, p, pointer, long, minuterie }
 let editeur = null; // { el, note }
 let selectionSauvee = null; // { a, b }
+let absorbeJusqua = 0; // un toucher qui a désélectionné une note n'ouvre pas la case de la fiche dessous
 
 const svg = () => $('fiche');
 const el = (nom, attrs, parent) => {
@@ -28,6 +42,7 @@ const el = (nom, attrs, parent) => {
 };
 const nouvelId = () => (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const echelle = () => svg().getBoundingClientRect().width / 827; // pixels écran par unité 827
+const borner = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function versUnites(e) {
   const p = svg().createSVGPoint();
@@ -38,15 +53,14 @@ function versUnites(e) {
 const notesFiche = () => { const f = ctx.fiche(); if (!f) return []; if (!f.notes) f.notes = []; return f.notes; };
 const noteParId = (id) => notesFiche().find((n) => n.id === id);
 
-export const notesOccupees = () => mode !== 'normal' || !!geste;
+export const notesOccupees = () => mode !== 'normal' || !!geste || !!(appui && appui.long);
 export const enEdition = () => mode === 'edition';
+export const clicAbsorbe = () => Date.now() < absorbeJusqua;
 
 // ---------- Rendu SVG des notes (identique au PDF) ----------
 export function rendreNotes() {
   const g = $('calque-notes');
   g.replaceChildren();
-  const outils = $('calque-outils');
-  outils.replaceChildren();
   for (const n of notesFiche()) {
     const gn = el('g', { class: 'note' + (n.id === choisie ? ' choisie' : ''), 'data-id': n.id }, g);
     el('rect', { class: 'note-fond', x: n.x, y: n.y, width: n.l, height: n.h, 'data-id': n.id }, gn);
@@ -67,51 +81,114 @@ export function rendreNotes() {
         }
       }
     }
-    if (n.id === choisie && mode !== 'edition') {
-      const r = 9 / Math.max(0.2, echelle());
-      for (const [c, x, y] of [['nw', n.x, n.y], ['ne', n.x + n.l, n.y], ['sw', n.x, n.y + n.h], ['se', n.x + n.l, n.y + n.h]]) {
-        el('rect', { class: 'poignee', x: x - r, y: y - r, width: 2 * r, height: 2 * r, 'data-coin': c, 'data-id': n.id }, outils);
-      }
-    }
   }
+  rendrePoignees();
   majBarre();
 }
 
-function majBarre() {
-  const barre = $('barre-note');
-  const pp = lirePressePapiers();
-  $('btn-coller').hidden = !pp || !ctx.fiche();
-  $('btn-coller-toutes').hidden = !pp || !ctx.fiche();
-  $('btn-note').setAttribute('aria-pressed', mode === 'dessin' ? 'true' : 'false');
-  $('btn-note').classList.toggle('principal', mode === 'dessin');
-  svg().classList.toggle('dessin', mode === 'dessin');
-  if (mode === 'dessin') {
-    barre.hidden = false;
-    $('barre-note-selection').hidden = true;
-    $('barre-note-edition').hidden = true;
-    $('barre-note-aide').textContent = 'Tracez un rectangle au doigt dans la partie blanche (sous la fiche) pour créer une note.';
-  } else if (mode === 'edition') {
-    barre.hidden = false;
-    $('barre-note-selection').hidden = true;
-    $('barre-note-edition').hidden = false;
-    $('barre-note-aide').textContent = 'Sélectionnez un ou plusieurs mots, puis choisissez taille, couleur, gras ou souligné.';
-    majBoutonsStyle();
-  } else if (choisie && noteParId(choisie)) {
-    barre.hidden = false;
-    $('barre-note-selection').hidden = false;
-    $('barre-note-edition').hidden = true;
-    $('barre-note-aide').textContent = 'Déplacez la note au doigt, agrandissez-la par un coin, ou touchez-la à nouveau pour écrire.';
-  } else {
-    barre.hidden = true;
+// Poignées (HTML, au-dessus de l'éditeur) : réutilisées pendant un geste (le doigt garde sa cible).
+function rendrePoignees() {
+  const c = $('calque-poignees');
+  const n = choisie && noteParId(choisie);
+  if (!n) { c.replaceChildren(); return; }
+  const k = echelle();
+  const places = [
+    ['nw', n.x, n.y, 'Agrandir ou réduire (coin haut gauche)'], ['ne', n.x + n.l, n.y, 'Agrandir ou réduire (coin haut droit)'],
+    ['sw', n.x, n.y + n.h, 'Agrandir ou réduire (coin bas gauche)'], ['se', n.x + n.l, n.y + n.h, 'Agrandir ou réduire (coin bas droit)'],
+    ['deplacer', n.x + n.l / 2, n.y, 'Déplacer la note'],
+  ];
+  for (const [coin, x, y, titre] of places) {
+    let d = c.querySelector(`[data-coin="${coin}"]`);
+    if (!d) {
+      d = document.createElement('div');
+      d.className = 'poignee-note' + (coin === 'deplacer' ? ' deplacer' : '');
+      d.dataset.coin = coin;
+      d.title = titre;
+      d.setAttribute('aria-label', titre);
+      c.appendChild(d);
+    }
+    d.dataset.id = n.id;
+    d.style.left = `${x * k - DEMI_POIGNEE}px`;
+    d.style.top = `${y * k - DEMI_POIGNEE}px`;
   }
 }
 
-// ---------- Mode tracé ----------
-export function basculerDessin() {
-  if (!ctx.fiche()) return;
-  if (mode === 'edition') fermerEditeur();
-  mode = mode === 'dessin' ? 'normal' : 'dessin';
-  choisie = null;
+function majBarre() {
+  const pp = lirePressePapiers();
+  $('btn-coller').hidden = !pp || !ctx.fiche();
+  $('btn-coller-toutes').hidden = !pp || !ctx.fiche();
+  const visible = mode === 'edition' || !!(choisie && noteParId(choisie));
+  $('barre-note').hidden = !visible;
+  $('barre-note-edition').hidden = mode !== 'edition';
+  if (mode === 'edition') majBoutonsStyle();
+  placerBarre();
+}
+
+// Barre collée en bas de la partie visible de l'écran (au-dessus du clavier) ; un espace sous la page permet de
+// faire défiler les notes du bas au-dessus de la barre et du clavier.
+function placerBarre() {
+  const b = $('barre-note');
+  let espace = hauteurClavier();
+  if (!b.hidden) {
+    const v = vue();
+    const h = b.offsetHeight;
+    b.style.top = `${Math.round(v.haut + v.hauteur - h)}px`;
+    espace += h;
+  }
+  $('espace-clavier').style.height = `${espace}px`;
+}
+
+// Point du texte où se trouve le curseur (sinon le haut de l'éditeur).
+function rectCurseur() {
+  const s = window.getSelection();
+  if (s && s.rangeCount && editeur.el.contains(s.focusNode)) {
+    let rect = null;
+    try {
+      const r = document.createRange();
+      r.setStart(s.focusNode, s.focusOffset);
+      r.collapse(true);
+      rect = r.getBoundingClientRect();
+      if (!rect.height) { const rs = r.getClientRects(); if (rs.length) rect = rs[0]; }
+      if ((!rect || !rect.height) && s.focusNode.nodeType === 1) {
+        const voisin = s.focusNode.childNodes[s.focusOffset] || s.focusNode.childNodes[s.focusOffset - 1];
+        if (voisin && voisin.getBoundingClientRect) rect = voisin.getBoundingClientRect();
+      }
+    } catch (_) { rect = null; }
+    if (rect && rect.height) return rect;
+  }
+  const e = editeur.el.getBoundingClientRect();
+  return { top: e.top, bottom: Math.min(e.bottom, e.top + 40) };
+}
+
+// La note en cours d'écriture reste visible entre la barre de navigation et la barre de mise en forme.
+function garderVisible() {
+  if (!editeur) return;
+  const v = vue();
+  const haut = Math.max($('navigation').getBoundingClientRect().bottom, v.haut) + 8;
+  const b = $('barre-note');
+  const bas = (b.hidden ? v.haut + v.hauteur : b.getBoundingClientRect().top) - 8;
+  const sc = $('scene');
+  // Note entière si elle tient entre les deux barres, sinon au moins la ligne du curseur.
+  const e = editeur.el.getBoundingClientRect();
+  const r = e.height <= bas - haut ? e : rectCurseur();
+  if (r.bottom > bas) sc.scrollTop += r.bottom - bas;
+  else if (r.top < haut) sc.scrollTop -= haut - r.top;
+}
+
+// Clavier ouvert / fermé, défilement de la partie visible.
+export function surVue() {
+  if (!ctx) return;
+  // iPadOS peut décaler toute la page vers le haut pour montrer le texte : on la remet en place et on fait
+  // défiler la fiche à la place, pour garder la barre de navigation visible.
+  if (mode === 'edition' && !window.__vueTest && window.visualViewport && window.visualViewport.offsetTop > 0) window.scrollTo(0, 0);
+  placerBarre();
+  garderVisible();
+}
+
+// Taille de la page changée : éditeur et poignées replacés.
+export function apresRedimension() {
+  if (!ctx) return;
+  placerEditeur();
   rendreNotes();
 }
 
@@ -122,12 +199,11 @@ function choisir(id) {
 
 export function deselectionner() {
   if (mode === 'edition') fermerEditeur();
-  if (mode === 'dessin') mode = 'normal';
   choisie = null;
   rendreNotes();
 }
 
-// ---------- Gestes (pointer) ----------
+// ---------- Gestes ----------
 function boite(n) { return { x: n.x, y: n.y, l: n.l, h: n.h }; }
 
 function dessinerGuides(lst) {
@@ -139,55 +215,80 @@ function dessinerGuides(lst) {
   }
 }
 
+function annulerAppui() {
+  if (appui) clearTimeout(appui.minuterie);
+  appui = null;
+}
+
+// Rectangle de la future note : tracé, ou taille standard à l'endroit de l'appui.
+function boiteTrace(g) {
+  const l = Math.abs(g.x - g.x0), h = Math.abs(g.y - g.y0);
+  if (l < 20 || h < 12) return contraindre({ x: g.x0, y: g.y0, l: NOTE_STANDARD.l, h: NOTE_STANDARD.h });
+  return contraindre({ x: Math.min(g.x0, g.x), y: Math.min(g.y0, g.y), l, h });
+}
+
+function apercuTrace() {
+  const b = boiteTrace(geste);
+  let r = $('trace');
+  if (!r) r = el('rect', { id: 'trace', class: 'appui-long' }, $('calque-outils'));
+  r.setAttribute('x', b.x); r.setAttribute('y', b.y); r.setAttribute('width', b.l); r.setAttribute('height', b.h);
+}
+
+function debutAppuiLong() {
+  if (!appui) return;
+  appui.long = true;
+  if (mode === 'edition') fermerEditeur();
+  choisie = null;
+  rendreNotes();
+  const x = borner(appui.p.x, ZONE_NOTES.gauche, ZONE_NOTES.droite);
+  const y = borner(appui.p.y, ZONE_NOTES.haut, ZONE_NOTES.bas);
+  geste = { type: 'trace', x0: x, y0: y, x, y, pointer: appui.pointer };
+  apercuTrace();
+}
+
 function surPointerDown(e) {
   if (!ctx.fiche() || !e.isPrimary) return;
+  if (e.target.closest && e.target.closest('.editeur-note, .poignee-note')) return;
+  annulerAppui();
   const p = versUnites(e);
-  if (mode === 'dessin') {
-    const x = Math.max(ZONE_NOTES.gauche, Math.min(ZONE_NOTES.droite, p.x));
-    const y = Math.max(ZONE_NOTES.haut, Math.min(ZONE_NOTES.bas, p.y));
-    geste = { type: 'trace', x0: x, y0: y, x, y, id: e.pointerId };
-    el('rect', { class: 'trace', x, y, width: 0, height: 0, id: 'trace' }, $('calque-outils'));
-    e.preventDefault();
-    return;
-  }
-  if (mode === 'edition') {
-    // Toucher hors de l'éditeur : fin de la saisie.
-    if (!e.target.closest('.editeur-note')) fermerEditeur();
-    return;
-  }
-  const coin = e.target.getAttribute && e.target.getAttribute('data-coin');
-  const id = e.target.getAttribute && e.target.getAttribute('data-id');
-  if (coin && id) {
-    const n = noteParId(id);
-    geste = { type: 'taille', coin, id, p0: p, b0: boite(n), pointer: e.pointerId, bouge: false };
-    e.preventDefault();
-    return;
-  }
-  if (id && noteParId(id)) {
-    geste = { type: 'deplace', id, p0: p, b0: boite(noteParId(id)), pointer: e.pointerId, bouge: false, dejaChoisie: choisie === id };
-    e.preventDefault();
-    return;
-  }
-  if (choisie) { choisie = null; rendreNotes(); }
+  const cible = e.target.closest && e.target.closest('[data-id]');
+  const id = cible && noteParId(cible.getAttribute('data-id')) ? cible.getAttribute('data-id') : null;
+  appui = { id, cx: e.clientX, cy: e.clientY, p, pointer: e.pointerId, long: false, minuterie: null };
+  if (!id && p.y >= ZONE_NOTES.haut && p.y <= ZONE_NOTES.bas) appui.minuterie = setTimeout(debutAppuiLong, APPUI_LONG_MS);
+}
+
+// Poignées : pointerdown sans action par défaut (le texte en cours d'écriture garde le focus et le curseur).
+function surPoigneeDown(e) {
+  const p0 = e.target.closest && e.target.closest('.poignee-note');
+  if (!p0 || !e.isPrimary) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const n = noteParId(choisie);
+  if (!n) return;
+  annulerAppui();
+  if (editeur) { const s = lireSelection(); if (s) selectionSauvee = s; }
+  const coin = p0.dataset.coin;
+  geste = { type: coin === 'deplacer' ? 'deplace' : 'taille', coin, id: n.id, p0: versUnites(e), b0: boite(n), pointer: e.pointerId, bouge: false };
 }
 
 function surPointerMove(e) {
-  if (!geste) return;
+  if (appui && !appui.long && e.pointerId === appui.pointer) {
+    // Le doigt bouge avant l'appui long : c'est un défilement ou un balayage, rien n'est créé.
+    if (Math.hypot(e.clientX - appui.cx, e.clientY - appui.cy) > BOUGE_PX) annulerAppui();
+    return;
+  }
+  if (!geste || e.pointerId !== geste.pointer) return;
   const p = versUnites(e);
   if (geste.type === 'trace') {
-    geste.x = Math.max(ZONE_NOTES.gauche, Math.min(ZONE_NOTES.droite, p.x));
-    geste.y = Math.max(ZONE_NOTES.haut, Math.min(ZONE_NOTES.bas, p.y));
-    const r = $('trace');
-    if (r) {
-      r.setAttribute('x', Math.min(geste.x0, geste.x)); r.setAttribute('y', Math.min(geste.y0, geste.y));
-      r.setAttribute('width', Math.abs(geste.x - geste.x0)); r.setAttribute('height', Math.abs(geste.y - geste.y0));
-    }
+    geste.x = borner(p.x, ZONE_NOTES.gauche, ZONE_NOTES.droite);
+    geste.y = borner(p.y, ZONE_NOTES.haut, ZONE_NOTES.bas);
+    apercuTrace();
     return;
   }
   const n = noteParId(geste.id);
   if (!n) return;
   const dx = p.x - geste.p0.x, dy = p.y - geste.p0.y;
-  if (!geste.bouge && Math.hypot(dx, dy) * echelle() < 5) return;
+  if (!geste.bouge && Math.hypot(dx, dy) * echelle() < 3) return;
   geste.bouge = true;
   const autres = notesFiche().filter((o) => o.id !== n.id);
   const seuil = SEUIL_PX / echelle();
@@ -214,40 +315,66 @@ function surPointerMove(e) {
     Object.assign(b, { x: gauche, y: haut, l: Math.max(TAILLE_MIN.l, droite - gauche), h: Math.max(TAILLE_MIN.h, bas - haut) });
   }
   Object.assign(n, b);
+  placerEditeur();
   rendreNotes();
   dessinerGuides(guides(b, autres));
 }
 
+// Toucher court (sans bouger) : sur une note = sélectionner, puis écrire ; ailleurs = désélectionner.
+function toucherCourt(a, e) {
+  if (a.id) {
+    if (editeur && editeur.note.id !== a.id) fermerEditeur();
+    if (choisie === a.id) ouvrirEditeur(noteParId(a.id), { x: e.clientX, y: e.clientY });
+    else choisir(a.id);
+    return;
+  }
+  if (mode === 'edition' || choisie) {
+    deselectionner();
+    absorbeJusqua = Date.now() + 600;
+  }
+}
+
 async function surPointerUp(e) {
-  if (!geste) return;
+  if (appui && e.pointerId === appui.pointer && !appui.long) {
+    const a = appui;
+    annulerAppui();
+    toucherCourt(a, e);
+    return;
+  }
+  if (appui && appui.long && e.pointerId === appui.pointer) annulerAppui();
+  if (!geste || e.pointerId !== geste.pointer) return;
   const g = geste;
   geste = null;
   if (g.type === 'trace') {
     $('trace')?.remove();
-    let x = Math.min(g.x0, g.x), y = Math.min(g.y0, g.y), l = Math.abs(g.x - g.x0), h = Math.abs(g.y - g.y0);
-    if (l < 20 || h < 12) { l = 260; h = 50; } // simple toucher : note de taille par défaut
-    const n = contraindre({ id: nouvelId(), x, y, l, h, runs: [] });
+    const n = { id: nouvelId(), ...boiteTrace(g), runs: [] };
     notesFiche().push(n);
-    mode = 'normal';
     choisie = n.id;
+    ouvrirEditeur(n); // dans le même geste : le clavier de l'iPad s'ouvre
     await ctx.enregistrer(ctx.fiche());
-    rendreNotes();
-    ouvrirEditeur(n); // le clavier s'ouvre (même geste)
     return;
   }
   dessinerGuides([]);
   const n = noteParId(g.id);
   if (!n) return;
-  if (!g.bouge) {
-    if (g.type === 'deplace') {
-      if (g.dejaChoisie) ouvrirEditeur(n);
-      else choisir(n.id);
-    }
-    return;
-  }
   choisie = n.id;
+  placerEditeur();
   rendreNotes();
-  await ctx.enregistrer(ctx.fiche());
+  if (editeur && document.activeElement !== editeur.el) {
+    editeur.el.focus();
+    if (selectionSauvee) { try { poserSelection(selectionSauvee.a, selectionSauvee.b); } catch (_) {} }
+  }
+  if (g.bouge) await ctx.enregistrer(ctx.fiche());
+}
+
+function surPointerCancel(e) {
+  if (appui && e.pointerId === appui.pointer) annulerAppui();
+  if (geste && e.pointerId === geste.pointer) {
+    if (geste.type === 'trace') $('trace')?.remove();
+    geste = null;
+    dessinerGuides([]);
+    rendreNotes();
+  }
 }
 
 // ---------- Éditeur de texte riche ----------
@@ -390,7 +517,10 @@ function placerEditeur() {
   });
 }
 
-export function ouvrirEditeur(n) {
+// Ouvre l'écriture dans une note ; « point » (coordonnées écran) place le curseur à l'endroit touché.
+export function ouvrirEditeur(n, point) {
+  if (!n) return;
+  if (editeur && editeur.note.id === n.id) return;
   if (editeur) fermerEditeur();
   mode = 'edition';
   choisie = n.id;
@@ -405,13 +535,19 @@ export function ouvrirEditeur(n) {
   placerEditeur();
   ecrireEditeur(div, normaliserRuns(n.runs).length ? normaliserRuns(n.runs) : []);
   div.addEventListener('input', surSaisie);
-  div.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); fermerEditeur(); } });
+  div.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); deselectionner(); } });
   rendreNotes();
   // focus dans le même geste (clavier de l'iPad)
   div.focus();
-  const fin = atomes(div).total;
-  try { poserSelection(fin, fin); } catch (_) {}
-  selectionSauvee = { a: fin, b: fin };
+  let pos = atomes(div).total;
+  if (point && document.caretRangeFromPoint) {
+    const r = document.caretRangeFromPoint(point.x, point.y);
+    if (r && div.contains(r.startContainer)) pos = positionDepuisDom(div, r.startContainer, r.startOffset);
+  }
+  try { poserSelection(pos, pos); } catch (_) {}
+  selectionSauvee = { a: pos, b: pos };
+  garderVisible();
+  requestAnimationFrame(garderVisible);
 }
 
 let minuterieEnregistrement = null;
@@ -423,6 +559,7 @@ function surSaisie() {
   ajusterHauteur(n);
   placerEditeur();
   rendreNotes();
+  garderVisible();
   clearTimeout(minuterieEnregistrement);
   minuterieEnregistrement = setTimeout(() => ctx.enregistrer(ctx.fiche()), 400);
 }
@@ -498,12 +635,14 @@ function changerTaille(sens) {
   });
 }
 
+
 // ---------- Presse-papiers ----------
 function lirePressePapiers() { try { return JSON.parse(localStorage.getItem(CLE_PRESSE_PAPIERS) || 'null'); } catch (_) { return null; } }
 
 function copier() {
   const n = noteParId(choisie);
   if (!n) return;
+  if (editeur && editeur.note.id === n.id) n.runs = lireEditeur(editeur.el);
   const { x, y, l, h, runs } = n;
   try { localStorage.setItem(CLE_PRESSE_PAPIERS, JSON.stringify({ x, y, l, h, runs })); } catch (_) {}
   ctx.message('Note copiée. Allez sur une autre fiche et touchez « Coller ».', 'info', 3000);
@@ -513,6 +652,7 @@ function copier() {
 async function coller(surToutes) {
   const pp = lirePressePapiers();
   if (!pp) return;
+  if (editeur) await fermerEditeur();
   const cibles = surToutes ? ctx.toutesLesFiches() : [ctx.fiche()].filter(Boolean);
   let derniere = null;
   for (const f of cibles) {
@@ -530,7 +670,11 @@ async function coller(surToutes) {
 async function supprimer() {
   const n = noteParId(choisie);
   if (!n) return;
-  if (!await ctx.confirmer('Supprimer la note', 'Supprimer cette note ?', 'Supprimer')) return;
+  if (!await ctx.confirmer('Supprimer la note', 'Supprimer cette note ?', 'Supprimer')) {
+    if (editeur) editeur.el.focus();
+    return;
+  }
+  if (editeur && editeur.note.id === n.id) { editeur.el.remove(); editeur = null; mode = 'normal'; }
   const f = ctx.fiche();
   f.notes = f.notes.filter((x) => x.id !== n.id);
   choisie = null;
@@ -544,28 +688,34 @@ export function changementDeFiche() {
   mode = 'normal';
   choisie = null;
   geste = null;
+  annulerAppui();
+  $('calque-poignees').replaceChildren();
 }
 
 export function installerNotes(contexte) {
   ctx = contexte;
   const s = svg();
   s.addEventListener('pointerdown', surPointerDown);
+  // Pas de menu d'iPadOS (loupe, « Copier », « Enregistrer l'image ») sur l'appui long.
+  s.addEventListener('contextmenu', (e) => e.preventDefault());
+  const poignees = $('calque-poignees');
+  poignees.addEventListener('pointerdown', surPoigneeDown);
+  // Sur une poignée, le doigt ne fait pas défiler la page et ne retire pas le clavier.
+  poignees.addEventListener('touchstart', (e) => { if (e.target.closest('.poignee-note')) e.preventDefault(); }, { passive: false });
+  poignees.addEventListener('mousedown', (e) => e.preventDefault());
   window.addEventListener('pointermove', surPointerMove);
   window.addEventListener('pointerup', surPointerUp);
-  window.addEventListener('pointercancel', () => { if (geste) { geste = null; dessinerGuides([]); rendreNotes(); } });
-  // Pendant un geste sur une note, la page ne défile pas.
+  window.addEventListener('pointercancel', surPointerCancel);
+  // Pendant un geste (tracé après l'appui long, déplacement, taille), la page ne défile pas.
   $('scene').addEventListener('touchmove', (e) => { if (geste) e.preventDefault(); }, { passive: false });
-  window.addEventListener('resize', () => { placerEditeur(); rendreNotes(); });
 
-  $('btn-note').addEventListener('click', basculerDessin);
-  $('note-modifier').addEventListener('click', () => { const n = noteParId(choisie); if (n) ouvrirEditeur(n); });
   $('note-copier').addEventListener('click', copier);
   $('note-supprimer').addEventListener('click', supprimer);
-  $('note-fermer').addEventListener('click', deselectionner);
+  $('note-termine').addEventListener('click', deselectionner);
   $('btn-coller').addEventListener('click', () => coller(false));
   $('btn-coller-toutes').addEventListener('click', () => coller(true));
 
-  // Boutons de style : ne prennent pas le focus (la sélection reste dans le texte).
+  // Boutons de style (et Copier) : ne prennent pas le focus (la sélection reste dans le texte, le clavier reste ouvert).
   const garderSelection = (b) => {
     b.addEventListener('pointerdown', (e) => e.preventDefault());
     b.addEventListener('mousedown', (e) => e.preventDefault());
@@ -578,15 +728,17 @@ export function installerNotes(contexte) {
     b.addEventListener('click', () => appliquer(() => ({ couleur: c.valeur })));
     pal.appendChild(b);
   }
-  [...pal.children, $('style-moins'), $('style-plus'), $('style-gras'), $('style-souligne')].forEach(garderSelection);
+  [...pal.children, $('style-moins'), $('style-plus'), $('style-gras'), $('style-souligne'), $('note-copier')].forEach(garderSelection);
   $('style-moins').addEventListener('click', () => changerTaille(-1));
   $('style-plus').addEventListener('click', () => changerTaille(1));
   $('style-gras').addEventListener('click', () => { const st = stylesSelection(); const tous = st.length && st.every((x) => x.gras); appliquer(() => ({ gras: !tous })); });
   $('style-souligne').addEventListener('click', () => { const st = stylesSelection(); const tous = st.length && st.every((x) => x.souligne); appliquer(() => ({ souligne: !tous })); });
-  $('note-termine').addEventListener('click', () => fermerEditeur());
+  let attente = 0;
   document.addEventListener('selectionchange', () => {
     if (!editeur) return;
     const sel = lireSelection();
     if (sel) { selectionSauvee = sel; majBoutonsStyle(); }
+    cancelAnimationFrame(attente);
+    attente = requestAnimationFrame(garderVisible);
   });
 }

@@ -1,13 +1,14 @@
 // Fiche de suivi de vol — application principale. Tout se passe dans le navigateur.
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
-import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, champ, textesFiche, calculs, normaliser, valeurPourSaisie, cleTri, S } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, champ, textesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
 import * as stock from './stockage.js';
 import * as notesUI from './notes-ui.js';
 import * as carnet from './carnet.js';
+import * as clavier from './clavier.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -25,6 +26,12 @@ function trier() {
   fiches.sort((a, b) => cleTri(a).localeCompare(cleTri(b)) || (a.cree || 0) - (b.cree || 0));
 }
 
+// Tri + numéros d'étape automatiques ; les fiches renumérotées sont enregistrées.
+async function trierEtNumeroter() {
+  trier();
+  for (const f of numeroterEtapes(fiches)) await enregistrer(f);
+}
+
 const manquants = (f) => CHAMPS_LOG.filter((k) => !f[k]);
 const etiquette = (f) => `${f.dep || '????'} – ${f.arr || '????'}`;
 const ficheCourante = () => fiches[index] || null;
@@ -35,6 +42,7 @@ function message(texte, genre = 'info', duree = 0) {
   const m = $('message');
   clearTimeout(minuterieMessage);
   m.textContent = texte;
+  m.title = texte;
   m.className = 'message' + (genre !== 'info' ? ' ' + genre : '');
   m.hidden = !texte;
   if (duree) minuterieMessage = setTimeout(afficherMessageFiche, duree);
@@ -69,7 +77,7 @@ function construireZones() {
   for (const c of CHAMPS) {
     const [x, y, l, h] = c.zone;
     const r = el('rect', { x, y, width: l, height: h, rx: 10, class: 'zone', 'data-cle': c.cle }, g);
-    r.addEventListener('click', () => { if (!notesUI.enEdition()) ouvrirSaisie(c.cle); });
+    r.addEventListener('click', () => { if (!notesUI.enEdition() && !notesUI.clicAbsorbe()) ouvrirSaisie(c.cle); });
   }
 }
 
@@ -84,7 +92,6 @@ function afficher() {
   $('btn-suiv').disabled = index >= n - 1;
   $('btn-supprimer').disabled = !n;
   $('btn-pdf').disabled = !n;
-  $('btn-note').disabled = !n;
   $('btn-carnet').disabled = !n;
 
   const gt = $('calque-textes');
@@ -108,6 +115,42 @@ function afficher() {
   if (calculs(f).consoReelleInvalide) orange.push(['consoReelle', ZONES_CALCULEES.consoReelle]);
   for (const [k, [x, y, l, h]] of orange) el('rect', { x, y, width: l, height: h, rx: 10, class: 'manquant', 'data-cle': k }, gm);
   afficherMessageFiche();
+}
+
+// La fiche entière (jusqu'au trait noir du bas, y ≈ 630) tient dans la hauteur disponible, sans défiler.
+const HAUT_FICHE = 636; // unités 827, avec une petite marge sous le trait
+function ajusterPage() {
+  const sc = $('scene');
+  const cs = getComputedStyle(sc);
+  const h = sc.clientHeight - parseFloat(cs.paddingTop) - 8;
+  const w = sc.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const l = Math.floor(Math.max(240, Math.min(w, (h * 827) / HAUT_FICHE, 1400)));
+  if ($('page').style.width !== `${l}px`) {
+    $('page').style.width = `${l}px`;
+    notesUI.apresRedimension();
+  }
+}
+
+// Clavier ouvert / fermé (visualViewport) : fenêtres et barre des notes dans la partie visible.
+function majVue() {
+  clavier.majVariables();
+  notesUI.surVue();
+}
+
+// Menu (☰) : Importer des logs, PDF à imprimer, Nouvelle journée, Réglages. Se ferme après un choix ou à côté.
+function ouvrirMenu(ouvert) {
+  $('menu').hidden = !ouvert;
+  $('btn-menu').setAttribute('aria-expanded', ouvert ? 'true' : 'false');
+}
+function installerMenu() {
+  // Message de la barre : un toucher l'ouvre en entier (sous la barre), un autre le referme.
+  $('message').addEventListener('click', () => $('message').classList.toggle('ouvert'));
+  $('btn-menu').addEventListener('click', () => ouvrirMenu($('menu').hidden));
+  document.addEventListener('pointerdown', (e) => {
+    if (!$('menu').hidden && !$('menu-conteneur').contains(e.target)) ouvrirMenu(false);
+  }, true);
+  // Après un choix : fermeture juste après l'action (le libellé « Importer » doit d'abord ouvrir le choix de fichiers).
+  $('menu').addEventListener('click', (e) => { if (e.target.closest('.menu-choix')) setTimeout(() => ouvrirMenu(false), 0); });
 }
 
 function aller(delta) {
@@ -161,9 +204,17 @@ async function poserValeur(cle, valeur) {
   if (!f) return;
   f[cle] = valeur;
   const id = f.id;
-  if (cle === 'date' || cle === 'etd') { trier(); index = fiches.findIndex((x) => x.id === id); }
-  afficher();
+  // Étape tapée à la main : gardée telle quelle ; effacée : redevient automatique.
+  if (cle === 'etape') f.etapeManuelle = valeur !== '';
+  let renumerotees = [];
+  if (cle === 'date' || cle === 'etd' || cle === 'etape') {
+    trier();
+    renumerotees = numeroterEtapes(fiches);
+    index = fiches.findIndex((x) => x.id === id);
+  }
+  afficher(); // affichage immédiat, enregistrement ensuite
   await enregistrer(f);
+  for (const x of renumerotees) if (x !== f) await enregistrer(x);
 }
 
 async function validerSaisie(ev) {
@@ -289,7 +340,7 @@ async function importer(fichiers) {
       erreurs.push(`${fic.name} : lecture impossible (${e && e.message ? e.message : e})`);
     }
   }
-  trier();
+  await trierEtNumeroter();
   notesUI.changementDeFiche();
   if (ajoutees.length) index = fiches.indexOf(ajoutees[0]);
   afficher();
@@ -392,7 +443,7 @@ function majVoletCarnet() {
   const sansReglages = !carnet.reglagesComplets();
   $('carnet-envoyer').disabled = envoiEnCours || manque.length > 0 || sansReglages;
   if (!envoiEnCours && !$('carnet-etat').dataset.garde) {
-    if (sansReglages) etatCarnet('Réglez d’abord l’adresse du NAS et la clé (bouton ⚙ en haut).', 'alerte');
+    if (sansReglages) etatCarnet('Réglez d’abord l’adresse du NAS et la clé (menu ☰ → ⚙ Réglages du Carnet de vol).', 'alerte');
     else if (manque.length) etatCarnet(`Il manque : ${manque.join(' ; ')}.`, 'alerte');
     else if (c.envoyeLe) etatCarnet(`${c.remplace ? 'Remplacé' : 'Envoyé'} au Carnet le ${dateCourte(c.envoyeLe)}. Un nouvel envoi remplace le vol.`, 'ok');
     else etatCarnet('Prêt à envoyer.');
@@ -453,7 +504,7 @@ async function ouvrirCarnet() {
   // Lecture de la liste des missions (si réseau)
   const r = await carnet.actualiserMissions();
   if (!$('dlg-carnet').hidden) majListeMissions();
-  if (r.etat === 'indisponible') message('Liste des missions indisponible.', 'info', 4000);
+  if (r.etat === 'indisponible') message(`Liste des missions indisponible.${r.message ? ' ' + r.message : ''}`, 'info', 5000);
 }
 
 async function champCarnetModifie(cle, valeur) {
@@ -542,7 +593,7 @@ function installerBalayage() {
   let x0 = null, y0 = null, t0 = 0, id = null;
   const scene = $('scene');
   scene.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary || notesUI.notesOccupees() || (e.target.closest && e.target.closest('.note, .poignee, .editeur-note'))) { x0 = null; return; }
+    if (!e.isPrimary || notesUI.notesOccupees() || (e.target.closest && e.target.closest('.note, .poignee-note, .editeur-note'))) { x0 = null; return; }
     x0 = e.clientX; y0 = e.clientY; t0 = Date.now(); id = e.pointerId;
   });
   scene.addEventListener('pointercancel', () => { x0 = null; });
@@ -558,6 +609,11 @@ function installerBalayage() {
 async function demarrer() {
   $('version').textContent = 'v' + VERSION;
   construireZones();
+  installerMenu();
+  clavier.surChangement(majVue);
+  majVue();
+  new ResizeObserver(ajusterPage).observe($('scene'));
+  ajusterPage();
   installerBalayage();
   installerCarburant();
   installerCarnet();
@@ -597,6 +653,7 @@ async function demarrer() {
     notesUI.changementDeFiche();
     fiches.splice(index, 1);
     await stock.supprimerFiche(f.id);
+    await trierEtNumeroter();
     afficher();
   });
   $('btn-nouvelle').addEventListener('click', async () => {
@@ -631,7 +688,7 @@ async function demarrer() {
 
   try { fiches = await stock.toutesLesFiches(); } catch (e) { fiches = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
   for (const f of fiches) if (!f.notes) f.notes = [];
-  trier();
+  await trierEtNumeroter();
   index = 0;
   afficher();
 

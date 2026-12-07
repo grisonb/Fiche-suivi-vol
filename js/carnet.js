@@ -108,14 +108,18 @@ export function construireVol(f, maintenant = new Date()) {
   return { vol };
 }
 
-function messageErreur(erreur, detail) {
+// Erreurs du NAS (carnet.php v6, protocole « &v=2 ») : réponse HTTP 200 avec { erreur, code }.
+// Le code (401, 403, 405, 429, 500…) prime ; le nom de l'erreur sert de secours.
+export function messageErreur(erreur, code, detail) {
   const e = String(erreur || '');
-  if (e === 'mot-de-passe') return 'Clé du Carnet refusée par le NAS : corrige-la dans les réglages.';
-  if (e === 'trop-d-essais') return 'Trop d’essais de clé : le NAS attend un peu, réessaie plus tard.';
-  if (e === 'origine') return 'Le NAS refuse cette appli (origine non autorisée).';
-  if (e === 'action' || e === 'methode') return 'Le NAS ne connaît pas cette action (carnet.php à mettre à jour).';
-  if (e === 'trop-gros') return 'Vol trop gros pour le NAS.';
-  if (e === 'stockage') return 'Le NAS ne peut pas enregistrer pour l’instant, réessaie plus tard.';
+  const c = Number(code) || 0;
+  if (c === 401 || e === 'mot-de-passe') return 'Clé du Carnet refusée par le NAS (absente ou fausse) : corrige-la dans les réglages (⚙).';
+  if (c === 403 || e === 'origine') return 'Le NAS refuse cette appli (origine non autorisée) : vérifie l’adresse du NAS.';
+  if (c === 405 || e === 'methode') return 'Le NAS refuse ce type de demande (méthode) : carnet.php est peut-être à mettre à jour.';
+  if (c === 429 || e === 'trop-d-essais') return 'Trop d’essais de clé : le NAS attend un peu, réessaie plus tard.';
+  if (c === 413 || e === 'trop-gros') return 'Vol trop gros pour le NAS.';
+  if (c >= 500 || e === 'stockage') return 'Le NAS ne peut pas enregistrer pour l’instant (stockage), réessaie plus tard. Rien n’est perdu.';
+  if (e === 'action') return 'Le NAS ne connaît pas cette action : carnet.php est à mettre à jour.';
   return `Le NAS refuse le vol : ${e || 'erreur inconnue'}${detail ? ` (${String(detail).slice(0, 120)})` : ''}`;
 }
 
@@ -150,10 +154,13 @@ export async function envoyerVol(vol) {
   }
   if (d && d.erreur) {
     const code = Number(d.code) || r.statut;
-    if (code >= 500 && d.erreur !== 'action') return { etat: 'injoignable', message: `${messageErreur(d.erreur, d.detail)}` };
-    return { etat: 'erreur', message: messageErreur(d.erreur, d.detail), erreur: String(d.erreur) };
+    const message = messageErreur(d.erreur, code, d.detail);
+    // Stockage ou attente : passager, on peut réessayer.
+    if ((code >= 500 && d.erreur !== 'action') || code === 429) return { etat: 'injoignable', message, code };
+    return { etat: 'erreur', message, erreur: String(d.erreur), code };
   }
-  return { etat: 'injoignable', message: `Réponse illisible du NAS (HTTP ${r.statut}), réessaie plus tard.` };
+  // Pas de JSON : page d'erreur du serveur web (souvent un appel sans « &v=2 » ou une mauvaise adresse).
+  return { etat: 'injoignable', message: `Réponse illisible du NAS (HTTP ${r.statut}) : vérifie l’adresse dans les réglages, ou réessaie plus tard.` };
 }
 
 // ---------- Liste des missions ----------
@@ -176,10 +183,10 @@ export async function actualiserMissions() {
     ecrireJson(CLE_MISSIONS, liste);
     return { etat: 'ok', liste };
   }
-  // Ancienne version du NAS (action inconnue) ou refus : saisie libre.
+  // Ancienne version du NAS (action inconnue) ou refus (clé, origine…) : saisie libre.
   const liste = { ...garde, indisponible: true };
   ecrireJson(CLE_MISSIONS, liste);
-  return { etat: 'indisponible', liste, erreur: d && d.erreur };
+  return { etat: 'indisponible', liste, erreur: d && d.erreur, message: d && d.erreur ? messageErreur(d.erreur, d.code, d.detail) : '' };
 }
 
 // Filtre de recherche (sans accents ni majuscules).

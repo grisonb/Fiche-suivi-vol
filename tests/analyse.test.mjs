@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as pdfjs from '../node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import { analyserLog, lireElementsPdf, dixiemesDHeure } from '../js/analyse.js';
-import { normaliser, calculs, texteFret, minutesEnDixiemes } from '../js/fiche.js';
+import { normaliser, calculs, texteFret, minutesEnDixiemes, numeroterEtapes } from '../js/fiche.js';
+import { messageErreur } from '../js/carnet.js';
 
 let ko = 0;
 const verif = (nom, obtenu, attendu) => {
@@ -48,6 +49,30 @@ verif('FRET « 40 + 250 »', texteFret(normaliser('fret', '40 + 250').valeur), '
 verif('FRET « 10+20+30 »', texteFret(normaliser('fret', '10+20+30').valeur), '10 + 20 + 30 = 60 kg');
 verif('FRET invalide refusé', normaliser('fret', '40 + abc').ok, false);
 verif('FRET « 40 + » refusé', normaliser('fret', '40 +').ok, false);
+
+// Numéro d'étape automatique (fiches déjà triées par date puis heure)
+const jour = (etapes) => etapes.map((e, i) => ({ date: '01/01/2030', etd: String(800 + i * 100).padStart(4, '0'), ...e }));
+let fs3 = jour([{}, {}, {}]);
+numeroterEtapes(fs3);
+verif('Étapes automatiques 1/2/3', fs3.map((f) => f.etape), ['1', '2', '3']);
+fs3 = jour([{ etape: '3', etapeManuelle: true }, {}, {}]);
+numeroterEtapes(fs3);
+verif('Étape tapée 3 sur la 1re : 3/4/5', fs3.map((f) => f.etape), ['3', '4', '5']);
+fs3 = jour([{}, { etape: '7', etapeManuelle: true }, {}]);
+numeroterEtapes(fs3);
+verif('Étape tapée 7 sur la 2e : 1/7/8', fs3.map((f) => f.etape), ['1', '7', '8']);
+fs3 = [...jour([{}, {}]), { date: '02/01/2030', etd: '0700' }];
+numeroterEtapes(fs3);
+verif('Nouvelle date : on repart de 1', fs3.map((f) => f.etape), ['1', '2', '1']);
+const ch = numeroterEtapes(fs3);
+verif('Rien à renuméroter : aucune fiche à enregistrer', ch.length, 0);
+
+// Messages d'erreur du NAS (protocole &v=2 : code dans le JSON)
+verif('NAS 401', /Clé du Carnet refusée/.test(messageErreur('mot-de-passe', 401)), true);
+verif('NAS 403', /origine non autorisée/.test(messageErreur('origine', 403)), true);
+verif('NAS 405', /méthode/.test(messageErreur('methode', 405)), true);
+verif('NAS 500', /stockage/.test(messageErreur('stockage', 500)), true);
+verif('NAS 429', /Trop d’essais/.test(messageErreur('trop-d-essais', 429)), true);
 
 // Log d'exemple (fichier privé, non versionné)
 const LOG = path.resolve('donnees-privees/navlog-exemple.pdf');

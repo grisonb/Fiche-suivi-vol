@@ -16,13 +16,6 @@ body {
 }
 [hidden] { display: none !important; }
 
-.barre {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 8px 12px; background: var(--bleu); color: #fff;
-}
-.titre { font-weight: 700; font-size: 19px; }
-.version { font-weight: 400; font-size: 14px; opacity: .8; margin-left: 6px; }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .bouton {
   appearance: none; border: 1px solid #b8c0d6; background: #fff; color: var(--bleu);
@@ -32,41 +25,75 @@ body {
 .bouton:active { filter: brightness(.9); }
 .bouton:disabled { opacity: .4; }
 .bouton.principal { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
-.barre .bouton.principal { background: #fff; color: var(--bleu); border-color: #fff; }
 .bouton.danger { color: var(--rouge); }
-.barre .bouton.danger { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); }
 .dialogue .bouton.danger { background: var(--rouge); border-color: var(--rouge); color: #fff; }
 .bouton.discret { margin-left: auto; color: var(--rouge); border-color: transparent; background: transparent; }
 .bouton.fleche { font-size: 30px; line-height: 1; width: 56px; padding: 4px 0 8px; }
 
-.navigation { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
-.indication { font-size: 18px; font-weight: 700; min-width: 120px; text-align: center; }
+/* Seule barre (v1.3) : version à gauche, menu à droite ; une seule ligne sur iPad en paysage. */
+.navigation {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 6px 10px;
+  border-bottom: 1px solid #cfd5e3; position: relative; z-index: 20;
+}
+.navigation .bouton { font-size: 15px; padding: 8px 11px; white-space: nowrap; }
+.navigation .bouton.fleche { font-size: 30px; width: 50px; padding: 2px 0 6px; }
+.version { font-size: 13px; font-weight: 700; color: #5b6378; white-space: nowrap; }
+.indication { font-size: 17px; font-weight: 700; min-width: 104px; text-align: center; white-space: nowrap; }
+.menu-conteneur { position: relative; flex: none; }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 330px; padding: 6px;
+  display: flex; flex-direction: column; background: #fff; border-radius: 14px; border: 1px solid #b8c0d6;
+  box-shadow: 0 10px 30px rgba(0,0,0,.25);
+}
+.menu-choix {
+  display: flex; align-items: center; min-height: 50px; padding: 10px 14px; border: 0; border-radius: 9px;
+  background: transparent; font: inherit; font-size: 17px; font-weight: 600; color: var(--bleu); text-align: left; cursor: pointer;
+}
+.menu-choix:active { background: #e7eeff; }
+.menu-choix:disabled { opacity: .4; }
+.menu-choix.danger { color: var(--rouge); }
 
 .message {
-  margin: 0 12px 6px; padding: 8px 12px; border-radius: 10px; font-size: 15px;
-  background: #fff; border: 1px solid #b8c0d6;
+  flex: 1 1 auto; min-width: 0; margin: 0; padding: 4px 9px; border-radius: 9px; font-size: 13px; line-height: 1.25;
+  max-height: calc(2.5em + 8px); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  background: #fff; border: 1px solid #b8c0d6; cursor: pointer;
+}
+.message.ouvert {
+  position: absolute; left: 10px; right: 10px; top: calc(100% + 4px); z-index: 30; max-height: none; display: block;
+  font-size: 15px; padding: 10px 12px; box-shadow: 0 8px 24px rgba(0,0,0,.2);
 }
 .message.alerte { background: #fff4e5; border-color: var(--orange); color: #7a4100; }
 .message.erreur { background: #fdecea; border-color: var(--rouge); color: #7f1d1d; }
 
 .scene {
   flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
-  padding: 0 8px 8px; position: relative; touch-action: pan-y;
+  padding: 6px 8px 8px; position: relative; touch-action: pan-y; -webkit-touch-callout: none;
 }
+/* Largeur réglée par l'appli : la fiche entière (jusqu'au trait noir) tient dans la hauteur de l'écran. */
 .page { position: relative; width: 100%; max-width: 1400px; margin: 0 auto; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.15); }
-.fiche { width: 100%; height: auto; display: block; }
-.fiche.dessin { cursor: crosshair; touch-action: none; }
+.fiche { width: 100%; height: auto; display: block; -webkit-touch-callout: none; }
+.espace-clavier { height: 0; }
 .fiche .texte { font-kerning: none; }
 .fiche .zone { fill: transparent; cursor: pointer; }
 .fiche .zone:active { fill: rgba(29, 78, 216, .12); }
 .fiche .manquant { fill: rgba(255, 140, 0, .10); stroke: var(--orange); stroke-width: 4; }
 .fiche .limite-notes { stroke: #c9cfdd; stroke-width: 1; stroke-dasharray: 6 6; }
-.fiche .note-fond { fill: transparent; stroke: #9aa6c2; stroke-width: 1; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; cursor: move; touch-action: none; }
-.fiche .note.choisie .note-fond { stroke: #1d4ed8; stroke-width: 2; stroke-dasharray: none; }
-.fiche .poignee { fill: #fff; stroke: #1d4ed8; stroke-width: 2; vector-effect: non-scaling-stroke; touch-action: none; }
+.fiche .note-fond { fill: transparent; stroke: #9aa6c2; stroke-width: 1; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; cursor: pointer; }
+.fiche .note.choisie .note-fond { stroke: #1d4ed8; stroke-width: 2.5; stroke-dasharray: none; }
+.fiche .appui-long { fill: rgba(29, 78, 216, .06); stroke: #1d4ed8; stroke-width: 1.5; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+/* Poignées des notes (HTML au-dessus de l'éditeur) : zone de toucher de 44 px, rond visible au centre. */
+.calque-poignees { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.poignee-note {
+  position: absolute; width: 44px; height: 44px; pointer-events: auto; touch-action: none; display: flex;
+  align-items: center; justify-content: center; -webkit-user-select: none; user-select: none; cursor: nwse-resize;
+}
+.poignee-note::before { content: ""; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 3px solid #1d4ed8; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.poignee-note[data-coin="ne"], .poignee-note[data-coin="sw"] { cursor: nesw-resize; }
+.poignee-note.deplacer { cursor: move; }
+.poignee-note.deplacer::before { content: "\2725"; width: 36px; height: 36px; background: #1d4ed8; color: #fff; font-size: 22px; line-height: 30px; text-align: center; border-color: #fff; }
 .fiche .guide { stroke: #ff00aa; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
 .fiche .trace { fill: rgba(29, 78, 216, .08); stroke: #1d4ed8; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
-.calque-editeur { position: absolute; inset: 0; pointer-events: none; }
+.calque-editeur { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .editeur-note {
   position: absolute; pointer-events: auto; box-sizing: border-box; outline: 2px solid #1d4ed8; background: rgba(255,255,255,.92);
   white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; line-height: 1.25; overflow: hidden;
@@ -78,9 +105,11 @@ body {
   text-align: center; font-size: 18px; color: #3b4256; padding: 20px; background: var(--fond);
 }
 
+/* Fenêtres : dans la partie visible de l'écran (au-dessus du clavier, visualViewport). */
 .fond-dialogue {
-  position: fixed; inset: 0; background: rgba(10, 20, 50, .45); display: flex; align-items: flex-start;
-  justify-content: center; padding-top: 12vh; z-index: 10;
+  position: fixed; left: 0; right: 0; top: var(--vv-haut, 0px); height: var(--vv-hauteur, 100%);
+  background: rgba(10, 20, 50, .45); display: flex; align-items: flex-start; overflow-y: auto;
+  justify-content: center; padding: calc(var(--vv-hauteur, 100vh) * .08) 0 10px; z-index: 50;
 }
 .dialogue {
   background: #fff; border-radius: 14px; padding: 18px 20px; width: min(92vw, 460px);
@@ -103,21 +132,23 @@ body {
 @font-face { font-family: "Patrick Hand"; src: url("../polices/PatrickHand-Regular.ttf") format("truetype"); font-display: block; }
 
 .icone-bouton { font-size: 22px; padding: 8px 12px; }
-.barre .icone-bouton { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); }
-.navigation { flex-wrap: wrap; }
-.marque-carnet { font-size: 14px; color: #0a6b2b; font-weight: 600; }
+.navigation .icone-bouton { font-size: 22px; padding: 4px 12px; }
+.marque-carnet { font-size: 13px; color: #0a6b2b; font-weight: 600; white-space: nowrap; }
 
-.barre-note { margin: 0 12px 6px; padding: 6px 10px; border-radius: 10px; background: #fff; border: 1px solid #b8c0d6; }
+/* Barre de mise en forme : toujours visible, collée en bas de la partie visible (au-dessus du clavier). */
+.barre-note {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 45; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 8px; padding: 6px 10px; background: #fff; border-top: 1px solid #b8c0d6;
+  box-shadow: 0 -4px 14px rgba(0,0,0,.12);
+}
 .barre-note .groupe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.barre-note .etiquette { font-weight: 700; color: var(--bleu); }
+.barre-note .groupe#barre-note-selection { margin-left: auto; }
 .barre-note .bouton.style { min-width: 48px; }
 .barre-note .bouton.style.actif { background: #dbe5ff; border-color: #1d4ed8; }
 .style-taille { min-width: 54px; text-align: center; font-weight: 700; }
 .couleurs { display: inline-flex; gap: 6px; }
 .pastille { width: 38px; height: 38px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #8a93a8; cursor: pointer; padding: 0; }
 .pastille.actif { box-shadow: 0 0 0 3px #1d4ed8; }
-.aide-note { font-size: 14px; color: #5b6378; margin-top: 4px; }
-.aide-note:empty { display: none; }
 
 /* Volet Carnet de vol */
 .dialogue.carnet { width: min(94vw, 560px); max-height: calc(100dvh - 40px); overflow-y: auto; }
@@ -149,12 +180,12 @@ body {
 
 /* Saisie carburant : même présentation que NPF-Q400 TEST (fenêtre G / D / TOTAL) */
 .fuel-split-modal {
-  position: fixed; inset: 0; z-index: 2500; background: rgba(10, 25, 45, 0.35);
+  position: fixed; left: 0; right: 0; top: var(--vv-haut, 0px); height: var(--vv-hauteur, 100%); z-index: 2500; background: rgba(10, 25, 45, 0.35);
   display: flex; align-items: center; justify-content: center; padding: 10px; box-sizing: border-box;
   backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
 }
 .fuel-split-modal-content {
-  position: relative; width: min(410px, calc(100vw - 24px)); max-height: min(430px, calc(100dvh - 28px)); overflow-y: auto;
+  position: relative; width: min(410px, calc(100vw - 24px)); max-height: min(430px, calc(var(--vv-hauteur, 100dvh) - 16px)); overflow-y: auto;
   background: linear-gradient(180deg, #ffffff 0%, #f2f7fc 100%); border: 2px solid #d8e4f0; border-radius: 18px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.30); padding: 12px 14px 14px; box-sizing: border-box; color: #1f2d3d;
 }
@@ -187,3 +218,5 @@ body {
 #fuel-split-clear-btn { background: #ffffff; color: #e3001b; border: 2px solid #e3001b; }
 #fuel-split-cancel-btn { background: #eef2f7; color: #374151; border: 2px solid #d1d8e0; }
 #fuel-split-validate-btn { background: #28a745; color: #ffffff; }
+
+.fuel-split-modal button, .fuel-split-modal input { font-family: inherit; }

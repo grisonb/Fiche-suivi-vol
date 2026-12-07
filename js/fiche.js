@@ -44,8 +44,10 @@ export const CHAMPS = [
   { cle: 'etd', libelle: 'Heure de départ UTC', source: 'log', type: 'heure', zone: [7, 427, 136, 49] },
   { cle: 'eta', libelle: 'Heure d’arrivée UTC', source: 'log', type: 'heure', zone: [656, 424, 134, 46] },
   { cle: 'conso', libelle: 'Consommation d’étape (kg)', source: 'log', type: 'carburant', zone: [329, 542, 142, 50] },
-  { cle: 'fuelTO', libelle: 'Carburant au décollage (kg)', source: 'log', type: 'carburant', zone: [658, 478, 136, 46] },
-  { cle: 'fuelLdg', libelle: 'Carburant à l’atterrissage (kg)', source: 'log', type: 'carburant', zone: [656, 559, 134, 47] },
+  // Ovales de droite : en HAUT le carburant à l'atterrissage, en BAS le carburant au décollage
+  // (« il reste X kg à l'atterrissage si Y kg au décollage »).
+  { cle: 'fuelLdg', libelle: 'Carburant à l’atterrissage (kg)', source: 'log', type: 'carburant', zone: [658, 478, 136, 46] },
+  { cle: 'fuelTO', libelle: 'Carburant au décollage (kg)', source: 'log', type: 'carburant', zone: [656, 559, 134, 47] },
   { cle: 'miniKg', libelle: 'Mini décollage (kg)', source: 'saisie', type: 'carburant', zone: [5, 482, 145, 52] },
   { cle: 'miniCode', libelle: 'Mini décollage pour (OACI)', source: 'saisie', type: 'oaci', zone: [5, 561, 145, 51] },
   // v1.1
@@ -154,8 +156,8 @@ export function textesFiche(f) {
   pose('eta', am, 731, 459.4, 24, 'g');
   // Carburant PRÉVU : violet, Black Ops One 22 pt
   pose('conso', f.conso, 438, 577.4, 22, 'd', STYLE.prevu);
-  pose('fuelTO', f.fuelTO, 759, 510.7, 22, 'd', STYLE.prevu);
-  pose('fuelLdg', f.fuelLdg, 756, 592, 22, 'd', STYLE.prevu);
+  pose('fuelLdg', f.fuelLdg, 759, 510.7, 22, 'd', STYLE.prevu); // ovale du haut
+  pose('fuelTO', f.fuelTO, 756, 592, 22, 'd', STYLE.prevu); // ovale du bas
   pose('miniKg', f.miniKg, 111, 518, 22, 'd', STYLE.prevu);
   pose('miniCode', f.miniCode, 78, 597.4, 22, 'c', STYLE.prevu);
   // PAX, cadre bleu (2 + n), POB (cadre + 2)
@@ -250,4 +252,24 @@ export function cleTri(f) {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(f.date || '');
   const d = m ? `${m[3]}${m[2]}${m[1]}` : '99999999';
   return `${d}-${f.etd || '9999'}`;
+}
+
+// Numéro d'étape automatique : 1, 2, 3… dans l'ordre des fiches (déjà triées par date puis heure de départ),
+// en repartant de 1 à chaque nouvelle date. Une valeur tapée à la main (etapeManuelle) est gardée telle quelle
+// et les fiches suivantes continuent à partir d'elle. Renvoie les fiches modifiées (à enregistrer).
+export function numeroterEtapes(fiches) {
+  const changees = [];
+  let n = 0;
+  let jour = null;
+  for (const f of fiches) {
+    if (f.date !== jour) { jour = f.date; n = 0; }
+    if (f.etapeManuelle && /^\d+$/.test(f.etape || '')) { n = +f.etape; continue; }
+    n += 1;
+    if (f.etape !== String(n) || f.etapeManuelle) {
+      f.etape = String(n);
+      f.etapeManuelle = false;
+      changees.push(f);
+    }
+  }
+  return changees;
 }

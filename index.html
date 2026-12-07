@@ -20,51 +20,30 @@
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-  <header class="barre">
-    <div class="titre">Fiche de suivi de vol <span id="version" class="version"></span></div>
-    <div class="actions">
-      <label class="bouton principal" for="choix-fichiers">Importer des logs</label>
-      <input id="choix-fichiers" type="file" accept="application/pdf,.pdf" multiple hidden>
-      <button id="btn-pdf" class="bouton" type="button">PDF à imprimer</button>
-      <button id="btn-nouvelle" class="bouton danger" type="button">Nouvelle journée</button>
-      <button id="btn-reglages" class="bouton icone-bouton" type="button" aria-label="Réglages du Carnet de vol" title="Réglages du Carnet de vol">&#9881;</button>
-    </div>
-  </header>
-
+  <!-- Seule barre : version à gauche, navigation, Carnet, Supprimer, menu à droite -->
   <nav class="navigation" id="navigation">
+    <span id="version" class="version"></span>
     <button id="btn-prec" class="bouton fleche" type="button" aria-label="Fiche précédente">&#8249;</button>
     <div id="indication" class="indication">Aucune fiche</div>
     <button id="btn-suiv" class="bouton fleche" type="button" aria-label="Fiche suivante">&#8250;</button>
-    <button id="btn-note" class="bouton" type="button" aria-pressed="false">Note</button>
     <button id="btn-coller" class="bouton" type="button" hidden>Coller</button>
     <button id="btn-coller-toutes" class="bouton" type="button" hidden>Coller sur toutes les fiches</button>
     <button id="btn-carnet" class="bouton" type="button">Carnet de vol</button>
     <span id="marque-carnet" class="marque-carnet" hidden></span>
+    <!-- Message dans la barre (2 lignes au plus ; toucher = texte complet) : la fiche ne change pas de taille. -->
+    <div id="message" class="message" role="status" hidden></div>
     <button id="btn-supprimer" class="bouton discret" type="button">Supprimer la fiche</button>
+    <div class="menu-conteneur" id="menu-conteneur">
+      <button id="btn-menu" class="bouton icone-bouton" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Menu">&#9776;</button>
+      <div id="menu" class="menu" role="menu" hidden>
+        <label class="menu-choix" for="choix-fichiers" id="menu-importer" role="menuitem">Importer des logs</label>
+        <button id="btn-pdf" class="menu-choix" type="button" role="menuitem">PDF à imprimer</button>
+        <button id="btn-nouvelle" class="menu-choix danger" type="button" role="menuitem">Nouvelle journée</button>
+        <button id="btn-reglages" class="menu-choix" type="button" role="menuitem">&#9881; Réglages du Carnet de vol</button>
+      </div>
+    </div>
+    <input id="choix-fichiers" type="file" accept="application/pdf,.pdf" multiple hidden>
   </nav>
-
-  <!-- Barre d'une note sélectionnée / en cours de saisie -->
-  <div id="barre-note" class="barre-note" hidden>
-    <div id="barre-note-selection" class="groupe">
-      <span class="etiquette">Note :</span>
-      <button id="note-modifier" class="bouton" type="button">Modifier le texte</button>
-      <button id="note-copier" class="bouton" type="button">Copier</button>
-      <button id="note-supprimer" class="bouton danger" type="button">Supprimer</button>
-      <button id="note-fermer" class="bouton" type="button">OK</button>
-    </div>
-    <div id="barre-note-edition" class="groupe" hidden>
-      <button id="style-moins" class="bouton style" type="button" aria-label="Plus petit">A&#8722;</button>
-      <span id="style-taille" class="style-taille">14 pt</span>
-      <button id="style-plus" class="bouton style" type="button" aria-label="Plus grand">A+</button>
-      <span id="style-couleurs" class="couleurs"></span>
-      <button id="style-gras" class="bouton style" type="button"><b>G</b></button>
-      <button id="style-souligne" class="bouton style" type="button"><u>S</u></button>
-      <button id="note-termine" class="bouton principal" type="button">Terminé</button>
-    </div>
-    <div id="barre-note-aide" class="aide-note"></div>
-  </div>
-
-  <div id="message" class="message" role="status" hidden></div>
 
   <main id="scene" class="scene">
     <div id="page" class="page">
@@ -79,12 +58,31 @@
         <g id="calque-outils"></g>
       </svg>
       <div id="calque-editeur" class="calque-editeur"></div>
+      <div id="calque-poignees" class="calque-poignees"></div>
     </div>
+    <div id="espace-clavier" class="espace-clavier"></div>
     <div id="vide" class="vide" hidden>
       <p>Aucune fiche pour l’instant.</p>
-      <p>Touchez « Importer des logs » et choisissez un ou plusieurs logs de nav (PDF).</p>
+      <p>Touchez le menu &#9776; (en haut à droite), puis « Importer des logs », et choisissez un ou plusieurs logs de nav (PDF).</p>
     </div>
   </main>
+
+  <!-- Barre d'une note sélectionnée ou en cours d'écriture : collée en bas de la partie visible (au-dessus du clavier) -->
+  <div id="barre-note" class="barre-note" hidden>
+    <div id="barre-note-edition" class="groupe" hidden>
+      <button id="style-moins" class="bouton style" type="button" aria-label="Plus petit">A&#8722;</button>
+      <span id="style-taille" class="style-taille">14 pt</span>
+      <button id="style-plus" class="bouton style" type="button" aria-label="Plus grand">A+</button>
+      <span id="style-couleurs" class="couleurs"></span>
+      <button id="style-gras" class="bouton style" type="button"><b>G</b></button>
+      <button id="style-souligne" class="bouton style" type="button"><u>S</u></button>
+    </div>
+    <div id="barre-note-selection" class="groupe">
+      <button id="note-copier" class="bouton" type="button">Copier</button>
+      <button id="note-supprimer" class="bouton danger" type="button">Supprimer</button>
+      <button id="note-termine" class="bouton principal" type="button">Terminé</button>
+    </div>
+  </div>
 
   <!-- Saisie d'une case -->
   <div id="dlg-saisie" class="fond-dialogue" hidden>

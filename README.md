@@ -13,7 +13,8 @@ L'application n'envoie **rien** sur le réseau, sauf dans un cas : le volet « C
   (`POST <adresse>/carnet.php?action=vol-depot&v=2`, format `carnet-vol-npf` version 2).
 - La liste des missions est lue sur ce même NAS (`missions-liste`) au démarrage et à l'ouverture du volet,
   puis gardée pour le hors ligne.
-- L'adresse du NAS et la clé se saisissent dans les réglages (⚙) et restent sur l'iPad (jamais dans le dépôt).
+- L'adresse du NAS et la clé se saisissent dans les réglages (menu ☰ → ⚙) et restent sur l'iPad (jamais dans le dépôt).
+- Tous les appels portent « &v=2 » : le NAS (carnet.php v6) renvoie alors ses erreurs lisibles par l'appli.
 Sans réglages, aucun appel n'est fait.
 
 ## Bibliothèques et polices incluses

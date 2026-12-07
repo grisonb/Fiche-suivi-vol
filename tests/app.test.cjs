@@ -86,8 +86,31 @@ async function fauxLog(pg, { dep, arr, date, etd }) {
   return { name: `log-fictif-${dep}-${arr}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(b64, 'base64') };
 }
 
+// Menu ☰ (à droite de la barre) puis un choix.
+async function menu(pg, id) {
+  if (await pg.isHidden('#menu')) await pg.tap('#btn-menu');
+  await pg.waitForSelector('#menu:not([hidden])');
+  await pg.tap(id);
+}
+
+// Clavier simulé : partie visible réduite (visualViewport) + bandeau gris à la place du clavier sur les captures.
+async function clavierSimule(pg, hauteurVisible) {
+  await pg.evaluate((h) => {
+    document.getElementById('faux-clavier')?.remove();
+    if (h) {
+      window.__vueTest = { offsetTop: 0, height: h };
+      const d = document.createElement('div');
+      d.id = 'faux-clavier';
+      Object.assign(d.style, { position: 'fixed', left: '0', right: '0', top: `${h}px`, bottom: '0', background: '#c9ccd3', zIndex: '99999', pointerEvents: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', font: '22px sans-serif', color: '#555' });
+      d.textContent = 'clavier simulé';
+      document.body.appendChild(d);
+    } else delete window.__vueTest;
+    window.dispatchEvent(new Event('fsv-vue'));
+  }, hauteurVisible);
+}
+
 async function telechargerPdf(pg, nom) {
-  await pg.tap('#btn-pdf');
+  await menu(pg, '#btn-pdf');
   await pg.waitForSelector('#dlg-pdf:not([hidden])', { timeout: 20000 });
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.tap('#pdf-telecharger')]);
   const f = path.join(SORTIES, nom);
@@ -120,24 +143,56 @@ async function versEcran(pg, x, y) {
     return { x: p.x, y: p.y };
   }, [x, y]);
 }
-async function glisser(pg, de, a, { pendant } = {}) {
+// Point écran d'un point en unités 827, sans faire défiler.
+const pointEcran = (pg, x, y) => pg.evaluate(([x, y]) => {
+  const svg = document.getElementById('fiche');
+  let p = svg.createSVGPoint(); p.x = x; p.y = y; p = p.matrixTransform(svg.getScreenCTM());
+  return { x: p.x, y: p.y };
+}, [x, y]);
+// Appui long (doigt immobile ≈ 0,65 s), puis éventuellement glisser jusqu'à « a ».
+async function appuiLong(pg, de, a, { duree = 650 } = {}) {
   const p0 = await versEcran(pg, de.x, de.y);
   await pg.mouse.move(p0.x, p0.y);
   await pg.mouse.down();
-  // le point d'arrivée est calculé sans refaire défiler la page
-  const p1 = await pg.evaluate(([x, y, x0, y0, cx, cy]) => {
-    const svg = document.getElementById('fiche');
-    const m = svg.getScreenCTM();
-    let p = svg.createSVGPoint(); p.x = x; p.y = y; p = p.matrixTransform(m);
-    return { x: p.x, y: p.y };
-  }, [a.x, a.y]);
-  const etapes = 8;
-  for (let i = 1; i <= etapes; i++) await pg.mouse.move(p0.x + (p1.x - p0.x) * i / etapes, p0.y + (p1.y - p0.y) * i / etapes);
+  await pg.waitForTimeout(duree);
+  if (a) {
+    const p1 = await pointEcran(pg, a.x, a.y);
+    for (let i = 1; i <= 8; i++) await pg.mouse.move(p0.x + (p1.x - p0.x) * i / 8, p0.y + (p1.y - p0.y) * i / 8);
+  }
+  await pg.mouse.up();
+}
+// Poignée de la note sélectionnée (centre et taille, en pixels écran).
+const poignee = (pg, coin) => pg.$eval(`#calque-poignees [data-coin="${coin}"]`, (d) => { const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.width, h: r.height }; });
+// Glisser une poignée de dx, dy (unités 827).
+async function glisserPoignee(pg, coin, dx, dy, { pendant } = {}) {
+  await pg.$eval(`#calque-poignees [data-coin="${coin}"]`, (d) => {
+    const r = d.getBoundingClientRect(); const sc = document.getElementById('scene').getBoundingClientRect();
+    if (r.top < sc.top + 20 || r.bottom > sc.bottom - 80) document.getElementById('scene').scrollTop += r.top - (sc.top + sc.height / 2);
+  });
+  const p = await poignee(pg, coin);
+  const k = await pg.evaluate(() => document.getElementById('fiche').getBoundingClientRect().width / 827);
+  await pg.mouse.move(p.x, p.y);
+  await pg.mouse.down();
+  for (let i = 1; i <= 8; i++) await pg.mouse.move(p.x + dx * k * i / 8, p.y + dy * k * i / 8);
   let res = null;
   if (pendant) res = await pendant();
   await pg.mouse.up();
   return res;
 }
+// Toucher court sur une note (près de son coin haut gauche).
+async function toucherNote(pg, n) {
+  const p = await versEcran(pg, n.x + n.l / 2, n.y + n.h / 2 + 8);
+  await pg.mouse.click(p.x, p.y);
+}
+const editeurActif = (pg) => pg.evaluate(() => !!(document.activeElement && document.activeElement.classList.contains('editeur-note')));
+const texteEditeur = (pg) => pg.$eval('.editeur-note', (e) => e.innerText.replace(/\n$/, ''));
+// Position du curseur (en caractères) dans l'éditeur.
+const curseurEditeur = (pg) => pg.evaluate(() => {
+  const ed = document.querySelector('.editeur-note'); const s = window.getSelection();
+  if (!ed || !s.rangeCount) return -1;
+  const r = document.createRange(); r.setStart(ed, 0); r.setEnd(s.focusNode, s.focusOffset);
+  return r.toString().length;
+});
 const guidesAffiches = (pg) => pg.$$eval('#calque-outils .guide', (ls) => ls.map((l) => (l.getAttribute('x1') === l.getAttribute('x2') ? 'v' : 'h')));
 
 async function selectionnerTexte(pg, debut, fin) {
@@ -200,20 +255,72 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   for (const k of Object.keys(attendu)) verif(`Import : ${k}`, t[k], attendu[k]);
   verif('Import : aucune case orange', await oranges(pg), []);
   verif('Indication', await indication(pg), 'Étape 1 / 1');
+
+  // F1 : ovales carburant de droite (haut = atterrissage, bas = décollage)
+  const ovales = await pg.$$eval('#calque-textes text[data-cle="fuelLdg"], #calque-textes text[data-cle="fuelTO"]', (ts) => Object.fromEntries(ts.map((t) => [t.dataset.cle, [t.textContent, +t.getAttribute('y')]])));
+  verif('Ovale du HAUT = carburant à l\u2019atterrissage, ovale du BAS = au décollage', [ovales.fuelLdg, ovales.fuelTO], [[ATTENDU.fuelLdg, 510.7], [ATTENDU.fuelTO, 592]]);
+  verif('Toucher l\u2019ovale du haut → carburant à l\u2019atterrissage ; du bas → au décollage', await pg.$$eval('#calque-zones rect[data-cle="fuelLdg"], #calque-zones rect[data-cle="fuelTO"]', (rs) => rs.map((r) => [r.dataset.cle, +r.getAttribute('y')])), [['fuelLdg', 478], ['fuelTO', 559]]);
+
+  // F4 : plus de bandeau ; version à gauche, menu à droite ; fiche entière visible à 1080 × 810
+  verif('Plus de bandeau bleu', await pg.$$eval('header, .barre, .titre', (x) => x.length), 0);
+  const barreNav = await pg.evaluate(() => {
+    const r = (id) => document.getElementById(id).getBoundingClientRect();
+    return { h: r('navigation').height, version: document.getElementById('version').textContent, vGauche: r('version').left, mGauche: r('btn-menu').left, mDroite: r('btn-menu').right, sDroite: r('btn-supprimer').right, largeur: innerWidth };
+  });
+  vrai('Version tout à gauche de la barre', barreNav.vGauche < 30 && barreNav.version === 'v' + VERSION, JSON.stringify(barreNav));
+  vrai('Bouton menu tout à droite, après « Supprimer la fiche »', barreNav.mGauche >= barreNav.sDroite && barreNav.mDroite > barreNav.largeur - 30, JSON.stringify(barreNav));
+  vrai('Barre sur une seule ligne', barreNav.h < 64, `${barreNav.h} px`);
+  const vis = await pg.evaluate(() => {
+    const svg = document.getElementById('fiche'); const p = svg.createSVGPoint(); p.x = 0; p.y = 630;
+    return { trait: p.matrixTransform(svg.getScreenCTM()).y, hauteur: innerHeight, haut: document.getElementById('page').getBoundingClientRect().top, nav: document.getElementById('navigation').getBoundingClientRect().bottom, defile: document.getElementById('scene').scrollTop };
+  });
+  vrai('Fiche entière visible à 1080 × 810 sans défiler (jusqu\u2019au trait noir du bas)', vis.trait <= vis.hauteur && vis.haut >= vis.nav && vis.defile === 0, JSON.stringify(vis));
+  await pg.screenshot({ path: path.join(SORTIES, 'ecran-fiche-entiere.png') }); images.push('ecran-fiche-entiere.png');
+  // Menu : 4 choix, fermé après un choix ou un appui à côté
+  await pg.tap('#btn-menu');
+  verif('Menu : 4 choix', await pg.$$eval('#menu .menu-choix', (x) => x.map((e) => e.textContent.trim())), ['Importer des logs', 'PDF à imprimer', 'Nouvelle journée', '\u2699 Réglages du Carnet de vol']);
+  await pg.screenshot({ path: path.join(SORTIES, 'ecran-menu.png') }); images.push('ecran-menu.png');
+  await pg.mouse.click(15, 500);
+  verif('Menu : fermé par un appui à côté', await pg.isHidden('#menu'), true);
+  verif('Appui à côté du menu : aucune case ouverte', [await pg.isHidden('#dlg-saisie'), await pg.isHidden('#fuel-split-modal')], [true, true]);
+  await pg.tap('#btn-menu');
+  const [choix] = await Promise.all([pg.waitForEvent('filechooser', { timeout: 5000 }).catch(() => null), pg.tap('#menu-importer')]);
+  vrai('Menu → Importer des logs : choix de fichiers PDF (plusieurs)', choix && choix.isMultiple());
+  await pg.waitForTimeout(100);
+  verif('Menu : fermé après un choix', await pg.isHidden('#menu'), true);
+  await menu(pg, '#btn-nouvelle');
+  verif('Menu → Nouvelle journée : confirmation dans l\u2019appli', await pg.isVisible('#dlg-confirmer'), true);
+  await pg.tap('#confirmer-non');
+  verif('Nouvelle journée annulée : fiche gardée', await indication(pg), 'Étape 1 / 1');
   // Styles (police, couleur)
   const style = (cle) => pg.$eval(`#calque-textes text[data-cle="${cle}"]`, (e) => [e.getAttribute('font-family'), e.getAttribute('fill'), e.getAttribute('stroke') || '']);
   verif('Carburant prévu : Black Ops One violet', (await style('conso')).slice(0, 2), ['"Black Ops One"', '#5b0a91']);
   verif('Date : Helvetica-Bold bleu', (await style('date'))[1], '#0b2a8a');
 
-  let r = await saisir(pg, 'etape', '1');
+  // F9 : numéro d'étape automatique, modifiable à la main
+  verif('Étape automatique à l\u2019import : 1', (await textes(pg)).etape, '1');
+  let r = await saisir(pg, 'etape', '5');
   verif('Tap étape : focus dans la case', r.focus, 'saisie-valeur');
   verif('Tap étape : clavier numérique', r.mode, 'numeric');
+  verif('Étape tapée à la main : gardée telle quelle', (await textes(pg)).etape, '5');
+  await saisir(pg, 'etape', '');
+  verif('Étape effacée : redevient automatique', (await textes(pg)).etape, '1');
   r = await saisir(pg, 'miniCode', 'zzzy');
   verif('Tap mini OACI : clavier texte', r.mode, 'text');
 
   // Fenêtre carburant (G / D / TOTAL)
   let c = await carburant(pg, 'miniKg', { total: '1500' });
   verif('Mini kg : fenêtre carburant, focus sur TOTAL', c.focus, 'fuel-split-total');
+  // F3 : clavier ouvert (partie visible réduite) → la fenêtre remonte au-dessus du clavier
+  await clavierSimule(pg, 400);
+  await ouvrirCase(pg, 'fuelTO');
+  await pg.waitForSelector('#fuel-split-modal:not([hidden])');
+  const fen = await pg.evaluate(() => { const r = document.querySelector('.fuel-split-modal-content').getBoundingClientRect(); return { focus: document.activeElement.id, haut: r.top, bas: r.bottom }; });
+  verif('Clavier ouvert : curseur dans TOTAL', fen.focus, 'fuel-split-total');
+  vrai('Clavier ouvert : fenêtre carburant entière au-dessus du clavier', fen.haut >= 0 && fen.bas <= 400, `haut ${fen.haut.toFixed(0)}, bas ${fen.bas.toFixed(0)} (clavier à 400)`);
+  await pg.screenshot({ path: path.join(SORTIES, 'ecran-carburant-clavier.png') }); images.push('ecran-carburant-clavier.png');
+  await pg.tap('#fuel-split-cancel-btn');
+  await clavierSimule(pg, 0);
   c = await carburant(pg, 'fuelDep', { g: '1200', d: '1180' });
   verif('Carburant G 1200 + D 1180 → TOTAL calculé', c.totalAffiche, '2380');
   await carburant(pg, 'fuelArr', { total: '1500' });
@@ -291,11 +398,29 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   verif('Après rechargement : étape, PAX, FRET, SLOT, bloc, carburant', [tt.etape, tt.pob, tt.fret, tt.slot1, tt.tempsBloc, tt.consoReelle], ['1', '7', '40 + 250 = 290 kg', '10|50', '1|3', '1230']);
 
   // ===== 2. Notes =====
-  await pg.tap('#btn-note');
-  verif('Bouton Note : mode tracé', await pg.getAttribute('#btn-note', 'aria-pressed'), 'true');
-  await glisser(pg, { x: 60, y: 690 }, { x: 420, y: 760 });
+  verif('Plus de bouton « Note »', await pg.$$eval('#btn-note', (x) => x.length), 0);
+  const nbNotes = async () => (await geomNotes(pg)).length;
+  // F7 : appui court ou défilement dans la zone blanche → rien
+  let pz = await versEcran(pg, 300, 1000);
+  await pg.mouse.click(pz.x, pz.y);
+  await pg.waitForTimeout(700);
+  verif('Appui court dans la zone blanche : aucune note', [await nbNotes(), await pg.$$eval('.editeur-note', (x) => x.length)], [0, 0]);
+  await pg.mouse.move(pz.x, pz.y);
+  await pg.mouse.down();
+  for (let i = 1; i <= 4; i++) await pg.mouse.move(pz.x, pz.y - 25 * i);
+  await pg.waitForTimeout(700);
+  await pg.mouse.up();
+  verif('Défilement (doigt qui bouge tout de suite) : aucune note', await nbNotes(), 0);
+  await pg.mouse.wheel(0, 300);
+  await pg.waitForTimeout(300);
+  verif('Défilement à la molette : aucune note', await nbNotes(), 0);
+  // F7 : appui long puis glisser → rectangle tracé, écriture ouverte
+  await appuiLong(pg, { x: 60, y: 690 }, { x: 420, y: 760 });
   await pg.waitForSelector('.editeur-note');
-  verif('Tracé : zone de texte ouverte avec le focus', await pg.evaluate(() => document.activeElement && document.activeElement.classList.contains('editeur-note')), true);
+  let notes = await geomNotes(pg);
+  vrai('Appui long + glisser : rectangle tracé', notes.length === 1 && Math.abs(notes[0].x - 60) <= 2 && Math.abs(notes[0].y - 690) <= 2 && Math.abs(notes[0].l - 360) <= 2 && Math.abs(notes[0].h - 70) <= 2, JSON.stringify(notes));
+  verif('Appui long + glisser : zone de texte ouverte avec le focus', await editeurActif(pg), true);
+  verif('F5 : plus de lignes d’aide', await pg.evaluate(() => /Tracez un rectangle|Sélectionnez un ou plusieurs mots/.test(document.body.innerText)), false);
   await pg.keyboard.type('Bonjour le monde entier, voici une note fictive assez longue pour tester le retour automatique.');
   // styles mot par mot : « le monde » en gras rouge, « Bonjour » en 20 pt, « entier » souligné
   await selectionnerTexte(pg, 8, 16);
@@ -307,7 +432,8 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await selectionnerTexte(pg, 17, 23);
   await pg.click('#style-souligne');
   await pg.click('#note-termine');
-  let notes = await geomNotes(pg);
+  verif('Terminé : écriture fermée, note désélectionnée', [await pg.$$eval('.editeur-note', (x) => x.length), await pg.isHidden('#barre-note'), await pg.$$eval('.poignee-note', (x) => x.length)], [0, true, 0]);
+  notes = await geomNotes(pg);
   verif('Note créée', notes.length, 1);
   const n1 = notes[0];
   let segs = await segmentsNote(pg, n1.id);
@@ -323,48 +449,110 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   verif('Texte dans la largeur de la zone', deborde, false);
   vrai('Zone sous la fiche', n1.y >= 632 && n1.y + n1.h <= 1150, JSON.stringify(n1));
 
-  // 2e note, déplacée pour s'aligner (bord gauche → trait vertical ; haut → trait horizontal)
-  await pg.tap('#btn-note');
-  await glisser(pg, { x: 500, y: 900 }, { x: 700, y: 950 });
+  // F7 : appui long sans bouger → note de taille standard à cet endroit, en écriture
+  await appuiLong(pg, { x: 500, y: 900 });
   await pg.waitForSelector('.editeur-note');
-  await pg.keyboard.type('Seconde note');
-  await pg.click('#note-termine');
   notes = await geomNotes(pg);
   const n2 = notes.find((n) => n.id !== n1.id);
-  const g1 = await glisser(pg, { x: n2.x + 20, y: n2.y + 10 }, { x: n1.x + 3 + 20, y: n2.y + 10 }, { pendant: () => guidesAffiches(pg) });
-  verif('Alignement vertical : trait en pointillés pendant le déplacement', g1.includes('v'), true);
+  vrai('Appui long sans bouger : note standard 300 × 80 à l’endroit touché', n2 && Math.abs(n2.x - 500) <= 1.5 && Math.abs(n2.y - 900) <= 1.5 && n2.l === 300 && n2.h === 80, JSON.stringify(n2));
+  verif('Appui long sans bouger : écriture ouverte (clavier)', await editeurActif(pg), true);
+  // F8 : poignées (cadre bleu, 4 coins + « ✥ »), au moins 44 px
+  const tailles = await pg.$$eval('#calque-poignees .poignee-note', (ds) => ds.map((d) => [d.dataset.coin, Math.round(d.getBoundingClientRect().width), Math.round(d.getBoundingClientRect().height)]));
+  verif('Poignées : 4 coins + déplacement', tailles.map((t) => t[0]).sort(), ['deplacer', 'ne', 'nw', 'se', 'sw']);
+  vrai('Poignées d’au moins 44 px', tailles.every((t) => t[1] >= 44 && t[2] >= 44), JSON.stringify(tailles));
+  verif('Poignée ✥ au milieu du bord du haut', await pg.evaluate(() => { const d = document.querySelector('[data-coin="deplacer"]').getBoundingClientRect(); const e = document.querySelector('.editeur-note').getBoundingClientRect(); return [Math.round(d.left + d.width / 2 - (e.left + e.width / 2)), Math.round(d.top + d.height / 2 - e.top)]; }), [0, 0]);
+  // F8 : note VIDE déplacée pendant l'écriture
+  await glisserPoignee(pg, 'deplacer', -40, 30);
   notes = await geomNotes(pg);
   let n2b = notes.find((n) => n.id === n2.id);
+  vrai('Note vide déplacée de −40 × +30 (écriture ouverte)', Math.abs(n2b.x - n2.x + 40) <= 1.5 && Math.abs(n2b.y - n2.y - 30) <= 1.5, JSON.stringify([n2, n2b]));
+  verif('Note vide déplacée : écriture toujours ouverte', await editeurActif(pg), true);
+  // F8 : pendant la saisie, texte et curseur conservés
+  await pg.keyboard.type('Seconde note');
+  await selectionnerTexte(pg, 3, 3);
+  await glisserPoignee(pg, 'se', 40, 20);
+  notes = await geomNotes(pg);
+  n2b = notes.find((n) => n.id === n2.id);
+  vrai('Pendant la saisie : redimensionnée par un coin (+40 × +20)', Math.abs(n2b.l - 340) <= 1.5 && Math.abs(n2b.h - 100) <= 1.5, `${n2b.l} × ${n2b.h}`);
+  verif('Pendant la saisie : texte, focus et curseur conservés', [await texteEditeur(pg), await editeurActif(pg), await curseurEditeur(pg)], ['Seconde note', true, 3]);
+  await glisserPoignee(pg, 'deplacer', 10, 0);
+  await pg.keyboard.type('X');
+  verif('Pendant la saisie : après un déplacement, la frappe continue au curseur', await texteEditeur(pg), 'SecXonde note');
+  await pg.keyboard.press('Backspace');
+  await pg.click('#note-termine');
+  notes = await geomNotes(pg);
+  n2b = notes.find((n) => n.id === n2.id);
+  // F8 : toucher une note = sélection (poignées, sans clavier) ; toucher son texte = écrire ; ailleurs = désélectionner
+  await toucherNote(pg, n2b);
+  verif('Toucher une note : sélectionnée (poignées), sans écriture', [await pg.$$eval('.poignee-note', (x) => x.length), await pg.$$eval('.editeur-note', (x) => x.length), await pg.isVisible('#note-copier'), await pg.isVisible('#note-supprimer')], [5, 0, true, true]);
+  await toucherNote(pg, n2b);
+  verif('Toucher le texte d’une note sélectionnée : écriture', await editeurActif(pg), true);
+  pz = await versEcran(pg, 700, 700);
+  await pg.mouse.click(pz.x, pz.y);
+  verif('Toucher ailleurs : désélection, sans nouvelle note', [await pg.$$eval('.editeur-note', (x) => x.length), await pg.$$eval('.poignee-note', (x) => x.length), await nbNotes()], [0, 0, 2]);
+  // F8 : note REMPLIE déplacée (alignement sur la 1re note : traits verticaux et horizontaux, aimantation)
+  await toucherNote(pg, n2b);
+  const g1 = await glisserPoignee(pg, 'deplacer', n1.x + 3 - n2b.x, 0, { pendant: () => guidesAffiches(pg) });
+  verif('Alignement vertical : trait en pointillés pendant le déplacement', g1.includes('v'), true);
+  notes = await geomNotes(pg);
+  n2b = notes.find((n) => n.id === n2.id);
   verif('Aimantation : bords gauches alignés', n2b.x, n1.x);
-  const g2 = await glisser(pg, { x: n2b.x + 20, y: n2b.y + 10 }, { x: n2b.x + 120, y: n1.y + 2 + 10 }, { pendant: () => guidesAffiches(pg) });
+  const g2 = await glisserPoignee(pg, 'deplacer', 100, n1.y + 2 - n2b.y, { pendant: () => guidesAffiches(pg) });
   verif('Alignement horizontal : trait en pointillés', g2.includes('h'), true);
   notes = await geomNotes(pg);
   n2b = notes.find((n) => n.id === n2.id);
   verif('Aimantation : hauts alignés', n2b.y, n1.y);
-  verif('Traits d\u2019alignement effacés après le geste', (await guidesAffiches(pg)).length, 0);
+  verif('Traits d’alignement effacés après le geste', (await guidesAffiches(pg)).length, 0);
   // Limites haute et basse
-  await glisser(pg, { x: n2b.x + 20, y: n2b.y + 10 }, { x: n2b.x + 20, y: 300 });
+  await glisserPoignee(pg, 'deplacer', 0, -800);
   notes = await geomNotes(pg);
   n2b = notes.find((n) => n.id === n2.id);
-  verif('Limite haute : la note ne monte pas sur la fiche', n2b.y, 632);
-  await glisser(pg, { x: n2b.x + 20, y: n2b.y + 10 }, { x: n2b.x + 20, y: 1169 });
+  vrai('Limite haute : la note ne monte jamais sur la fiche (632, ou calée à côté par l’aimantation)', n2b.y >= 632 && n2b.y <= 632 + 8, `y = ${n2b.y}`);
+  await glisserPoignee(pg, 'deplacer', 0, 800);
   notes = await geomNotes(pg);
   n2b = notes.find((n) => n.id === n2.id);
   verif('Limite basse : bas de la note à 1150', +(n2b.y + n2b.h).toFixed(1), 1150);
-  // Redimensionnement par un coin (sélection puis coin haut-gauche, puis coin bas-droit)
-  await glisser(pg, { x: n2b.x + 20, y: n2b.y + 10 }, { x: n2b.x + 20, y: 1000 });
+  // Redimensionnement d'une note remplie par un coin
+  await glisserPoignee(pg, 'deplacer', 0, 1000 - n2b.y);
   notes = await geomNotes(pg);
   n2b = notes.find((n) => n.id === n2.id);
-  await glisser(pg, { x: n2b.x + n2b.l, y: n2b.y + n2b.h }, { x: n2b.x + n2b.l + 60, y: n2b.y + n2b.h + 40 });
+  await glisserPoignee(pg, 'se', 60, 40);
   notes = await geomNotes(pg);
   const n2c = notes.find((n) => n.id === n2.id);
   vrai('Redimensionnement par le coin : +60 × +40 (à 1 unité près)', Math.abs(n2c.l - n2b.l - 60) <= 1 && Math.abs(n2c.h - n2b.h - 40) <= 1, `${(n2c.l - n2b.l).toFixed(1)} × ${(n2c.h - n2b.h).toFixed(1)}`);
-  await glisser(pg, { x: n2c.x + n2c.l, y: n2c.y + n2c.h }, { x: n2c.x + n2c.l, y: 1169 });
+  await glisserPoignee(pg, 'se', 0, 500);
   notes = await geomNotes(pg);
   verif('Redimensionnement : jamais sous la limite basse', +(notes.find((n) => n.id === n2.id).y + notes.find((n) => n.id === n2.id).h).toFixed(1), 1150);
 
+  // F6 : clavier ouvert → barre de mise en forme collée au-dessus du clavier, note visible ; aussi après défilement
+  await clavierSimule(pg, 400);
+  await toucherNote(pg, notes.find((n) => n.id === n2.id));
+  if (!(await editeurActif(pg))) await toucherNote(pg, notes.find((n) => n.id === n2.id));
+  await pg.waitForTimeout(150);
+  const zoneVisible = () => pg.evaluate(() => {
+    const b = document.getElementById('barre-note').getBoundingClientRect();
+    const nav = document.getElementById('navigation').getBoundingClientRect();
+    const e = document.querySelector('.editeur-note').getBoundingClientRect();
+    return { barreHaut: b.top, barreBas: b.bottom, cache: document.getElementById('barre-note').hidden, navBas: nav.bottom, noteHaut: e.top, noteBas: Math.min(e.bottom, e.top + 40), styles: !document.getElementById('barre-note-edition').hidden };
+  });
+  let zv = await zoneVisible();
+  vrai('Clavier ouvert : barre de mise en forme visible, collée au-dessus du clavier', !zv.cache && zv.styles && Math.abs(zv.barreBas - 400) <= 1, JSON.stringify(zv));
+  vrai('Clavier ouvert : note en écriture visible entre la barre de navigation et la barre de mise en forme', zv.noteHaut >= zv.navBas && zv.noteBas <= zv.barreHaut, JSON.stringify(zv));
+  await pg.screenshot({ path: path.join(SORTIES, 'ecran-note-clavier.png') }); images.push('ecran-note-clavier.png');
+  await pg.evaluate(() => { document.getElementById('scene').scrollTop -= 250; });
+  await pg.waitForTimeout(100);
+  zv = await zoneVisible();
+  vrai('Après défilement : barre de mise en forme toujours visible au-dessus du clavier', !zv.cache && Math.abs(zv.barreBas - 400) <= 1 && zv.barreHaut > zv.navBas, JSON.stringify(zv));
+  await pg.keyboard.type(' ');
+  await pg.waitForTimeout(100);
+  zv = await zoneVisible();
+  vrai('En écrivant : la note revient d’elle-même entre les deux barres', zv.noteHaut >= zv.navBas && zv.noteBas <= zv.barreHaut, JSON.stringify(zv));
+  await pg.keyboard.press('Backspace');
+  await pg.click('#note-termine');
+  await clavierSimule(pg, 0);
+
   // Capture écran de la page complète (fiche + notes) avant d'aller plus loin
-  await pg.tap('#note-fermer').catch(() => {});
+  await pg.click('#note-termine').catch(() => {});
   await pg.evaluate(() => { document.getElementById('scene').scrollTop = 0; });
   const page = await pg.$('#page');
   await page.screenshot({ path: path.join(SORTIES, 'ecran-page-complete.png') }); images.push('ecran-page-complete.png');
@@ -380,7 +568,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   const src = avant.find((n) => n.id === n1.id);
   const p = await versEcran(pg, src.x + 20, src.y + 8);
   await pg.mouse.click(p.x, p.y);
-  await pg.waitForSelector('#barre-note-selection:not([hidden])');
+  await pg.waitForSelector('#barre-note:not([hidden])');
   await pg.click('#note-copier');
   await pg.tap('#btn-suiv');
   verif('Bouton Coller visible', await pg.isVisible('#btn-coller'), true);
@@ -494,7 +682,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   vrai('Sans réglages : message', /Réglez/.test(await pg.textContent('#carnet-etat')));
   await pg.tap('#carnet-fermer');
   verif('Aucune requête au NAS sans réglages', FAUX_NAS.requetes.length, 0);
-  await pg.tap('#btn-reglages');
+  await menu(pg, '#btn-reglages');
   await pg.fill('#reglage-adresse', BASE + 'faux-nas');
   await pg.fill('#reglage-cle', FAUX_NAS.cle);
   verif('Réglages : saisie masquée', await pg.$$eval('#reglage-adresse, #reglage-cle', (x) => x.map((i) => i.type)), ['password', 'password']);
@@ -591,7 +779,25 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   verif('Saisie libre d\u2019une mission', await pg.inputValue('#carnet-mission'), 'Libellé nouveau fictif');
   await pg.tap('#carnet-fermer');
   FAUX_NAS.mode = 'ok';
-  verif('Envois de vol = appuis sur le bouton (2 + 1 réessai + 1 clé refusée + 1 éteint)', FAUX_NAS.requetes.filter((q) => q.methode === 'POST').length, 5);
+  // F2 : erreurs du NAS v6 (HTTP 200 + code) traduites en messages clairs
+  await pg.tap('#btn-prec');
+  for (const [mode, motif, nom] of [['erreur-403', /origine non autorisée/, '403 origine'], ['erreur-405', /méthode/, '405 méthode'], ['erreur-500', /stockage/, '500 stockage']]) {
+    FAUX_NAS.mode = mode;
+    await pg.tap('#btn-carnet');
+    await pg.waitForSelector('#dlg-carnet:not([hidden])');
+    await pg.tap('#carnet-envoyer');
+    await attendre(pg, () => !/Envoi au Carnet/.test(document.querySelector('#carnet-etat').textContent) && /NAS/.test(document.querySelector('#carnet-etat').textContent));
+    const m = await pg.textContent('#carnet-etat');
+    vrai(`Erreur ${nom} : message clair`, motif.test(m), m);
+    await pg.tap('#carnet-fermer');
+  }
+  FAUX_NAS.mode = 'ok';
+  verif('Envois de vol = appuis sur le bouton (2 + 1 réessai + 1 clé refusée + 1 éteint + 3 erreurs)', FAUX_NAS.requetes.filter((q) => q.methode === 'POST').length, 8);
+  verif('Tous les appels au NAS avec « &v=2 » (missions-liste et vol-depot)', [...new Set(FAUX_NAS.requetes.map((q) => `${q.action}:${q.v2}`))].sort(), ['missions-liste:true', 'vol-depot:true']);
+  const sansV2 = await pg.evaluate(async ([u, c]) => { const r = await fetch(u, { headers: { 'X-Carnet-Cle': c } }); return [r.status, (r.headers.get('content-type') || '').split(';')[0]]; }, [BASE + 'faux-nas/carnet.php?action=missions-liste', FAUX_NAS.cle]);
+  verif('Faux NAS : appel sans « v=2 » refusé (vrai 401 en HTML, comme le serveur web du NAS)', sansV2, [401, 'text/html']);
+  FAUX_NAS.requetes.pop();
+  await pg.tap('#btn-suiv');
   vrai('Requêtes GET sans donnée de vol', FAUX_NAS.requetes.filter((q) => q.methode === 'GET').every((q) => q.corps === '' && q.action === 'missions-liste'));
   verif('Carnet jamais imprimé : rien du volet dans le SVG de la fiche', await pg.$$eval('#fiche text', (ts) => ts.some((t) => /M999|ABE|Mission fictive/.test(t.textContent))), false);
 
@@ -628,7 +834,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg.screenshot({ path: path.join(SORTIES, 'ecran-portrait.png') }); images.push('ecran-portrait.png');
   vrai('Portrait : fiche affichée sur toute la largeur', await pg.$eval('#fiche', (s) => s.getBoundingClientRect().width > 760));
 
-  await pg.tap('#btn-nouvelle');
+  await menu(pg, '#btn-nouvelle');
   await pg.waitForSelector('#dlg-confirmer:not([hidden])');
   await pg.tap('#confirmer-oui');
   await attendre(pg, () => document.querySelector('#indication').textContent === 'Aucune fiche');
@@ -674,6 +880,58 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   const p2 = await telechargerPdf(pg2, 'test-hors-ligne.pdf');
   verif('Hors ligne : création du PDF', p2.info.pages, 1);
   await ctx2.close();
+
+  // ===== 7. Numéro d'étape automatique (F9) =====
+  const ctx3 = await nav.newContext({ ...IPAD, serviceWorkers: 'block' });
+  await surveiller(ctx3);
+  const pg3 = await ctx3.newPage();
+  pg3.on('pageerror', (e) => { ko++; console.log('KO  erreur JavaScript (étapes) :', e.message); });
+  await pg3.goto(BASE);
+  await pg3.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
+  const [jj, mm, aaaa] = ATTENDU.date.split('/');
+  const dateLog = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+mm - 1]} ${+jj}, ${aaaa}`;
+  // Liste [départ, étape] de toutes les fiches, dans l'ordre affiché.
+  const etapes = async () => {
+    await pg3.evaluate(() => { while (!document.querySelector('#btn-prec').disabled) document.querySelector('#btn-prec').click(); });
+    const out = [];
+    for (;;) {
+      const t = await textes(pg3);
+      out.push([t.dep, t.etape]);
+      if (await pg3.isDisabled('#btn-suiv')) break;
+      await pg3.evaluate(() => document.querySelector('#btn-suiv').click());
+    }
+    return out;
+  };
+  const importer3 = async (fichier, n) => {
+    await pg3.setInputFiles('#choix-fichiers', fichier);
+    await pg3.waitForFunction((n) => new RegExp(`/ ${n}$`).test(document.querySelector('#indication').textContent), n);
+  };
+  // Import dans le désordre : vol du soir, log d'exemple, vol du matin (même jour)
+  await importer3(await fauxLog(pg3, { dep: 'BBBB', arr: 'CCCC', date: dateLog, etd: '2330' }), 1);
+  await importer3(LOG, 2);
+  await importer3(await fauxLog(pg3, { dep: 'AAAA', arr: 'BBBB', date: dateLog, etd: '0500' }), 3);
+  verif('Étapes 1 / 2 / 3 dans l\u2019ordre chronologique (import dans le désordre)', await etapes(), [['AAAA', '1'], [ATTENDU.dep, '2'], ['BBBB', '3']]);
+  // Suppression de la 1re fiche → renumérotation
+  await pg3.evaluate(() => { while (!document.querySelector('#btn-prec').disabled) document.querySelector('#btn-prec').click(); });
+  await pg3.tap('#btn-supprimer');
+  await pg3.tap('#confirmer-oui');
+  await pg3.waitForFunction(() => / 2$/.test(document.querySelector('#indication').textContent));
+  verif('Suppression d\u2019une fiche : renumérotation', await etapes(), [[ATTENDU.dep, '1'], ['BBBB', '2']]);
+  // Valeur tapée à la main sur la 1re fiche → les suivantes continuent
+  await pg3.evaluate(() => { while (!document.querySelector('#btn-prec').disabled) document.querySelector('#btn-prec').click(); });
+  await saisir(pg3, 'etape', '3');
+  verif('Étape tapée à la main (3) : la suivante continue (4)', await etapes(), [[ATTENDU.dep, '3'], ['BBBB', '4']]);
+  await importer3(await fauxLog(pg3, { dep: 'AAAA', arr: 'BBBB', date: dateLog, etd: '0500' }), 3);
+  verif('Nouvel import avant : la valeur tapée à la main est gardée', await etapes(), [['AAAA', '1'], [ATTENDU.dep, '3'], ['BBBB', '4']]);
+  await pg3.reload();
+  await pg3.waitForSelector('body[data-pret="1"]');
+  verif('Étapes conservées après rechargement', await etapes(), [['AAAA', '1'], [ATTENDU.dep, '3'], ['BBBB', '4']]);
+  await menu(pg3, '#btn-nouvelle');
+  await pg3.tap('#confirmer-oui');
+  await pg3.waitForFunction(() => document.querySelector('#indication').textContent === 'Aucune fiche');
+  await importer3(LOG, 1);
+  verif('Nouvelle journée puis import : étape 1', await etapes(), [[ATTENDU.dep, '1']]);
+  await ctx3.close();
 
   verif('Aucun appel réseau extérieur', exterieures, []);
   await nav.close(); srv.close();

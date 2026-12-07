@@ -31,3 +31,16 @@ Première version.
   consommation, carburant au décollage et à l'atterrissage prévus, mini décollage (kg et OACI) et FRET
   (qui reste centré quand sa taille diminue).
 - Test des positions lançable seul : `outils/nodew.sh tests/positions.test.cjs`.
+
+## v1.3 — 7 décembre 2026
+Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'accueil).
+- Ovales carburant de droite inversés : en haut le carburant à l'atterrissage, en bas au décollage (positions centrées gardées).
+- Carnet de vol : appels avec « &v=2 » vérifiés ; erreurs du NAS v6 (401, 403, 405, 429, 500) traduites en messages clairs.
+- Fenêtre carburant : curseur dans TOTAL et fenêtre remontée au-dessus du clavier (visualViewport) ; idem pour les autres fenêtres.
+- Plus de bandeau bleu : une seule barre (version à gauche, menu ☰ à droite avec Importer des logs, PDF à imprimer,
+  Nouvelle journée, Réglages) ; la fiche entière tient à l'écran en paysage ; les messages s'affichent dans la barre.
+- Plus de lignes d'aide pour les notes.
+- Barre de mise en forme des notes toujours visible, collée au-dessus du clavier ; la note en cours d'écriture défile pour rester visible.
+- Création d'une note par appui long (relâcher = taille standard ; glisser = tracer) ; plus de bouton « Note ».
+- Notes déplaçables (poignée ✥) et redimensionnables (4 coins) à tout moment, même pendant l'écriture ; poignées de 44 px.
+- Numéro d'étape automatique (ordre chronologique de la journée), modifiable à la main ; les fiches suivantes continuent.

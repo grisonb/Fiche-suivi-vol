@@ -14,10 +14,11 @@ const TYPES = {
   '.png': 'image/png', '.svg': 'image/svg+xml', '.pdf': 'application/pdf',
 };
 
-// Faux NAS du Carnet de vol (jamais le vrai) : /faux-nas/carnet.php, même comportement que carnet.php v2
-// (erreurs en HTTP 200 + { erreur, code }). État modifiable par les tests.
+// Faux NAS du Carnet de vol (jamais le vrai) : /faux-nas/carnet.php, même comportement que carnet.php v6 :
+// avec « &v=2 », erreurs en HTTP 200 + { erreur, code } ; SANS « &v=2 », vrai code HTTP et page HTML (comme le
+// serveur web du NAS), donc refus pour l'appli. État modifiable par les tests.
 const FAUX_NAS = {
-  cle: 'cle-de-test-fictive', mode: 'ok', // 'ok' | 'eteint' | 'ancien'
+  cle: 'cle-de-test-fictive', mode: 'ok', // 'ok' | 'eteint' | 'ancien' | 'erreur-403' | 'erreur-405' | 'erreur-500'
   vols: {}, requetes: [], missions: ['Mission fictive A', 'Mission fictive B', 'Entraînement fictif'], majLe: '2030-01-01T08:00:00Z',
 };
 function fauxNas(req, res, url) {
@@ -25,9 +26,13 @@ function fauxNas(req, res, url) {
   req.on('data', (c) => { corps += c; });
   req.on('end', () => {
     const action = url.searchParams.get('action');
-    FAUX_NAS.requetes.push({ methode: req.method, action, cle: req.headers['x-carnet-cle'] || '', corps });
+    const v2 = url.searchParams.get('v') === '2';
+    FAUX_NAS.requetes.push({ methode: req.method, action, cle: req.headers['x-carnet-cle'] || '', corps, v2 });
     if (FAUX_NAS.mode === 'eteint') { req.socket.destroy(); return; }
+    if (!v2) { res.writeHead(401, { 'Content-Type': 'text/html' }); res.end('<html><body>401 Unauthorized</body></html>'); return; }
     const rep = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    const err = /^erreur-(\d{3})$/.exec(FAUX_NAS.mode);
+    if (err) return rep({ erreur: { 403: 'origine', 405: 'methode', 500: 'stockage' }[err[1]] || 'inconnue', code: +err[1] });
     if ((req.headers['x-carnet-cle'] || '') !== FAUX_NAS.cle) return rep({ erreur: 'mot-de-passe', code: 401 });
     if (action === 'missions-liste' && req.method === 'GET') {
       if (FAUX_NAS.mode === 'ancien') return rep({ erreur: 'action', code: 400 });

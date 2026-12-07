@@ -27,6 +27,8 @@ sur appui du bouton, et lecture de la liste des missions. Aucun autre appel rés
 - `js/polices.js` : polices (Helvetica, Black Ops One, Patrick Hand), mesures et incorporation dans le PDF.
 - `js/notes.js` (modèle, mise en page, PDF) et `js/notes-ui.js` (tracé, déplacement, éditeur, guides, copier/coller) : notes.
 - `js/carnet.js` : volet Carnet de vol (réglages, valeurs gardées, envoi, missions).
+- `js/clavier.js` : partie visible de l'écran (visualViewport) quand le clavier est ouvert ; fenêtres et barre des notes
+  s'y placent. Les tests simulent le clavier avec `window.__vueTest = { offsetTop, height }` + l'événement `fsv-vue`.
 - `js/impression.js` : PDF A4 paysage, 2 fiches par feuille (réduction 70,71 %).
 - `js/stockage.js` : IndexedDB. `sw.js` : cache hors ligne (liste des fichiers à tenir à jour).
 - `vendor/` : pdf.js, pdf-lib, fontkit, copiés depuis `node_modules`. `polices/` : TTF + licences OFL.
@@ -38,4 +40,5 @@ sur appui du bouton, et lecture de la liste des missions. Aucun autre appel rés
   avec le faux NAS ; images et mesures de position dans `tests/sorties/`.
 - `outils/nodew.sh tests/positions.test.cjs` : seulement la mesure des positions sur le PDF (`tests/positions.cjs`,
   aussi utilisé par la suite complète) → `tests/sorties/mesures-positions.txt`.
+- Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.
