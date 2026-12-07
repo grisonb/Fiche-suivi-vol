@@ -1,6 +1,6 @@
 {
-  "name": "Fiche de suivi de vol",
-  "short_name": "Suivi vol",
+  "name": "Fiche Suivi Vol",
+  "short_name": "Fiche Suivi Vol",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

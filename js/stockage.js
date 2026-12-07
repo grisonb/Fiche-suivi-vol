@@ -30,6 +30,7 @@ async function transaction(mode, action, magasins = MAGASIN) {
 }
 
 export const toutesLesFiches = () => transaction('readonly', (s) => s.getAll());
+export const lireFiche = (id) => transaction('readonly', (s) => s.get(id));
 export const enregistrerFiche = (f) => transaction('readwrite', (s) => s.put(f));
 export const supprimerFiche = (id) => transaction('readwrite', (s) => s.delete(id));
 // Nouvelle journée : fiches ET logs gardés effacés.

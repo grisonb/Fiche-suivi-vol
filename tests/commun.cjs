@@ -3,6 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const PW = process.env.PW_CHEMIN || path.join(process.env.LOCALAPPDATA || '', 'Temp', 'npf-webkit', 'node_modules', 'playwright');
 const { webkit } = require(PW);
@@ -52,11 +53,110 @@ function fauxNas(req, res, url) {
   });
 }
 
+// Faux NAS de la synchro (jamais le vrai) : /faux-nas/fiche-sync.php, même protocole que fiche-sync.php v1
+// (réponses HTTP 200 + JSON avec « &v=2 », clé X-Carnet-Cle = celle du faux Carnet, « la dernière modification gagne »,
+// marques de suppression, nouvelle journée, PDF en morceaux vérifiés par SHA-256).
+// Avec la variable VRAI_SYNC=http://127.0.0.1:port, les demandes sont RELAYÉES au vrai fiche-sync.php lancé en local
+// (serveur PHP de test, données temporaires) : les mêmes tests vérifient alors le vrai script.
+// Modes : 'ok' | 'eteint' (connexion coupée, NAS éteint).
+const FAUX_SYNC = { mode: 'ok', requetes: [] };
+function videSync() { return { rev: 0, videLe: 0, purgeRev: 0, elements: {}, pdf: {}, morceaux: {} }; }
+let REG = videSync();
+FAUX_SYNC.remettre = () => { REG = videSync(); FAUX_SYNC.requetes = []; FAUX_SYNC.mode = 'ok'; };
+FAUX_SYNC.registre = () => REG;
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+function fauxSync(req, res, url) {
+  const morceaux = [];
+  req.on('data', (c) => morceaux.push(c));
+  req.on('end', () => {
+    const corps = Buffer.concat(morceaux);
+    const action = url.searchParams.get('action');
+    FAUX_SYNC.requetes.push({ methode: req.method, action, cle: req.headers['x-carnet-cle'] || '', taille: corps.length, url: url.search });
+    if (FAUX_SYNC.mode === 'eteint') { req.socket.destroy(); return; }
+    if (process.env.VRAI_SYNC) {
+      const h = { Origin: 'https://grisonb.github.io' };
+      for (const k of ['x-carnet-cle', 'x-carnet-empreinte', 'content-type']) if (req.headers[k]) h[k] = req.headers[k];
+      const p = http.request(process.env.VRAI_SYNC + '/carnet-api/fiche-sync.php' + url.search, { method: req.method, headers: { ...h, 'Content-Length': corps.length } }, (r) => {
+        res.writeHead(r.statusCode, { 'Content-Type': r.headers['content-type'] || 'application/octet-stream' });
+        r.pipe(res);
+      });
+      p.on('error', () => req.socket.destroy());
+      p.end(corps);
+      return;
+    }
+    const rep = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (url.searchParams.get('v') !== '2') { res.writeHead(401, { 'Content-Type': 'text/html' }); res.end('<html>401</html>'); return; }
+    if (action === 'etat') return rep({ pret: true, version: 1 });
+    if (req.method !== 'POST') return rep({ erreur: 'methode', code: 405 });
+    if ((req.headers['x-carnet-cle'] || '') !== FAUX_NAS.cle) return rep({ erreur: 'mot-de-passe', code: 401 });
+    const json = () => { try { return JSON.parse(corps.toString('utf8')); } catch (_) { return null; } };
+    const sortie = (id, e) => ({ id, rev: e.rev, maj: e.maj, supprime: !!e.supprime, ...(e.supprime ? {} : { donnees: e.donnees }) });
+    if (action === 'synchro') {
+      const b = json();
+      if (!b || !Array.isArray(b.modifs || [])) return rep({ erreur: 'json', code: 400 });
+      let depuis = b.depuis || 0;
+      const plafond = Date.now() + 120000;
+      const journee = Math.min(b.journee || 0, plafond);
+      if (journee) {
+        if (journee > REG.videLe) REG.videLe = journee;
+        for (const [id, e] of Object.entries(REG.elements)) if (!e.supprime && e.maj <= journee) REG.elements[id] = { rev: ++REG.rev, maj: journee, supprime: true, donnees: null };
+      }
+      const remplacees = new Set(); const acceptees = [];
+      for (const m of b.modifs || []) {
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(m.id || '') || !(m.maj > 0)) return rep({ erreur: 'modif-invalide', code: 400 });
+        const maj = Math.min(m.maj, plafond);
+        const e = REG.elements[m.id];
+        if (e && e.maj >= maj) { remplacees.add(m.id); continue; }
+        if (m.supprime) REG.elements[m.id] = { rev: ++REG.rev, maj, supprime: true, donnees: null };
+        else if (maj <= REG.videLe) {
+          if (!e) REG.elements[m.id] = { rev: ++REG.rev, maj: REG.videLe, supprime: true, donnees: null };
+          remplacees.add(m.id); continue;
+        } else REG.elements[m.id] = { rev: ++REG.rev, maj, supprime: false, donnees: m.donnees };
+        acceptees.push(m.id);
+      }
+      const complet = depuis < REG.purgeRev || depuis > REG.rev;
+      if (complet) depuis = 0;
+      const liste = Object.entries(REG.elements).filter(([, e]) => e.rev > depuis).sort((a, c) => a[1].rev - c[1].rev);
+      const page = liste.slice(0, 300);
+      const o = { ok: true, curseur: liste.length > 300 ? page[page.length - 1][1].rev : REG.rev, suite: liste.length > 300, complet, videLe: REG.videLe,
+        acceptees, elements: page.map(([id, e]) => sortie(id, e)), remplacees: [...remplacees].filter((id) => REG.elements[id]).map((id) => sortie(id, REG.elements[id])) };
+      if (complet) o.ids = Object.entries(REG.elements).filter(([, e]) => !e.supprime).map(([id]) => id);
+      return rep(o);
+    }
+    if (action === 'pdf-presents') {
+      const b = json();
+      return rep({ ok: true, presents: ((b && b.cles) || []).filter((c) => REG.pdf[c]) });
+    }
+    const cle = url.searchParams.get('cle') || '';
+    if (!/^[0-9a-f]{64}$/.test(cle)) return rep({ erreur: 'cle-pdf', code: 400 });
+    if (action === 'pdf-envoyer') {
+      if (REG.pdf[cle]) return rep({ ok: true, complet: true, deja: true });
+      const n = +url.searchParams.get('morceau'); const total = +url.searchParams.get('total');
+      if (!corps.length || corps.length > 262144) return rep({ erreur: 'trop-gros', code: 413 });
+      if ((req.headers['x-carnet-empreinte'] || '') !== sha(corps)) return rep({ erreur: 'morceau-abime', code: 400 });
+      const m = (REG.morceaux[cle] = REG.morceaux[cle] || {});
+      m[n] = corps;
+      if (Object.keys(m).length < total) return rep({ ok: true, complet: false, recus: Object.keys(m).length });
+      const tout = Buffer.concat([...Array(total).keys()].map((i) => m[i]));
+      delete REG.morceaux[cle];
+      if (sha(tout) !== cle || tout.slice(0, 5).toString() !== '%PDF-') return rep({ erreur: 'pdf-abime', code: 400 });
+      REG.pdf[cle] = tout;
+      return rep({ ok: true, complet: true });
+    }
+    if (action === 'pdf-lire') {
+      if (!REG.pdf[cle]) return rep({ erreur: 'introuvable', code: 404 });
+      res.writeHead(200, { 'Content-Type': 'application/pdf' }); res.end(REG.pdf[cle]); return;
+    }
+    return rep({ erreur: 'action', code: 400 });
+  });
+}
+
 function demarrerServeur(racine = RACINE, port = 0) {
   return new Promise((ok) => {
     const srv = http.createServer((req, res) => {
       const u = new URL(req.url, 'http://x');
       if (u.pathname === '/faux-nas/carnet.php') return fauxNas(req, res, u);
+      if (u.pathname === '/faux-nas/fiche-sync.php') return fauxSync(req, res, u);
       let p = decodeURIComponent(u.pathname);
       if (p.endsWith('/')) p += 'index.html';
       const f = path.join(racine, p);
@@ -96,7 +196,7 @@ async function decouperPng(navigateur, entree, sortie, fx, fy, fl, fh) {
   await pg.close();
 }
 
-module.exports = { webkit, demarrerServeur, rendrePdf, decouperPng, RACINE, FAUX_NAS };
+module.exports = { webkit, demarrerServeur, rendrePdf, decouperPng, RACINE, FAUX_NAS, FAUX_SYNC };
 
 // Utilisation directe : node.exe tests/commun.cjs rendre fichier.pdf sortie.png [page] [echelle]
 if (require.main === module && process.argv[2] === 'decouper') {

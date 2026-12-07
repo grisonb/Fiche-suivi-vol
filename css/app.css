@@ -278,3 +278,44 @@ body.visionneuse-ouverte { overflow: hidden; }
 .choix-liste li { margin: 3px 0; }
 .choix-avis { font-size: 14px !important; color: #5b6378; }
 #choix-boutons .bouton { min-height: 48px; }
+
+/* ---------- v1.7 ---------- */
+/* F25 : boutons de la barre en couleurs douces (fond clair, texte et bord colorés) ; flèches et menu neutres. */
+.navigation .bouton-import { color: #16803d; border-color: #16803d; background: #dcf5e4; }
+.navigation .bouton-log { color: #0b2a8a; border-color: #0b2a8a; background: #dee8ff; }
+.navigation .bouton-carnet { color: #5b0a91; border-color: #5b0a91; background: #f0e4fa; }
+.navigation .corbeille { color: #e00000; border-color: #e00000; background: #ffe8e8; }
+/* Désactivé (LOG sans PDF, Carnet sans fiche) : même bouton, couleurs éteintes et pâli. */
+.navigation .bouton:disabled, .navigation .bouton.grise { filter: grayscale(.8); opacity: .45; }
+.bouton-import { cursor: pointer; -webkit-user-select: none; user-select: none; }
+
+/* F23 : voyant de la synchro (vert = synchronisé, orange = en attente, rouge = NAS injoignable ou refus). */
+.voyant-synchro {
+  appearance: none; flex: none; width: 30px; height: 30px; padding: 0; margin: 0 -4px; border: 0; background: transparent;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.voyant-synchro::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #9aa1b3; box-shadow: 0 0 0 2px #fff; }
+.voyant-synchro.ok::after { background: #16a34a; }
+.voyant-synchro.attente::after { background: #f59e0b; }
+.voyant-synchro.injoignable::after, .voyant-synchro.erreur::after { background: #e00000; }
+
+/* iPad portrait (≤ 960 px) : avec « Import. LOG », le voyant et les boutons Coller, la barre est serrée ;
+   elle se resserre un peu et, s'il manque encore de la place, passe sur 2 lignes (corbeille et ☰ toujours visibles). */
+@media (max-width: 960px) {
+  .navigation { flex-wrap: wrap; row-gap: 6px; gap: 5px; }
+  .navigation .bouton { padding: 6px 8px; }
+  .voyant-synchro { width: 24px; margin: 0 -2px; }
+  #btn-coller-toutes { max-width: 132px; }
+}
+
+/* F23 : téléphone (largeur ≤ 620 px) : la barre passe sur 2 lignes, la fiche reste celle de l'iPad, en plus petit. */
+@media (max-width: 620px) {
+  .navigation { flex-wrap: wrap; row-gap: 4px; gap: 4px; padding: 4px 6px; }
+  .navigation .bouton { font-size: 14px; padding: 4px 8px; min-height: 40px; }
+  .navigation .bouton.fleche { width: 42px; font-size: 26px; }
+  .navigation .icone-bouton { width: 44px; height: 40px; }
+  .indication { min-width: 0; font-size: 15px; }
+  .version { font-size: 11px; }
+  .navigation .message { order: 10; flex: 1 1 100%; }
+  .navigation .marque-carnet { order: 9; }
+}

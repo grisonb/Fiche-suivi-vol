@@ -3,7 +3,7 @@
 // Lancer : outils/nodew.sh tests/app.test.cjs
 const fs = require('node:fs');
 const path = require('node:path');
-const { webkit, demarrerServeur, rendrePdf, decouperPng, RACINE, FAUX_NAS } = require('./commun.cjs');
+const { webkit, demarrerServeur, rendrePdf, decouperPng, RACINE, FAUX_NAS, FAUX_SYNC } = require('./commun.cjs');
 const { mesurerPositions } = require('./positions.cjs');
 
 const SORTIES = path.join(RACINE, 'tests', 'sorties');
@@ -884,6 +884,8 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
 
   // ===== 6. Hors ligne (service worker) =====
   FAUX_NAS.requetes.length = 0;
+  FAUX_SYNC.remettre();
+
   const ctx2 = await nav.newContext({ ...IPAD, serviceWorkers: 'allow' });
   await surveiller(ctx2);
   const pg2 = await ctx2.newPage();
@@ -922,6 +924,8 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await ctx2.close();
 
   // ===== 7. Numéro d'étape automatique (F9) =====
+  FAUX_SYNC.remettre();
+
   const ctx3 = await nav.newContext({ ...IPAD, serviceWorkers: 'block' });
   await surveiller(ctx3);
   const pg3 = await ctx3.newPage();
@@ -1037,6 +1041,8 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await ctx3.close();
 
   // ===== 8. Notes : style choisi AVANT d'écrire (F11) =====
+  FAUX_SYNC.remettre();
+
   const ctx4 = await nav.newContext({ ...IPAD, serviceWorkers: 'block' });
   await surveiller(ctx4);
   const pg4 = await ctx4.newPage();
@@ -1168,6 +1174,8 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await ctx4.close();
 
   // ===== 9. Icône (F13), corbeille (F14), bouton LOG et PDF gardé (F15) — logs fictifs =====
+  FAUX_SYNC.remettre();
+
   const ctx5 = await nav.newContext({ ...IPAD, serviceWorkers: 'allow' });
   await surveiller(ctx5);
   const pg5 = await ctx5.newPage();
@@ -1198,7 +1206,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   }));
   let b5 = await base5();
   verif('F15 : base passée en version 2, fiche d’avant la v1.5 gardée', [b5.version, b5.fiches, b5.logs], [2, [['GGGG', '-']], []]);
-  verif('F15 : fiche sans PDF gardé → bouton LOG grisé', await pg5.$eval('#btn-log', (b) => [b.classList.contains('grise'), b.getAttribute('aria-disabled'), getComputedStyle(b).opacity]), [true, 'true', '0.4']);
+  verif('F15 : fiche sans PDF gardé → bouton LOG grisé', await pg5.$eval('#btn-log', (b) => [b.classList.contains('grise'), b.getAttribute('aria-disabled'), getComputedStyle(b).opacity, getComputedStyle(b).filter]), [true, 'true', '0.45', 'grayscale(0.8)']);
   await pg5.tap('#btn-log', { force: true }); // grisé (aria-disabled) mais touchable : il explique pourquoi
   await pg5.waitForTimeout(300);
   verif('F15 : appui sur LOG grisé → « Log non conservé : réimporte-le » dans la barre, pas de visionneuse', [await pg5.textContent('#message'), await pg5.isHidden('#visionneuse'), await pg5.evaluate(() => !!document.querySelector('#navigation #message'))], ['Log non conservé : réimporte-le', true, true]);
@@ -1238,8 +1246,8 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   const geo = (sel) => pg5.$eval(sel, (b) => { const r = b.getBoundingClientRect(); return { l: Math.round(r.width), h: Math.round(r.height), haut: Math.round(r.top) }; });
   const gCorb = await geo('#btn-supprimer'), gMenu = await geo('#btn-menu');
   verif('F14 : corbeille de même taille que ☰ (et alignée)', gCorb, gMenu);
-  verif('F14 : corbeille dessinée (SVG, pas d’emoji ni de texte), rouge, libellé « Supprimer la fiche »', await pg5.$eval('#btn-supprimer', (b) => [!!b.querySelector('svg path'), b.textContent.trim(), getComputedStyle(b).color, b.getAttribute('aria-label')]), [true, '', 'rgb(198, 40, 40)', 'Supprimer la fiche']);
-  verif('F14 : même style de bouton que ☰ (fond, bord, arrondi)', await pg5.evaluate(() => ['#btn-supprimer', '#btn-menu'].map((s) => { const c = getComputedStyle(document.querySelector(s)); return [c.backgroundColor, c.borderTopColor, c.borderRadius]; })).then(([a, b]) => JSON.stringify(a) === JSON.stringify(b)), true);
+  verif('F14/F25 : corbeille dessinée (SVG, pas d’emoji ni de texte), rouge #e00000, libellé « Supprimer la fiche »', await pg5.$eval('#btn-supprimer', (b) => [!!b.querySelector('svg path'), b.textContent.trim(), getComputedStyle(b).color, b.getAttribute('aria-label')]), [true, '', 'rgb(224, 0, 0)', 'Supprimer la fiche']);
+  verif('F25 : corbeille fond rouge clair, bord rouge, même arrondi que ☰ ; ☰ reste neutre', await pg5.evaluate(() => ['#btn-supprimer', '#btn-menu'].map((s) => { const c = getComputedStyle(document.querySelector(s)); return [c.backgroundColor, c.borderTopColor, c.borderRadius]; })).then(([a, b]) => [a[0], a[1], a[2] === b[2], b[0] !== a[0]]), ['rgb(255, 232, 232)', 'rgb(224, 0, 0)', true, true]);
   verif('F14 : plus de texte « Supprimer la fiche » visible dans la barre', await pg5.evaluate(() => document.querySelector('#navigation').innerText.includes('Supprimer la fiche')), false);
 
   // F15 : import d'un log fictif de 3 pages → PDF gardé
@@ -1248,11 +1256,12 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg5.waitForFunction(() => / 2$/.test(document.querySelector('#indication').textContent));
   b5 = await base5();
   verif('F15 : import → PDF gardé avec sa fiche (IndexedDB)', [b5.fiches.find((f) => f[0] === 'KKKK'), b5.logs], [['KKKK', 'pdf'], [log3.buffer.length]]);
-  verif('F15 : bouton LOG entre › et « Carnet de vol », même style que Carnet', await pg5.evaluate(() => {
+  verif('F15/F25 : bouton LOG entre › et « Carnet de vol », même forme que Carnet, bleu (Carnet violet)', await pg5.evaluate(() => {
     const x = (s) => document.querySelector(s).getBoundingClientRect().left;
-    const c = (s) => { const k = getComputedStyle(document.querySelector(s)); return [k.backgroundColor, k.borderTopColor, k.borderRadius, k.fontSize, k.fontWeight, k.color]; };
-    return [x('#btn-suiv') < x('#btn-log') && x('#btn-log') < x('#btn-carnet'), JSON.stringify(c('#btn-log')) === JSON.stringify(c('#btn-carnet')), document.querySelector('#btn-log').textContent, document.querySelector('#btn-log').classList.contains('grise')];
-  }), [true, true, 'LOG', false]);
+    const c = (s) => { const k = getComputedStyle(document.querySelector(s)); return [k.borderRadius, k.fontSize, k.fontWeight]; };
+    const coul = (s) => { const k = getComputedStyle(document.querySelector(s)); return [k.color, k.backgroundColor]; };
+    return [x('#btn-suiv') < x('#btn-log') && x('#btn-log') < x('#btn-carnet'), JSON.stringify(c('#btn-log')) === JSON.stringify(c('#btn-carnet')), document.querySelector('#btn-log').textContent, document.querySelector('#btn-log').classList.contains('grise'), coul('#btn-log'), coul('#btn-carnet')];
+  }), [true, true, 'LOG', false, ['rgb(11, 42, 138)', 'rgb(222, 232, 255)'], ['rgb(91, 10, 145)', 'rgb(240, 228, 250)']]);
   verif('F15 : la barre tient sur une ligne (paysage)', await pg5.$eval('#navigation', (n) => n.scrollWidth <= n.clientWidth + 1), true);
   await saisir(pg5, 'pax', '4');
   await saisir(pg5, 'fret', '120');
@@ -1341,6 +1350,8 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
 
   // ===== 10. v1.6 : réimport (F16), espaces des notes (F17), écart Δ (F18), mini décollage (F19), SLOT (F20),
   //            Carnet de vol par étape (F21) — logs fictifs, dates en 2030 =====
+  FAUX_SYNC.remettre();
+
   const ctx6 = await nav.newContext({ ...IPAD, serviceWorkers: 'block' });
   await surveiller(ctx6);
   const pg6 = await ctx6.newPage();

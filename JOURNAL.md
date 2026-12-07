@@ -87,3 +87,23 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - Carnet de vol par étape : chaque fiche garde ses valeurs ; à la première ouverture, celles de l'étape précédente ;
   un champ changé est recopié sur les étapes suivantes (jamais les précédentes, jamais une étape déjà envoyée).
 - Nouveau cache hors ligne.
+
+## v1.7 — 7 décembre 2026
+- F22 : l'application s'appelle « Fiche Suivi Vol » partout (titre de la page, manifeste, écran d'accueil, PDF,
+  messages, README). Adresse de l'appli et identifiant du manifeste inchangés. Une icône déjà installée garde
+  probablement son ancien nom tant qu'elle n'est pas réinstallée (Chrome PC : mise à jour du nom proposée, à accepter).
+- F23 : synchro des fiches entre iPad, téléphone et PC par le NAS (même adresse et même clé que le Carnet de vol) :
+  fiches, saisies, notes, valeurs du Carnet, marque « envoyé » et PDF des logs (chacun envoyé et reçu une seule fois,
+  repéré par son empreinte, en morceaux de 256 Ko). Nouveau script `fiche-sync.php` à côté de `carnet.php` (qui n'est
+  pas modifié), protocole « &v=2 ». La modification la plus récente l'emporte, fiche par fiche ; message dans la barre
+  quand une fiche est remplacée par celle d'un autre appareil. Suppression et « Nouvelle journée » suivies sur les
+  autres appareils (marques gardées 30 jours, une fiche supprimée ne revient pas). Synchro à l'ouverture, au retour
+  dans l'appli et quelques secondes après chaque changement ; hors ligne ou NAS éteint, tout reste sur l'appareil en
+  file d'attente, la saisie n'est jamais bloquée. Voyant à côté de la version : vert (à jour), orange (en attente),
+  rouge (NAS injoignable ou refus ; toucher le voyant explique). Sans réglages, aucun appel.
+- Téléphone : barre sur deux lignes en portrait, fiche utilisable en portrait et en paysage. iPad portrait : la barre
+  passe sur deux lignes quand les boutons Coller s'affichent (corbeille et ☰ toujours visibles).
+- F25 : boutons de la barre en couleurs douces : « Import. LOG » vert, « LOG » bleu, « Carnet de vol » violet,
+  corbeille rouge ; flèches et ☰ neutres ; un bouton désactivé reste reconnaissable mais grisé.
+- Nouveau bouton « Import. LOG » dans la barre (le choix « Importer des logs » du menu ☰ reste).
+- Nouveau cache hors ligne.

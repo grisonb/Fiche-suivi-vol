@@ -14,9 +14,9 @@ export const K = (FEUILLE_L / 2) / PAGE_L; // 420.96 / 595.32 = 0,70711
 export async function genererPdf({ PDFLib, fontkit, modele, fiches, lireOctets }) {
   const { PDFDocument, rgb, pushGraphicsState, popGraphicsState, setTextRenderingMode, TextRenderingMode, setLineWidth, setStrokingRgbColor } = PDFLib;
   const doc = await PDFDocument.create();
-  doc.setTitle('Fiches de suivi de vol');
-  doc.setProducer('Fiche de suivi de vol');
-  doc.setCreator('Fiche de suivi de vol');
+  doc.setTitle('Fiche Suivi Vol');
+  doc.setProducer('Fiche Suivi Vol');
+  doc.setCreator('Fiche Suivi Vol');
   const modeleDoc = await PDFDocument.load(modele);
   const [fond] = await doc.embedPdf(modeleDoc, [0]);
   const polices = await embarquerPolices(PDFLib, fontkit, doc, lireOctets);

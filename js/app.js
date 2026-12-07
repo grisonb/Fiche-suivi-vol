@@ -1,4 +1,4 @@
-// Fiche de suivi de vol — application principale. Tout se passe dans le navigateur.
+// Fiche Suivi Vol — application principale. Tout se passe dans le navigateur.
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
 import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S } from './fiche.js';
@@ -8,6 +8,7 @@ import { POLICES, preparerPolices } from './polices.js';
 import * as stock from './stockage.js';
 import * as notesUI from './notes-ui.js';
 import * as carnet from './carnet.js';
+import * as synchro from './synchro.js';
 import * as clavier from './clavier.js';
 import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini } from './reimport.js';
 import { ouvrirVisionneuse, installerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
@@ -64,8 +65,44 @@ function afficherMessageFiche() {
   else message('');
 }
 
+// Toute modification d'une fiche passe ici : date de modification + file d'attente de la synchro (synchro.js).
 async function enregistrer(f) {
-  if (f) await stock.enregistrerFiche(f);
+  if (!f) return;
+  synchro.noterModif(f);
+  await stock.enregistrerFiche(f);
+}
+
+// Changements venus d'un autre appareil (synchro) : fiches relues, la fiche affichée reste la même.
+let rechargementEnAttente = null;
+async function apresDistant(bilan) {
+  // Pendant l'écriture d'une note, on attend la fin (l'éditeur tient la note en mémoire).
+  if (notesUI.enEdition()) { rechargementEnAttente = bilan; return; }
+  rechargementEnAttente = null;
+  const idCourante = ficheCourante() && ficheCourante().id;
+  let nouvelles;
+  try { nouvelles = await stock.toutesLesFiches(); } catch (_) { return; }
+  for (const f of nouvelles) if (!f.notes) f.notes = [];
+  fiches = nouvelles;
+  trier();
+  const i = fiches.findIndex((f) => f.id === idCourante);
+  index = i >= 0 ? i : Math.min(index, Math.max(0, fiches.length - 1));
+  for (const f of numeroterEtapes(fiches)) await enregistrer(f);
+  notesUI.changementDeFiche();
+  afficher();
+  const visible = bilan.remplacees.find((x) => x.id === idCourante || x.conflit);
+  if (visible) message(`Fiche ${etiquette(visible.fiche)} remplacée par une version plus récente venue d’un autre appareil.`, 'info', 6000);
+  else if (bilan.supprimees) message(`${bilan.supprimees} fiche(s) supprimée(s) sur un autre appareil.`, 'info', 5000);
+}
+setInterval(() => { if (rechargementEnAttente && !notesUI.enEdition()) apresDistant(rechargementEnAttente); }, 1000);
+
+// Voyant discret de la synchro dans la barre (rien tant que l'adresse du NAS et la clé ne sont pas réglées).
+function voyantSynchro(etat, texte) {
+  const v = $('voyant-synchro');
+  v.hidden = !etat;
+  v.className = `voyant-synchro ${etat}`;
+  v.dataset.etat = etat;
+  v.title = texte;
+  v.setAttribute('aria-label', texte);
 }
 
 // ---------- Affichage de la fiche ----------
@@ -467,7 +504,7 @@ async function creerPdf() {
     const modele = await lireOctets('modele/modele.pdf');
     const octets = await genererPdf({ PDFLib: window.PDFLib, fontkit: window.fontkit, modele, fiches, lireOctets });
     const d = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(fiches[0].date || '');
-    const nom = `fiches-suivi-vol${d ? `-${d[3]}-${d[2]}-${d[1]}` : ''}.pdf`;
+    const nom = `fiche-suivi-vol${d ? `-${d[3]}-${d[2]}-${d[1]}` : ''}.pdf`;
     pdfPret = { octets, nom };
     const feuilles = Math.ceil(fiches.length / 2);
     $('pdf-texte').textContent = `${fiches.length} fiche(s) sur ${feuilles} feuille(s) A4 paysage. Choisissez « Partager / Imprimer » (Imprimer, Enregistrer dans Fichiers…) ou « Télécharger ».`;
@@ -484,7 +521,7 @@ async function partagerPdf() {
   if (!pdfPret) return;
   const fichier = new File([pdfPret.octets], pdfPret.nom, { type: 'application/pdf' });
   try {
-    await navigator.share({ files: [fichier], title: 'Fiches de suivi de vol' });
+    await navigator.share({ files: [fichier], title: 'Fiche Suivi Vol' });
     $('dlg-pdf').hidden = true;
   } catch (e) {
     if (e && e.name === 'AbortError') return; // partage annulé par l'utilisateur
@@ -674,23 +711,25 @@ function installerCarnet() {
     const r = carnet.lireReglages();
     $('reglage-adresse').value = r.adresse || '';
     $('reglage-cle').value = r.cle || '';
-    $('reglages-etat').textContent = r.adresse && r.cle ? 'Réglages enregistrés sur cet iPad.' : 'Aucun réglage enregistré.';
+    $('reglages-etat').textContent = r.adresse && r.cle ? 'Réglages enregistrés sur cet appareil.' : 'Aucun réglage enregistré.';
     $('dlg-reglages').hidden = false;
   });
   $('form-reglages').addEventListener('submit', async (e) => {
     e.preventDefault();
     carnet.ecrireReglages($('reglage-adresse').value, $('reglage-cle').value);
     $('dlg-reglages').hidden = true;
-    message('Réglages du Carnet de vol enregistrés sur cet iPad.', 'info', 3000);
+    message('Réglages du NAS enregistrés sur cet appareil.', 'info', 3000);
+    synchro.reglagesChanges();
     await carnet.actualiserMissions();
   });
   $('reglages-fermer').addEventListener('click', () => { $('dlg-reglages').hidden = true; });
   $('reglages-oublier').addEventListener('click', async () => {
-    if (!await confirmer('Oublier les réglages', 'Effacer l’adresse du NAS et la clé de cet iPad ?', 'Oublier')) return;
+    if (!await confirmer('Oublier les réglages', 'Effacer l’adresse du NAS et la clé de cet appareil ?', 'Oublier')) return;
     carnet.oublierReglages();
     $('reglage-adresse').value = '';
     $('reglage-cle').value = '';
     $('reglages-etat').textContent = 'Aucun réglage enregistré.';
+    synchro.reglagesChanges();
   });
 }
 
@@ -780,6 +819,7 @@ async function demarrer() {
     notesUI.changementDeFiche();
     fiches.splice(index, 1);
     await stock.supprimerFiche(f.id);
+    synchro.noterSuppression(f.id);
     await trierEtNumeroter();
     afficher();
     // Son PDF d'origine est supprimé aussi (sauf s'il sert encore à une autre fiche).
@@ -790,6 +830,7 @@ async function demarrer() {
     if (!await confirmer('Nouvelle journée', fiches.length ? `Effacer les ${fiches.length} fiche(s) en cours ?` : 'Aucune fiche à effacer. Repartir de zéro ?', 'Tout effacer')) return;
     notesUI.changementDeFiche();
     await stock.toutEffacer();
+    synchro.noterJournee();
     fiches = []; index = 0;
     afficher();
     message('Toutes les fiches ont été effacées.', 'info', 4000);
@@ -829,6 +870,9 @@ async function demarrer() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   document.body.dataset.pret = '1';
+  // Synchro entre les appareils par le NAS (seulement si l'adresse du NAS et la clé sont réglées).
+  $('voyant-synchro').addEventListener('click', () => { const v = $('voyant-synchro'); if (v.title) message(v.title, v.dataset.etat === 'erreur' ? 'erreur' : 'info', 5000); });
+  synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro });
   // Liste des missions (si réseau et réglages) : gardée pour le hors ligne.
   carnet.actualiserMissions().then((r) => { if (r.etat === 'indisponible') message('Liste des missions indisponible.', 'info', 4000); }).catch(() => {});
 }

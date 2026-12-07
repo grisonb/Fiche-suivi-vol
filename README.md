@@ -1,20 +1,26 @@
-# Fiche de suivi de vol
+# Fiche Suivi Vol
 
-Application web (PWA) pour iPad : importe des logs de nav PDF et remplit la fiche de suivi de vol,
+Application web (PWA) « Fiche Suivi Vol » pour iPad (et téléphone, PC) : importe des logs de nav PDF et remplit la fiche de suivi de vol,
 puis produit un PDF A4 paysage à imprimer (2 fiches par feuille).
 
 Tout se passe sur l'appareil. Fonctionne hors ligne une fois ajoutée à l'écran d'accueil
 (Safari → Partager → « Sur l'écran d'accueil »).
 
-## Seul envoi réseau : le Carnet de vol
-L'application n'envoie **rien** sur le réseau, sauf dans un cas : le volet « Carnet de vol ».
+## Envois réseau : le Carnet de vol et la synchro des fiches
+L'application n'envoie **rien** sur le réseau, sauf vers **votre** NAS, dans deux cas : le volet « Carnet de vol »
+et la synchro des fiches entre vos appareils.
 - Sur appui du bouton « Envoyer au Carnet de vol », le vol (date, heures bloc, avion, départ, arrivée, copi,
   fonction, règles, approches, atterrissages, mission) est envoyé à **votre** NAS
   (`POST <adresse>/carnet.php?action=vol-depot&v=2`, format `carnet-vol-npf` version 2).
 - La liste des missions est lue sur ce même NAS (`missions-liste`) au démarrage et à l'ouverture du volet,
   puis gardée pour le hors ligne.
-- L'adresse du NAS et la clé se saisissent dans les réglages (menu ☰ → ⚙) et restent sur l'iPad (jamais dans le dépôt).
-- Tous les appels portent « &v=2 » : le NAS (carnet.php v6) renvoie alors ses erreurs lisibles par l'appli.
+- Synchro des fiches (iPad, téléphone, PC) : les fiches (saisies, notes, valeurs du Carnet, marque « envoyé ») et
+  les PDF des logs sont envoyés au même NAS (`<adresse>/fiche-sync.php`, à côté de `carnet.php`) et rapatriés sur
+  les autres appareils. La modification la plus récente l'emporte, fiche par fiche ; suppressions et « Nouvelle
+  journée » suivies. Hors ligne ou NAS éteint, tout reste sur l'appareil et part plus tard. Voyant à côté de la
+  version : vert (à jour), orange (en attente), rouge (NAS injoignable ou refus).
+- L'adresse du NAS et la clé se saisissent dans les réglages (menu ☰ → ⚙) et restent sur l'appareil (jamais dans le dépôt).
+- Tous les appels portent « &v=2 » et la clé : le NAS renvoie alors ses erreurs lisibles par l'appli.
 Sans réglages, aucun appel n'est fait.
 
 ## Bibliothèques et polices incluses

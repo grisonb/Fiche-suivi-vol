@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <title>Fiche de suivi de vol</title>
+  <title>Fiche Suivi Vol</title>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Suivi vol">
+  <meta name="apple-mobile-web-app-title" content="Fiche Suivi Vol">
   <meta name="theme-color" content="#0b2a8a">
   <!-- Réseau : uniquement l'appli elle-même, et le NAS du Carnet de vol (https) sur demande. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data: https:; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -24,13 +24,15 @@
   <!-- Seule barre : version à gauche, navigation, Carnet, Supprimer, menu à droite -->
   <nav class="navigation" id="navigation">
     <span id="version" class="version"></span>
+    <button id="voyant-synchro" class="voyant-synchro" type="button" hidden aria-label="Synchronisation"></button>
     <button id="btn-prec" class="bouton fleche" type="button" aria-label="Fiche précédente">&#8249;</button>
     <div id="indication" class="indication">Aucune fiche</div>
     <button id="btn-suiv" class="bouton fleche" type="button" aria-label="Fiche suivante">&#8250;</button>
-    <button id="btn-log" class="bouton" type="button" aria-label="Voir le PDF du log de la fiche">LOG</button>
+    <label id="btn-importer" class="bouton bouton-import" for="choix-fichiers" role="button" tabindex="0" aria-label="Importer des logs de nav (PDF)">Import. LOG</label>
+    <button id="btn-log" class="bouton bouton-log" type="button" aria-label="Voir le PDF du log de la fiche">LOG</button>
     <button id="btn-coller" class="bouton" type="button" hidden>Coller</button>
     <button id="btn-coller-toutes" class="bouton" type="button" hidden>Coller sur toutes les fiches</button>
-    <button id="btn-carnet" class="bouton" type="button">Carnet de vol</button>
+    <button id="btn-carnet" class="bouton bouton-carnet" type="button">Carnet de vol</button>
     <span id="marque-carnet" class="marque-carnet" hidden></span>
     <!-- Message dans la barre (2 lignes au plus ; toucher = texte complet) : la fiche ne change pas de taille. -->
     <div id="message" class="message" role="status" hidden></div>
@@ -173,7 +175,7 @@
     </div>
   </div>
 
-  <!-- Réglages du Carnet de vol (gardés sur l'iPad seulement) -->
+  <!-- Réglages du NAS (Carnet de vol et synchro, gardés sur cet appareil seulement) -->
   <div id="dlg-reglages" class="fond-dialogue" hidden>
     <form id="form-reglages" class="dialogue" autocomplete="off" novalidate>
       <h2>Réglages du Carnet de vol</h2>
@@ -181,7 +183,7 @@
       <input id="reglage-adresse" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://mon-nas.exemple/dossier">
       <label class="ligne-reglage" for="reglage-cle">Clé de dépôt du Carnet</label>
       <input id="reglage-cle" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Clé">
-      <p class="aide">Gardées sur cet iPad uniquement. Elles ne sont jamais imprimées ni envoyées ailleurs qu’au NAS.</p>
+      <p class="aide">Gardées sur cet appareil uniquement. Elles servent à l’envoi au Carnet de vol et à la synchronisation des fiches entre vos appareils ; elles ne sont jamais imprimées ni envoyées ailleurs qu’au NAS.</p>
       <p id="reglages-etat" class="aide"></p>
       <div class="boutons">
         <button type="button" id="reglages-oublier" class="bouton danger">Oublier</button>

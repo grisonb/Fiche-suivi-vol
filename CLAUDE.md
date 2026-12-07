@@ -1,9 +1,10 @@
-# Fiche de suivi de vol — règles du projet
+# Fiche Suivi Vol — règles du projet
 
 PWA iPad (Safari, écran d'accueil) qui importe des logs de nav PDF (DH8D) et remplit la fiche de suivi de vol GASC.
 Tout se passe dans le navigateur, aucune bibliothèque ni police chargée depuis un CDN.
-**Seule exception réseau** : le volet « Carnet de vol » (`js/carnet.js`) — envoi d'un vol au NAS de l'utilisateur
-sur appui du bouton, et lecture de la liste des missions. Aucun autre appel réseau ne doit être ajouté.
+**Seules exceptions réseau**, toujours vers le NAS de l'utilisateur et seulement si ses réglages sont remplis :
+le volet « Carnet de vol » (`js/carnet.js`) — envoi d'un vol sur appui du bouton, lecture de la liste des missions —
+et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`). Aucun autre appel réseau ne doit être ajouté.
 
 ## Règles
 - **Textes en français** : interface, messages, commentaires, documentation, messages de commit.
@@ -12,7 +13,7 @@ sur appui du bouton, et lecture de la liste des missions. Aucun autre appel rés
   `donnees-privees/` (ignoré par git). Les sorties de test (`tests/sorties/`) sont ignorées aussi.
   Les exemples dans le code et les tests sont fictifs. Le modèle `modele/modele.pdf` est sans métadonnées.
 - **Jamais dans le dépôt** : adresse du NAS, clé du Carnet, trigrammes réels, missions réelles, liste des avions.
-- **Tests : jamais le vrai NAS**, uniquement le faux NAS local de `tests/commun.cjs` (`/faux-nas/carnet.php`).
+- **Tests : jamais le vrai NAS**, uniquement le faux NAS local de `tests/commun.cjs` (`/faux-nas/carnet.php`, `/faux-nas/fiche-sync.php`).
 - Le projet NPF-Q400 TEST se consulte en **lecture seule** ; dire à l'utilisateur ce qui en est repris.
 - **Jamais de `--force`** (push, etc.).
 - Avant chaque push : vérifier les fichiers suivis (aucun log, nom, clé, adresse du NAS, trigramme ou mission réels,
@@ -37,6 +38,11 @@ sur appui du bouton, et lecture de la liste des missions. Aucun autre appel rés
 - `js/stockage.js` : IndexedDB, base version 2 : magasins `fiches` et `logs` (PDF d'origine des logs, clé = SHA-256,
   champ `log` de la fiche ; jamais envoyé ; supprimé avec sa fiche et à la nouvelle journée).
   `sw.js` : cache hors ligne (liste des fichiers à tenir à jour).
+- `js/synchro.js` : synchro des fiches par le NAS (`fiche-sync.php` v1, à côté de `carnet.php` qui n'est **jamais**
+  modifié ; même adresse et même clé). Actions `etat`, `synchro` (modifs, suppressions, « journée », curseur `rev`),
+  `pdf-presents`, `pdf-envoyer` (morceaux de 256 Ko), `pdf-lire`. Plus récent `maj` gagne, marques de suppression
+  30 jours. File d'attente dans localStorage `fsv-synchro`. Paquet d'installation NAS (script, installateur, retour
+  arrière, guide) : `donnees-privees/nas-fiche-sync/` (ignoré par git : il contient l'adresse du NAS).
 - `js/visionneuse.js` : bouton LOG, PDF du log en plein écran dans l'appli (pdf.js, zoom pincement / − +, Fermer).
 - `vendor/` : pdf.js, pdf-lib, fontkit, copiés depuis `node_modules`. `polices/` : TTF + licences OFL.
 - `outils/` : `nettoyer-modele.mjs` (modèle sans métadonnées), `fabriquer-images.cjs` (fond de fiche + icônes
@@ -49,5 +55,9 @@ sur appui du bouton, et lecture de la liste des missions. Aucun autre appel rés
   avec le faux NAS ; images et mesures de position dans `tests/sorties/`.
 - `outils/nodew.sh tests/positions.test.cjs` : seulement la mesure des positions sur le PDF (`tests/positions.cjs`,
   aussi utilisé par la suite complète) → `tests/sorties/mesures-positions.txt`.
+- `outils/nodew.sh tests/synchro.test.cjs` : synchro entre deux appareils, NAS éteint, clé fausse, téléphone
+  412×915 et paysage, couleurs de la barre (faux `fiche-sync.php` en JS dans `tests/commun.cjs` ; avec
+  `VRAI_SYNC=<url>` et `WSLENV=VRAI_SYNC`, relais vers le vrai PHP lancé en local, voir
+  `donnees-privees/nas-fiche-sync/tests/avec-vrai-php.sh`).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.
