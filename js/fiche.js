@@ -147,17 +147,17 @@ export function textesFiche(f) {
   pose('tempsVol', ent, 395, 408, 24, 'd');
   pose('tempsVol', dix, 404, 408, 24, 'g');
   const [dh, dm] = decouperHeure(f.etd);
-  pose('etd', dh, 67, 466, 24, 'd');
-  pose('etd', dm, 84, 466, 24, 'g');
+  pose('etd', dh, 67, 463.7, 24, 'd');
+  pose('etd', dm, 84, 463.7, 24, 'g');
   const [ah, am] = decouperHeure(f.eta);
-  pose('eta', ah, 714, 463, 24, 'd');
-  pose('eta', am, 731, 463, 24, 'g');
+  pose('eta', ah, 714, 459.4, 24, 'd');
+  pose('eta', am, 731, 459.4, 24, 'g');
   // Carburant PRÉVU : violet, Black Ops One 22 pt
-  pose('conso', f.conso, 438, 579, 22, 'd', STYLE.prevu);
-  pose('fuelTO', f.fuelTO, 759, 514, 22, 'd', STYLE.prevu);
-  pose('fuelLdg', f.fuelLdg, 756, 596, 22, 'd', STYLE.prevu);
-  pose('miniKg', f.miniKg, 111, 521, 22, 'd', STYLE.prevu);
-  pose('miniCode', f.miniCode, 78, 600, 22, 'c', STYLE.prevu);
+  pose('conso', f.conso, 438, 577.4, 22, 'd', STYLE.prevu);
+  pose('fuelTO', f.fuelTO, 759, 510.7, 22, 'd', STYLE.prevu);
+  pose('fuelLdg', f.fuelLdg, 756, 592, 22, 'd', STYLE.prevu);
+  pose('miniKg', f.miniKg, 111, 518, 22, 'd', STYLE.prevu);
+  pose('miniCode', f.miniCode, 78, 597.4, 22, 'c', STYLE.prevu);
   // PAX, cadre bleu (2 + n), POB (cadre + 2)
   pose('pax', f.pax, 608, 127, 20, 'c');
   pose('paxTotal', c.paxTotal, 707, 118, 24, 'c');
@@ -167,25 +167,26 @@ export function textesFiche(f) {
   if (tf) {
     const l24 = largeur(tf, 'hb', FRET_TAILLE) / S;
     const taille = l24 <= FRET_LARGEUR_MAX ? FRET_TAILLE : Math.max(FRET_TAILLE_MIN, Math.floor(FRET_TAILLE * FRET_LARGEUR_MAX / l24 * 10) / 10);
-    pose('fret', tf, 677, 190, taille, 'c');
+    // Centré dans la case : ligne de base 187,1 en 24 pt (mesuré : 185,1 en 19,9 pt) ; elle remonte quand la taille diminue.
+    pose('fret', tf, 677, 187.1 - (FRET_TAILLE - taille) * 0.36 / S, taille, 'c');
   }
   // SLOT (rouge)
   const [s1h, s1m] = decouperHeure(f.slot1);
-  pose('slot1', s1h, 67, 354, 24, 'd', STYLE.rouge);
-  pose('slot1', s1m, 84, 354, 24, 'g', STYLE.rouge);
+  pose('slot1', s1h, 67, 350, 24, 'd', STYLE.rouge);
+  pose('slot1', s1m, 84, 350, 24, 'g', STYLE.rouge);
   const [s2h, s2m] = decouperHeure(f.slot2);
-  pose('slot2', s2h, 67, 402, 24, 'd', STYLE.rouge);
-  pose('slot2', s2m, 84, 402, 24, 'g', STYLE.rouge);
+  pose('slot2', s2h, 67, 398.7, 24, 'd', STYLE.rouge);
+  pose('slot2', s2m, 84, 398.7, 24, 'g', STYLE.rouge);
   // Cases jaunes : heures bloc réelles + temps calculé (Patrick Hand 30 pt, faux gras)
   const [bdh, bdm] = decouperHeure(f.blocDep);
-  pose('blocDep', bdh, 231, 465, 30, 'd', STYLE.main);
-  pose('blocDep', bdm, 258, 465, 30, 'g', STYLE.main);
+  pose('blocDep', bdh, 231, 459.7, 30, 'd', STYLE.main);
+  pose('blocDep', bdm, 258, 459.7, 30, 'g', STYLE.main);
   const [te, td] = decouperDixieme(c.tempsBloc);
-  pose('tempsBloc', te, 392, 465, 30, 'd', STYLE.main);
-  pose('tempsBloc', td, 407, 465, 30, 'g', STYLE.main);
+  pose('tempsBloc', te, 392, 459.4, 30, 'd', STYLE.main);
+  pose('tempsBloc', td, 407, 459.4, 30, 'g', STYLE.main);
   const [bah, bam] = decouperHeure(f.blocArr);
-  pose('blocArr', bah, 547, 465, 30, 'd', STYLE.main);
-  pose('blocArr', bam, 574, 465, 30, 'g', STYLE.main);
+  pose('blocArr', bah, 547, 459.7, 30, 'd', STYLE.main);
+  pose('blocArr', bam, 574, 459.7, 30, 'g', STYLE.main);
   // Cases vertes : carburant réel
   pose('fuelDep', f.fuelDep, 276, 514, 30, 'd', STYLE.main);
   pose('consoReelle', c.consoReelle, 432, 514, 30, 'd', STYLE.main);

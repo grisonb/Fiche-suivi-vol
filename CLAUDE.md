@@ -36,4 +36,6 @@ sur appui du bouton, et lecture de la liste des missions. Aucun autre appel rés
 - `node tests/analyse.test.mjs` : analyseur, arrondis, calculs (Node sous WSL).
 - `outils/nodew.sh tests/app.test.cjs` : bout en bout dans Playwright **WebKit** (Node et Playwright côté Windows),
   avec le faux NAS ; images et mesures de position dans `tests/sorties/`.
-- Les deux demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.
+- `outils/nodew.sh tests/positions.test.cjs` : seulement la mesure des positions sur le PDF (`tests/positions.cjs`,
+  aussi utilisé par la suite complète) → `tests/sorties/mesures-positions.txt`.
+- Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

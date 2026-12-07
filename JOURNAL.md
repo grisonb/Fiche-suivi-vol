@@ -25,3 +25,9 @@ Première version.
 - Volet « Carnet de vol » : envoi du vol au NAS (format carnet-vol-npf v2), remplacement si renvoi, liste des missions
   hors ligne. Seul envoi réseau de l'application.
 - Polices incluses (OFL), nouveau cache hors ligne.
+
+## v1.2 — 7 décembre 2026
+- Centrage vertical, mesuré sur le PDF, de SLOT (deux cases), heures bloc départ et arrivée, temps bloc, ETD, ETA,
+  consommation, carburant au décollage et à l'atterrissage prévus, mini décollage (kg et OACI) et FRET
+  (qui reste centré quand sa taille diminue).
+- Test des positions lançable seul : `outils/nodew.sh tests/positions.test.cjs`.
