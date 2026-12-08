@@ -154,6 +154,7 @@ const requetes = (action) => FAUX_SYNC.requetes.filter((q) => q.action === actio
 
   // ===== 3. Modification sur B → revient sur A =====
   await saisir(pB, 'fret', '60');
+  await pB.tap('#btn-menu'); // v1.13 : Carnet de vol dans le menu ☰
   await pB.tap('#btn-carnet');
   await pB.waitForSelector('#dlg-carnet:not([hidden])');
   await pB.fill('#carnet-avion', '999');
@@ -214,7 +215,7 @@ const requetes = (action) => FAUX_SYNC.requetes.filter((q) => q.action === actio
   await pB.screenshot({ path: path.join(SORTIES, 'synchro-cle-fausse.png'), clip: { x: 0, y: 0, width: 1080, height: 70 } }); images.push('synchro-cle-fausse.png');
   await saisir(pB, 'fret', '80');
   await synchroniser(pB);
-  verif('Clé fausse : voyant rouge, message clair, saisie gardée en local', [await voyant(pB), /^Clé refusée : corrige-la dans ⚙ Réglages du Carnet de vol puis touche Tester/.test(msgB), (await textes(pB)).fret, Object.keys((await etatSync(pB)).attente).length], ['refusee', true, '80 kg', 1]);
+  verif('Clé fausse : voyant rouge, message clair, saisie gardée en local', [await voyant(pB), /^Clé refusée : corrige-la dans ☰ Réglages puis touche Tester/.test(msgB), (await textes(pB)).fret, Object.keys((await etatSync(pB)).attente).length], ['refusee', true, '80 kg', 1]);
   await pB.tap('#voyant-synchro');
   vrai('Clé fausse : toucher le voyant redonne l’explication', /Clé refusée : corrige-la/.test(await pB.textContent('#message')), await pB.textContent('#message'));
   await regler(pB); // bonne clé remise : la saisie part
@@ -256,7 +257,9 @@ const requetes = (action) => FAUX_SYNC.requetes.filter((q) => q.action === actio
   await synchroniser(pA);
   const couleurs = await pA.evaluate(() => {
     const c = (s) => { const k = getComputedStyle(document.querySelector(s)); return [k.color, k.borderTopColor, k.backgroundColor]; };
-    return { importer: c('#btn-importer'), log: c('#btn-log'), carnet: c('#btn-carnet'), corbeille: c('#btn-supprimer'), fleche: c('#btn-prec'), menu: c('#btn-menu') };
+    // v1.13 : Import. PDF et Carnet de vol dans le menu ☰ : couleurs portées par leur icône.
+    const i = (s) => { const k = getComputedStyle(document.querySelector(s)); return [k.color, k.color, k.backgroundColor]; };
+    return { importer: i('.menu-icone-import'), log: c('#btn-log'), carnet: i('.menu-icone-carnet'), corbeille: c('#btn-supprimer'), fleche: c('#btn-prec'), menu: c('#btn-menu') };
   });
   verif('F25 : « Import. LOG » vert (texte et bord #16803d, fond #dcf5e4)', couleurs.importer, ['rgb(22, 128, 61)', 'rgb(22, 128, 61)', 'rgb(220, 245, 228)']);
   verif('F25 : « LOG » bleu (#0b2a8a, fond #dee8ff)', couleurs.log, ['rgb(11, 42, 138)', 'rgb(11, 42, 138)', 'rgb(222, 232, 255)']);

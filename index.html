@@ -21,21 +21,22 @@
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-  <!-- Seule barre : version à gauche, navigation, Carnet, Supprimer, menu à droite -->
+  <!-- Seule barre : version, ‹ Étape ›, documents (LOG … DIVERS), corbeille, menu ☰ (Import. PDF et Carnet de vol : dans le menu, v1.13) -->
   <nav class="navigation" id="navigation">
     <span id="version" class="version"></span>
     <button id="voyant-synchro" class="voyant-synchro" type="button" hidden aria-label="Synchronisation"></button>
     <button id="btn-prec" class="bouton fleche" type="button" aria-label="Fiche précédente">&#8249;</button>
     <div id="indication" class="indication">Aucune fiche</div>
     <button id="btn-suiv" class="bouton fleche" type="button" aria-label="Fiche suivante">&#8250;</button>
-    <label id="btn-importer" class="bouton bouton-import" for="choix-fichiers" role="button" tabindex="0" aria-label="Importer des PDF : logs de nav, FDM, FLYOPS ou FUEL">Import.<span class="suite-libelle">&nbsp;PDF</span></label>
     <button id="btn-log" class="bouton bouton-log" type="button" aria-label="Voir le PDF du log de la fiche">LOG</button>
     <button id="btn-fdm" class="bouton bouton-fdm" type="button" aria-label="Voir la fiche de mission (FDM) du jour">FDM</button>
+    <button id="btn-crew" class="bouton bouton-crew" type="button" aria-label="Voir le crew manifest de l’étape">CREW</button>
     <button id="btn-flyops" class="bouton bouton-flyops" type="button" aria-label="Voir la confirmation FLYOPS du jour">FLYOPS</button>
     <button id="btn-fuel" class="bouton bouton-fuel" type="button" aria-label="Voir les ordres de carburant FUEL (départ ou arrivée)">FUEL</button>
+    <button id="btn-gendec" class="bouton bouton-gendec" type="button" aria-label="Voir la General Declaration de l’étape">GENDEC</button>
+    <button id="btn-divers" class="bouton bouton-divers" type="button" aria-label="Voir les documents divers">DIVERS</button>
     <button id="btn-coller" class="bouton" type="button" hidden>Coller</button>
     <button id="btn-coller-toutes" class="bouton" type="button" hidden>Coller sur toutes les fiches</button>
-    <button id="btn-carnet" class="bouton bouton-carnet" type="button" aria-label="Carnet de vol">Carnet<span class="suite-libelle">&nbsp;de vol</span></button>
     <!-- Message dans la barre (2 lignes au plus ; toucher = texte complet) : la fiche ne change pas de taille. -->
     <div id="message" class="message" role="status" hidden></div>
     <button id="btn-supprimer" class="bouton icone-bouton corbeille" type="button" aria-label="Supprimer ou effacer" title="Supprimer ou effacer">
@@ -49,10 +50,11 @@
     <div class="menu-conteneur" id="menu-conteneur">
       <button id="btn-menu" class="bouton icone-bouton" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Menu">&#9776;</button>
       <div id="menu" class="menu" role="menu" hidden>
-        <label class="menu-choix" for="choix-fichiers" id="menu-importer" role="menuitem">Import. PDF (log, FDM, FLYOPS, FUEL)</label>
-        <button id="btn-pdf" class="menu-choix" type="button" role="menuitem">PDF à imprimer</button>
-        <button id="btn-nouvelle" class="menu-choix danger" type="button" role="menuitem">Nouvelle journée</button>
-        <button id="btn-reglages" class="menu-choix" type="button" role="menuitem">&#9881; Réglages du Carnet de vol</button>
+        <label class="menu-choix" for="choix-fichiers" id="menu-importer" role="menuitem"><span class="menu-icone menu-icone-import"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="3.5" width="15" height="17" rx="1.5"/><path d="M12 7.5v8M8.5 12.5 12 16l3.5-3.5"/></g></svg></span><span class="menu-libelle">Import. PDF</span></label>
+        <button id="btn-carnet" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-carnet"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M8 3.5v17M11 8h5M11 11.5h5M11 15h5"/></g></svg></span><span class="menu-libelle">Carnet de vol</span></button>
+        <button id="btn-pdf" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-pdf"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V4h10v5"/><rect x="3.5" y="9" width="17" height="7" rx="1.5"/><path d="M7 13.5h10V20H7z"/></g></svg></span><span class="menu-libelle">PDF à imprimer</span></button>
+        <button id="btn-reglages" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-reglages"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.5"/></g></svg></span><span class="menu-libelle">Réglages</span></button>
+        <button id="btn-nouvelle" class="menu-choix danger menu-nouvelle" type="button" role="menuitem"><span class="menu-icone menu-icone-nouvelle"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M18.5 3.5v4h-4"/></g></svg></span><span class="menu-libelle">Nouvelle journée</span></button>
       </div>
     </div>
     <input id="choix-fichiers" type="file" accept="application/pdf,.pdf" multiple hidden>
@@ -77,7 +79,7 @@
     <div id="espace-clavier" class="espace-clavier"></div>
     <div id="vide" class="vide" hidden>
       <p>Aucune fiche pour l’instant.</p>
-      <p>Touchez « Import. PDF » et choisissez un ou plusieurs PDF : logs de nav, fiches de mission (FDM), FLYOPS et FUEL.</p>
+      <p>Touchez ☰ puis « Import. PDF » et choisissez un ou plusieurs PDF : logs de nav, FDM, CREW, FLYOPS, FUEL, GENDEC ou tout autre PDF (DIVERS).</p>
     </div>
   </main>
 
@@ -182,7 +184,7 @@
   <!-- Réglages du NAS (Carnet de vol et synchro, gardés sur cet appareil seulement) -->
   <div id="dlg-reglages" class="fond-dialogue" hidden>
     <form id="form-reglages" class="dialogue" autocomplete="off" novalidate>
-      <h2>Réglages du Carnet de vol</h2>
+      <h2>Réglages</h2>
       <label class="ligne-reglage" for="reglage-adresse">Adresse du NAS</label>
       <input id="reglage-adresse" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://mon-nas.exemple/dossier">
       <label class="ligne-reglage" for="reglage-cle">Clé de dépôt du Carnet</label>
@@ -202,6 +204,17 @@
   </div>
 
   <!-- Corbeille (F35, F39) : trois choix, sans texte -->
+  <!-- v1.13 (F50) : documents DIVERS de l'étape affichée -->
+  <div id="dlg-divers" class="fond-dialogue" hidden>
+    <div class="dialogue dialogue-divers" role="dialog" aria-modal="true" aria-labelledby="divers-titre">
+      <h2 id="divers-titre">DIVERS</h2>
+      <ul id="divers-liste" class="divers-liste"></ul>
+      <div class="boutons">
+        <button type="button" id="divers-fermer" class="bouton bouton-fermer">Fermer</button>
+      </div>
+    </div>
+  </div>
+
   <div id="dlg-corbeille" class="fond-dialogue" hidden>
     <div class="dialogue dialogue-corbeille" role="dialog" aria-modal="true" aria-label="Corbeille">
       <div class="boutons-corbeille">

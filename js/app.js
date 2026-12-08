@@ -14,7 +14,7 @@ import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini } f
 import { ouvrirVisionneuse, installerVisionneuse, fermerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
 import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm } from './fdm.js';
 import { installerRetour } from './retour.js';
-import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure } from './documents.js';
+import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure, lirePagesVol, idPageVol } from './documents.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -23,12 +23,24 @@ let fiches = [];
 let fdms = []; // v1.10 : fiches de mission (une par journée), gardées dans le même magasin (type « fdm »)
 let flyops = []; // v1.10 (F42) : confirmations FLYOPS (type « flyops »), une par Book number
 let fuels = []; // v1.10 (F42) : ordres de carburant FUEL (type « fuel »), un par escale + ETA/ETD
+let pagesVol = []; // v1.13 (F49, F51) : pages de GENDEC (type « gendec ») et de CREW MANIFEST (type « crew »), une par étape
+let divers = []; // v1.13 (F50) : autres PDF (type « divers »), visibles sur toutes les étapes sauf celles masquées
 let index = 0;
 const fdmDuJour = (date) => fdms.find((x) => x.date === date) || null;
 const flyopsDuJour = (date) => flyops.find((x) => (x.dates || []).includes(date)) || null;
 // F42 : FUEL du départ et de l'arrivée d'une fiche (le plus proche à moins de 3 h ; un seul en principe).
 const fuelDe = (f, cote) => (f ? (fuelsPour(f, cote, fuels)[0] || {}).fuel || null : null);
-const TYPES_DOCS = ['fdm', 'flyops', 'fuel'];
+// F49, F51 : page GENDEC / CREW de la fiche : même date, même départ, même arrivée ; deux fois la même étape ce
+// jour-là → dans l'ordre des fiches (rang).
+function pageVolDe(type, f) {
+  if (!f) return null;
+  const memes = fiches.filter((x) => x.date === f.date && x.dep === f.dep && x.arr === f.arr);
+  const rang = memes.indexOf(f) + 1;
+  return pagesVol.find((x) => x.type === type && x.date === f.date && x.dep === f.dep && x.arr === f.arr && x.rang === rang) || null;
+}
+// F50 : DIVERS visibles sur la fiche (toutes, sauf ceux masqués « pour cette étape seulement »).
+const diversDe = (f) => (f ? divers.filter((d) => !(d.masques || []).includes(f.id)) : []);
+const TYPES_DOCS = ['fdm', 'flyops', 'fuel', 'gendec', 'crew', 'divers'];
 const estDoc = (x) => TYPES_DOCS.includes(x && x.type);
 // Magasin « fiches » : fiches, FDM, FLYOPS et FUEL ; l'appli les tient dans des listes séparées.
 function separer(tout) {
@@ -36,6 +48,8 @@ function separer(tout) {
   fdms = tout.filter((x) => x.type === 'fdm');
   flyops = tout.filter((x) => x.type === 'flyops');
   fuels = tout.filter((x) => x.type === 'fuel');
+  pagesVol = tout.filter((x) => x.type === 'gendec' || x.type === 'crew');
+  divers = tout.filter((x) => x.type === 'divers').sort((a, b) => (a.cree || 0) - (b.cree || 0));
   for (const f of fiches) if (!f.notes) f.notes = [];
 }
 let pdfPret = null; // { octets, nom }
@@ -164,6 +178,10 @@ function afficher() {
   // F42 : FLYOPS grisé si aucune confirmation ne couvre la date ; FUEL grisé seulement s'il n'y a ni départ ni arrivée.
   $('btn-flyops').disabled = !f || !flyopsDuJour(f.date);
   $('btn-fuel').disabled = !f || (!fuelDe(f, 'depart') && !fuelDe(f, 'arrivee'));
+  // v1.13 : CREW, GENDEC et DIVERS grisés s'il n'y a rien pour l'étape affichée.
+  $('btn-crew').disabled = !pageVolDe('crew', f);
+  $('btn-gendec').disabled = !pageVolDe('gendec', f);
+  $('btn-divers').disabled = !diversDe(f).length;
 
   const gt = $('calque-textes');
   const gm = $('calque-manquants');
@@ -487,6 +505,7 @@ async function importer(fichiers) {
   const fdmsImportees = [];
   const docsImportes = [];
   const fuelsEnAttente = [];
+  const diversImportes = [];
   const nouvelleFiche = async (champs, defauts, cleLog, pdfGarde, nom) => {
     await stock.enregistrerLog(cleLog, pdfGarde, nom);
     const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', ...defautsMini(defauts), notes: [], log: cleLog, logNom: nom };
@@ -497,9 +516,17 @@ async function importer(fichiers) {
   for (const fic of fichiers) {
     try {
       const octets = new Uint8Array(await fic.arrayBuffer());
+      // v1.13 (F50) : un fichier qui n'est pas un PDF reste refusé.
+      if (!estPdf(octets)) { erreurs.push(`${fic.name} : ce n’est pas un PDF, refusé`); continue; }
       const pdfGarde = octets.slice(); // copie : pdf.js « consomme » les octets qu'on lui donne
       const els = await lireElementsPdf(lib, octets);
       const genre = typePdf(els);
+      // F49, F51 : GENDEC et CREW MANIFEST : chaque page = une étape (date, départ, arrivée lus sur la page).
+      if (genre === 'gendec' || genre === 'crew') {
+        const cle = await stock.empreinte(pdfGarde);
+        for (const t of await rangerPagesVol(genre, lirePagesVol(els), pdfGarde, cle, fic.name)) (t.deja ? dejaImportes : docsImportes).push(t.texte);
+        continue;
+      }
       // F42 : confirmation FLYOPS : rattachée à toutes les dates de son SCHEDULE.
       if (genre === 'flyops') {
         const lu = lireFlyops(els);
@@ -555,7 +582,18 @@ async function importer(fichiers) {
         continue;
       }
       const { champs, manquants: m, defauts } = analyserLog(els);
-      if (m.length === CHAMPS_LOG.length) { erreurs.push(`${fic.name} : PDF non reconnu (ni log de nav, ni FDM, ni FLYOPS, ni FUEL), rien n’est importé`); continue; }
+      if (m.length === CHAMPS_LOG.length) {
+        // F50 : tout autre PDF va dans DIVERS (un log de nav illisible reste signalé).
+        if (genre === 'log') { erreurs.push(`${fic.name} : log de nav illisible, rien n’est importé`); continue; }
+        const cle = await stock.empreinte(pdfGarde);
+        if (divers.some((x) => x.log === cle)) { dejaImportes.push(`DIVERS ${fic.name}`); continue; }
+        await stock.enregistrerLog(cle, pdfGarde, fic.name);
+        const rec = { id: `divers-${cle.slice(0, 16)}`, type: 'divers', cree: Date.now() + divers.length, nom: fic.name, log: cle, masques: [] };
+        divers = [...divers.filter((x) => x.id !== rec.id), rec];
+        await enregistrer(rec);
+        diversImportes.push(fic.name);
+        continue;
+      }
       // PDF d'origine gardé dans l'iPad (IndexedDB), sous son empreinte : un même log n'est gardé qu'une fois.
       const cleLog = await stock.empreinte(pdfGarde);
       // Log strictement identique (même empreinte) déjà importé : rien ne change.
@@ -607,7 +645,7 @@ async function importer(fichiers) {
   // Log importé après les FUEL : deux FUEL possibles pour un même côté d'une nouvelle fiche → on demande.
   for (const f of ajoutees) for (const cote of ['depart', 'arrivee']) await departagerFuels(f, cote);
   // L'ancien PDF d'une fiche mise à jour (ou d'une FDM, FLYOPS, FUEL remplacé) n'est plus utilisé : retiré.
-  if (misesAJour.length || fdmsImportees.length || docsImportes.length) { try { await stock.nettoyerLogs(); } catch (_) { /* rien à nettoyer */ } }
+  if (misesAJour.length || fdmsImportees.length || docsImportes.length || diversImportes.length) { try { await stock.nettoyerLogs(); } catch (_) { /* rien à nettoyer */ } }
   notesUI.changementDeFiche();
   const montree = ajoutees[0] || misesAJour[0];
   if (montree) index = fiches.indexOf(montree);
@@ -619,10 +657,11 @@ async function importer(fichiers) {
     parties.push(`FDM ${x.fdm} du ${x.date} importée${n ? '' : ' (aucune fiche de ce jour pour l’instant)'}.`);
   }
   if (docsImportes.length) parties.push(`Importé : ${docsImportes.join(' ; ')}.`);
+  if (diversImportes.length) parties.push(`DIVERS : ${diversImportes.join(', ')}.`);
   if (misesAJour.length) parties.push(`Fiche mise à jour : ${misesAJour.map((f) => etiquette(f)).join(', ')}.`);
   const incompletes = ajoutees.filter((f) => manquants(f).length);
   if (incompletes.length) parties.push(`Champs à taper : ${incompletes.map((f) => `${etiquette(f)} (${manquants(f).map((k) => champ(k).libelle).join(', ')})`).join(' ; ')}.`);
-  const docsDeja = dejaImportes.filter((x) => /^(FDM|FLYOPS|FUEL) /.test(x));
+  const docsDeja = dejaImportes.filter((x) => /^(FDM|FLYOPS|FUEL|GENDEC|CREW|DIVERS) /.test(x));
   const logsDeja = dejaImportes.filter((x) => !docsDeja.includes(x));
   if (logsDeja.length) parties.push(`Log déjà importé : ${logsDeja.join(', ')}.`);
   if (docsDeja.length) parties.push(`Déjà importé : ${docsDeja.join(', ')}.`);
@@ -635,6 +674,8 @@ async function importer(fichiers) {
 async function supprimerDoc(d) {
   flyops = flyops.filter((x) => x.id !== d.id);
   fuels = fuels.filter((x) => x.id !== d.id);
+  pagesVol = pagesVol.filter((x) => x.id !== d.id);
+  divers = divers.filter((x) => x.id !== d.id);
   await stock.supprimerFiche(d.id);
   synchro.noterSuppression(d.id);
 }
@@ -693,6 +734,94 @@ async function ouvrirDocument(d, titre) {
     message(`Affichage impossible : ${e && e.message ? e.message : e}`, 'erreur');
   }
 }
+// ---------- v1.13 (F49, F51) : GENDEC et CREW MANIFEST, une page par étape ----------
+const estPdf = (o) => { const t = new TextDecoder('latin1').decode(o.subarray(0, 1024)); return t.includes('%PDF-'); };
+const LIB_PAGE = { gendec: 'GENDEC', crew: 'CREW' };
+const texteDate = (d) => d.replace(/\//g, '-');
+const textePageVol = (x) => `${LIB_PAGE[x.type]} ${x.dep}-${x.arr} du ${x.date}`;
+// Une page seule dans un nouveau PDF (Partager n'envoie que cette page).
+async function extrairePage(octets, page) {
+  const { PDFDocument } = window.PDFLib;
+  const src = await PDFDocument.load(octets, { updateMetadata: false });
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  const [p] = await doc.copyPages(src, [page - 1]);
+  doc.addPage(p);
+  return doc.save();
+}
+// Range les pages lues : n = rang de l'étape (même jour, même départ, même arrivée) dans le fichier. Même étape déjà
+// là avec une autre page → remplacement après une confirmation simple. Rien n'est reporté sur la fiche, rien n'est lu
+// d'autre que date, départ, arrivée (pas de nom d'équipage).
+async function rangerPagesVol(type, pages, octets, cleOrig, source) {
+  const out = [];
+  const vus = {};
+  for (const x of pages) {
+    const k = `${x.date}|${x.dep}|${x.arr}`;
+    const rang = vus[k] = (vus[k] || 0) + 1;
+    const id = idPageVol(type, x, rang);
+    const rec = { id, type, date: x.date, dep: x.dep, arr: x.arr, rang, orig: cleOrig, page: x.page, source, nom: `${LIB_PAGE[type]} ${x.dep}-${x.arr} ${texteDate(x.date)}.pdf` };
+    const ancien = pagesVol.find((y) => y.id === id);
+    if (ancien && ancien.orig === cleOrig && ancien.page === x.page) { out.push({ deja: true, texte: textePageVol(rec) }); continue; }
+    if (ancien && !await confirmer(`Remplacer ${type === 'crew' ? 'le CREW' : 'la GENDEC'} ${x.dep}-${x.arr} du ${x.date} ?`, '', 'Oui', 'Fermer')) continue;
+    const une = new Uint8Array(await extrairePage(octets.slice(), x.page));
+    rec.log = await stock.empreinte(une);
+    rec.cree = ancien ? ancien.cree : Date.now() + out.length;
+    await stock.enregistrerLog(rec.log, une, rec.nom);
+    pagesVol = [...pagesVol.filter((y) => y.id !== id), rec];
+    await enregistrer(rec);
+    out.push({ texte: textePageVol(rec) });
+  }
+  return out;
+}
+async function ouvrirPageVol(type) {
+  const d = pageVolDe(type, ficheCourante());
+  if (d) await ouvrirDocument(d, `${LIB_PAGE[type]} ${d.dep}-${d.arr} — ${d.date}`);
+}
+
+// ---------- v1.13 (F50) : DIVERS ----------
+function rendreDivers() {
+  const f = ficheCourante();
+  const ul = $('divers-liste');
+  ul.replaceChildren();
+  for (const d of diversDe(f)) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'divers-ouvrir'; b.textContent = d.nom;
+    b.addEventListener('click', async () => { $('dlg-divers').hidden = true; await ouvrirDocument(d, d.nom); });
+    const s = document.createElement('button');
+    s.type = 'button'; s.className = 'divers-supprimer'; s.title = `Supprimer ${d.nom}`; s.setAttribute('aria-label', `Supprimer ${d.nom}`);
+    s.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    s.addEventListener('click', () => supprimerDivers(d));
+    li.append(b, s);
+    ul.appendChild(li);
+  }
+  return ul.children.length;
+}
+async function ouvrirDivers() {
+  if (!ficheCourante()) return;
+  await notesUI.fermerEditeur();
+  if (rendreDivers()) $('dlg-divers').hidden = false;
+}
+// « Pour cette étape seulement » : masqué sur cette fiche ; masqué partout → supprimé. « Pour toutes les étapes » :
+// supprimé partout (aussi sur les autres appareils, par la synchro).
+async function supprimerDivers(d) {
+  const f = ficheCourante();
+  const v = await choisir(`Supprimer « ${d.nom} »`, '', {
+    boutons: [
+      { v: 'etape', libelle: 'Pour cette étape seulement' },
+      { v: 'toutes', libelle: 'Pour toutes les étapes', classe: 'danger' },
+      { v: 'fermer', libelle: 'Fermer', classe: 'bouton-fermer' },
+    ],
+  });
+  if (v === 'fermer' || !f) return;
+  if (v === 'etape') d.masques = [...new Set([...(d.masques || []), f.id])];
+  if (v === 'toutes' || fiches.every((x) => d.masques.includes(x.id))) {
+    await supprimerDoc(d);
+    try { await stock.nettoyerLogs(); } catch (_) { /* rien à nettoyer */ }
+  } else await enregistrer(d);
+  afficher();
+  if (!rendreDivers()) $('dlg-divers').hidden = true;
+}
+
 async function ouvrirFlyops() {
   const f = ficheCourante();
   const d = f && flyopsDuJour(f.date);
@@ -925,7 +1054,7 @@ function majVoletCarnet() {
   const sansReglages = acces !== 'ok';
   $('carnet-envoyer').disabled = envoiEnCours || manque.length > 0 || sansReglages;
   if (!envoiEnCours && !$('carnet-etat').dataset.garde) {
-    if (acces === 'sans-reglages') etatCarnet('Réglez d’abord l’adresse du NAS et la clé (menu ☰ → ⚙ Réglages du Carnet de vol).', 'alerte');
+    if (acces === 'sans-reglages') etatCarnet('Réglez d’abord l’adresse du NAS et la clé (menu ☰ → Réglages).', 'alerte');
     else if (acces === 'refusee') etatCarnet(carnet.MESSAGE_CLE_REFUSEE, 'erreur');
     else if (acces === 'a-tester') etatCarnet(carnet.MESSAGE_A_TESTER, 'alerte');
     else if (manque.length) etatCarnet(`Il manque : ${manque.join(' ; ')}.`, 'alerte');
@@ -1106,7 +1235,7 @@ function installerCarnet() {
     $('dlg-reglages').hidden = true;
     const a = carnet.etatAcces();
     if (a === 'ok') message('Réglages du NAS enregistrés sur cet appareil.', 'info', 3000);
-    else if (a !== 'sans-reglages') message('Réglages enregistrés. Touche Tester (⚙ Réglages du Carnet de vol) pour activer l’envoi et la synchro.', 'alerte', 8000);
+    else if (a !== 'sans-reglages') message('Réglages enregistrés. Touche Tester (☰ Réglages) pour activer l’envoi et la synchro.', 'alerte', 8000);
     synchro.reglagesChanges();
     await carnet.actualiserMissions();
   });
@@ -1248,19 +1377,23 @@ async function demarrer() {
   $('btn-fdm').addEventListener('click', ouvrirFdm);
   $('btn-flyops').addEventListener('click', ouvrirFlyops);
   $('btn-fuel').addEventListener('click', choisirFuel);
+  $('btn-crew').addEventListener('click', () => ouvrirPageVol('crew'));
+  $('btn-gendec').addEventListener('click', () => ouvrirPageVol('gendec'));
+  $('btn-divers').addEventListener('click', ouvrirDivers);
+  $('divers-fermer').addEventListener('click', () => { $('dlg-divers').hidden = true; });
   $('btn-nouvelle').addEventListener('click', async () => {
     if (!await confirmer('Nouvelle journée', fiches.length ? `Effacer les ${fiches.length} fiche(s) en cours ?` : 'Aucune fiche à effacer. Repartir de zéro ?', 'Tout effacer')) return;
     notesUI.changementDeFiche();
     await stock.toutEffacer();
     synchro.noterJournee();
-    fiches = []; fdms = []; flyops = []; fuels = []; index = 0;
+    fiches = []; fdms = []; flyops = []; fuels = []; pagesVol = []; divers = []; index = 0;
     afficher();
     message('Toutes les fiches ont été effacées.', 'info', 4000);
   });
   document.addEventListener('keydown', (e) => {
-    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'dlg-corbeille', 'fuel-split-modal'].some((id) => !$(id).hidden);
+    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'fuel-split-modal'].some((id) => !$(id).hidden);
     if (ouverts || notesUI.enEdition()) {
-      if (e.key === 'Escape') { fermerSaisie(); $('dlg-pdf').hidden = true; $('dlg-corbeille').hidden = true; }
+      if (e.key === 'Escape') { fermerSaisie(); $('dlg-pdf').hidden = true; $('dlg-corbeille').hidden = true; $('dlg-divers').hidden = true; }
       return;
     }
     if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
@@ -1280,7 +1413,7 @@ async function demarrer() {
     message(`Polices indisponibles : ${e && e.message ? e.message : e}`, 'erreur');
   }
 
-  try { separer(await stock.toutesLesFiches()); } catch (e) { fiches = []; fdms = []; flyops = []; fuels = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
+  try { separer(await stock.toutesLesFiches()); } catch (e) { fiches = []; fdms = []; flyops = []; fuels = []; pagesVol = []; divers = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
   // PDF gardés qu'aucune fiche ni FDM n'utilise plus (par exemple appli fermée pendant une suppression) : retirés.
   stock.nettoyerLogs().catch(() => {});
   installerVisionneuse({ apresFermeture: () => { $('btn-log').focus(); } });
@@ -1294,6 +1427,7 @@ async function demarrer() {
     { id: 'dlg-carnet', fermer: toucher('carnet-fermer') },
     { id: 'dlg-reglages', fermer: toucher('reglages-fermer') },
     { id: 'dlg-corbeille', fermer: toucher('corbeille-fermer') },
+    { id: 'dlg-divers', fermer: toucher('divers-fermer') },
     { id: 'dlg-pdf', fermer: toucher('pdf-fermer') },
     { id: 'dlg-confirmer', fermer: toucher('confirmer-non') },
     // Choix : son bouton rouge (Fermer / Annuler) ; un choix sans bouton Fermer reste ouvert (il attend une réponse).

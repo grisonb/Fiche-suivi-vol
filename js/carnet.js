@@ -53,8 +53,8 @@ export function etatAcces() {
   return a.teste === sig ? 'ok' : 'a-tester';
 }
 export const accesAutorise = () => etatAcces() === 'ok';
-export const MESSAGE_CLE_REFUSEE = 'Clé refusée : corrige-la dans ⚙ Réglages du Carnet de vol puis touche Tester.';
-export const MESSAGE_A_TESTER = 'Connexion au NAS à tester : ⚙ Réglages du Carnet de vol, puis Tester.';
+export const MESSAGE_CLE_REFUSEE = 'Clé refusée : corrige-la dans ☰ Réglages puis touche Tester.';
+export const MESSAGE_A_TESTER = 'Connexion au NAS à tester : ☰ Réglages, puis Tester.';
 // Clé refusée par le NAS (synchro, missions ou envoi) : plus aucun appel automatique jusqu'au prochain test réussi.
 export function noterCleRefusee() {
   if (!reglagesComplets()) return;

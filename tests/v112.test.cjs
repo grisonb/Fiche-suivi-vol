@@ -77,7 +77,7 @@ const barre = (pg) => pg.evaluate(() => [...document.querySelectorAll('#navigati
     ['visionneuse FLYOPS', async () => { await pg.tap('#btn-flyops'); await pg.waitForSelector('#visionneuse:not([hidden])'); }],
     ['choix FUEL', async () => { await pg.tap('#btn-fuel'); await pg.waitForSelector('#dlg-choix:not([hidden])'); }],
     ['visionneuse FUEL (après le choix)', async () => { await pg.tap('#btn-fuel'); await pg.tap('#choix-boutons button[data-v="depart"]'); await pg.waitForSelector('#visionneuse:not([hidden])'); }],
-    ['Carnet de vol', async () => { await pg.tap('#btn-carnet'); await pg.waitForSelector('#dlg-carnet:not([hidden])'); }],
+    ['Carnet de vol', async () => { await pg.tap('#btn-menu'); await pg.tap('#btn-carnet'); await pg.waitForSelector('#dlg-carnet:not([hidden])'); }],
     ['corbeille', async () => { await pg.tap('#btn-supprimer'); await pg.waitForSelector('#dlg-corbeille:not([hidden])'); }],
     ['confirmation de la corbeille', async () => { await pg.tap('#btn-supprimer'); await pg.tap('#corbeille-saisie'); await pg.waitForSelector('#dlg-confirmer:not([hidden])'); }],
     ['saisie (PAX)', async () => { await pg.$eval('#calque-zones rect[data-cle="pax"]', (r) => r.scrollIntoView({ block: 'center' })); await pg.tap('#calque-zones rect[data-cle="pax"]'); await pg.waitForSelector('#dlg-saisie:not([hidden])'); }],

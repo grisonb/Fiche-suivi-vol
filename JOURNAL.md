@@ -200,3 +200,38 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   son effet habituel ; une fenêtre fermée par son bouton ne laisse aucun appui « perdu ». Une seule entrée d'historique
   ajoutée tant qu'une fenêtre est ouverte (`js/retour.js`). Rien ne change à l'écran sur iPad et PC.
 - Nouveau cache hors ligne.
+
+## v1.13 — 8 décembre 2026
+- F45, F46 : « Import. PDF » et « Carnet de vol » ne sont plus dans la barre (tous appareils) : seulement dans le
+  menu ☰, sans texte entre parenthèses. Carnet de vol reste grisé tant qu'il n'y a pas de fiche.
+- F47 : menu ☰ en liste, une ligne par choix, dans l'ordre Import. PDF, Carnet de vol, PDF à imprimer, Réglages :
+  icône dessinée par l'appli dans un petit carré de couleur douce (vert, violet, bleu, gris), libellé en gras, « › » à
+  droite, trait fin entre les lignes, lignes de 56 px faciles à toucher. « Réglages du Carnet de vol » devient
+  « Réglages » (titre et messages). « Nouvelle journée » à part en bas : bouton rouge doux avec son icône.
+- F48 : fichiers « Order-XXXX.pdf » lus comme les FUEL ; dates et heures lues seulement sur la ligne SCHEDULE (mois
+  en toutes lettres), jamais dans l'en-tête (date américaine mois/jour).
+- F49 : GENERAL DECLARATION (GENDEC) : 1 page = 1 étape (date, départ, arrivée lus sur la page, rien d'autre). Chaque
+  page va sur la fiche de même date, même départ, même arrivée ; deux fois la même étape ce jour-là : dans l'ordre des
+  fiches ; pas encore de fiche : la page est gardée et rattachée quand le log arrive. Bouton « GENDEC » (orange) : la
+  page de l'étape dans la visionneuse (pincement, Partager, Fermer). Partager envoie cette page seule, nommée
+  « GENDEC XXXX-YYYY JJ-MM-AAAA.pdf ». Nouvelle GENDEC pour la même étape : remplace l'ancienne après une confirmation
+  simple ; la même déjà importée : « Déjà importé ». Rien n'est reporté sur la fiche.
+- F51 : CREW MANIFEST (CREW) : même principe que la GENDEC, bouton « CREW » (vert), fichier « CREW XXXX-YYYY
+  JJ-MM-AAAA.pdf ». Le type est reconnu par le TITRE de la page (« CREW MANIFEST » / « GENERAL DECLARATION »), jamais
+  par le pied de page. Aucun nom, numéro de passeport ou date de naissance n'est lu ni gardé hors du PDF.
+- F50 : DIVERS : tout autre PDF est accepté (un fichier qui n'est pas un PDF reste refusé) et visible sur toutes les
+  étapes, y compris les fiches importées plus tard. Bouton « DIVERS » (gris) : liste par nom d'origine ; toucher un nom
+  l'ouvre dans la visionneuse (Partager, Fermer). Petite corbeille par ligne : « Pour cette étape seulement » (masqué
+  sur cette fiche) / « Pour toutes les étapes » (supprimé partout, autres appareils compris) / « Fermer » ; masqué sur
+  toutes les étapes = supprimé. Bouton grisé si la liste est vide pour l'étape.
+- Barre (maquette v3) : version, voyant, ‹ Étape N / M ›, LOG, FDM, CREW, FLYOPS, FUEL, GENDEC, DIVERS, corbeille, ☰.
+  iPad paysage : 1 ligne. iPad portrait et téléphone : 2 lignes (ligne 1 : version, voyant, ‹ Étape › à gauche,
+  corbeille et ☰ à droite ; ligne 2 : les 7 documents qui se partagent la largeur, plus étroits mais lisibles à
+  360 px). Chaque document est grisé s'il n'y a rien pour l'étape affichée. Sur le téléphone, un message éventuel
+  s'affiche sous la barre, comme avant.
+- Touche retour (F44) : ferme aussi la liste DIVERS, la question de suppression et la visionneuse GENDEC / CREW.
+- GENDEC, CREW et DIVERS : gardés hors ligne, synchronisés par le NAS (sans rien changer sur le NAS), effacés par
+  Nouvelle journée.
+- Synchro : l'état de la file d'attente est relu et écrit d'un seul tenant ; une modification ou une suppression faite
+  pendant qu'un tour de synchro attend le NAS n'est plus perdue (vue en test : suppression DIVERS « toutes les étapes »).
+- Nouveau cache hors ligne.

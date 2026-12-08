@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import * as PDFLib from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { lireElementsPdf } from '../js/analyse.js';
-import { typePdf, lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, horairesFiche } from '../js/documents.js';
+import { typePdf, lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, horairesFiche, lirePagesVol, idPageVol } from '../js/documents.js';
 
 const req = createRequire(import.meta.url);
 const { fabriquerFlyops, fabriquerFuel } = req('./faux-docs.cjs');
@@ -87,5 +87,25 @@ verif('Arrivée le lendemain (ETA avant l’ETD)', horairesFiche(F('z', '11/03/2
 verif('Sans ETA : ETD + temps de vol', horairesFiche({ date: '11/03/2030', etd: '0830', tempsVol: '0.8' }).arrivee - horairesFiche({ date: '11/03/2030', etd: '0830' }).depart, 48);
 verif('Plus de 3 h d’écart : rien', fuelsPour(F('g', '11/03/2030', 'PPPP', 'QQQQ', '1200', '1300'), 'depart', cinq).length, 0);
 
-console.log(ko ? `\n${ko} échec(s)` : '\nTous les tests FLYOPS / FUEL sont OK');
+// 5. v1.13 (F48) : « Order-XXXX.pdf » : même format que FUEL ; la date américaine de l'en-tête n'est jamais lue.
+const order = await lire(await fabriquerFuel(PDFLib, { oaci: 'QQQQ', enteteUs: '3/11/2030', eta: 'March 11, 2030 0915', etd: 'March 11, 2030 1000' }));
+const uo = lireFuel(order);
+verif('Order (en-tête « ETA 3/11/2030 ») : FUEL, dates du SCHEDULE', [typePdf(order), uo.oaci, uo.eta, uo.etd], ['fuel', 'QQQQ', '2030-03-11T09:15', '2030-03-11T10:00']);
+const order2 = lireFuel(await lire(await fabriquerFuel(PDFLib, { oaci: 'QQQQ', enteteUs: '12/3/2030', eta: 'March 11, 2030 0915' })));
+verif('Order (en-tête « ETA 12/3/2030 ») : rien pris dans l’en-tête', [order2.eta, order2.etd], ['2030-03-11T09:15', '']);
+
+// 6. v1.13 (F49, F51) : GENDEC et CREW MANIFEST : une page = une étape ; le titre décide (le pied « GenDec » jamais).
+const { fabriquerGendec, fabriquerCrew } = req('./faux-vol.cjs');
+const g1 = await lire(await fabriquerGendec(PDFLib, [{ date: '11/03/2030', dep: 'PPPP', arr: 'QQQQ' }]));
+verif('GENDEC 1 page : type et étape', [typePdf(g1), lirePagesVol(g1)], ['gendec', [{ page: 1, type: 'gendec', date: '11/03/2030', dep: 'PPPP', arr: 'QQQQ' }]]);
+const g2 = await lire(await fabriquerGendec(PDFLib, [{ date: '11/03/2030', dep: 'PPPP', arr: 'QQQQ' }, { date: '11/03/2030', dep: 'QQQQ', arr: 'PPPP' }]));
+verif('GENDEC 2 pages : deux étapes', lirePagesVol(g2).map((x) => `${x.page}:${x.type}:${x.dep}-${x.arr}`), ['1:gendec:PPPP-QQQQ', '2:gendec:QQQQ-PPPP']);
+const c2 = await lire(await fabriquerCrew(PDFLib, [{ date: '10/03/2030', dep: 'TTTT', arr: 'PPPP' }, { date: '11/03/2030', dep: 'PPPP', arr: 'QQQQ' }]));
+verif('CREW 2 pages : type CREW (pas GENDEC malgré « GenDec » en pied), deux étapes', [typePdf(c2), lirePagesVol(c2).map((x) => `${x.page}:${x.type}:${x.date}:${x.dep}-${x.arr}`)],
+  ['crew', ['1:crew:10/03/2030:TTTT-PPPP', '2:crew:11/03/2030:PPPP-QQQQ']]);
+verif('Rien d’autre n’est lu sur la page (ni nom, ni passeport, ni naissance)', Object.keys(lirePagesVol(c2)[0]).sort(), ['arr', 'date', 'dep', 'page', 'type']);
+verif('Identifiant de page', idPageVol('crew', lirePagesVol(c2)[1], 1), 'crew-20300311-PPPP-QQQQ-1');
+verif('PDF quelconque : DIVERS (null)', typePdf(await lire(await autre.save())), null);
+
+console.log(ko ? `\n${ko} échec(s)` : '\nTous les tests FLYOPS / FUEL / Order / GENDEC / CREW sont OK');
 process.exit(ko ? 1 : 0);

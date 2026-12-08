@@ -35,6 +35,7 @@ async function fabriquerFlyops(PDFLib, o) {
 }
 
 // Ordre de carburant. o = { oaci, nom: 'VILLE FICTIVE', eta: 'March 10, 2030 1630' | '', etd: '…' | '', suivante: 'QQQQ',
+//   enteteUs: '3/11/2030' (date américaine dans l'en-tête, comme les « Order »),
 //   modele: 1 (« Please release JET FUEL », ETD sur la ligne sous ETA) | 2 (autre fournisseur, autre mise en page) }
 async function fabriquerFuel(PDFLib, o) {
   const { PDFDocument, StandardFonts } = PDFLib;
@@ -44,7 +45,8 @@ async function fabriquerFuel(PDFLib, o) {
   const p = d.addPage([612, 792]);
   if ((o.modele || 1) === 1) {
     t(p, 'Order 000001', 454.8, 738);
-    t(p, `ESSAI - New FO000001 for ${o.oaci} - A/C #FAKE1`, 99.3, 680.9);
+    // v1.13 (F48) : fichier « Order-XXXX.pdf » : date américaine dans l'en-tête (mois/jour), jamais lue.
+    t(p, `ESSAI - New FO000001 for ${o.oaci}${o.enteteUs ? ` - ETA ${o.enteteUs}` : ''} - A/C #FAKE1`, 99.3, 680.9);
     t(p, 'FUELER:', 65, 642.9); t(p, 'FOURNISSEUR FICTIF', 119, 642.9); t(p, 'FROM:', 308, 642.9); t(p, 'FUEL OPS', 389, 642.9);
     t(p, 'Please release JET FUEL for the following customer on the:', 65, 484.9);
     t(p, 'CUSTOMER:', 65, 432.9); t(p, 'CLIENT FICTIF 00000', 173, 432.9);

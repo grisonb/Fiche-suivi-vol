@@ -10,10 +10,12 @@ const RE_FDM_DATE = /Date\s+du\s+Vol\s*:\s*\d{2}\/\d{2}\/\d{4}/i;
 const RE_LOG = /\b[A-Z]{4}\s*[—–-]+\s*[A-Z]{4}\s*\([^)]*\d{4}\)\s*in\b/;
 const texteDe = (elements) => lignes(elements.map((e) => ({ ...e, str: String(e.str) }))).map((l) => l.texte).join('\n');
 
-// 'fdm' | 'flyops' | 'fuel' | 'log' | null
+// 'fdm' | 'crew' | 'gendec' | 'flyops' | 'fuel' | 'log' | null (null = DIVERS depuis la v1.13)
 export function typePdf(elements) {
   const t = texteDe(elements);
   if (RE_FDM_TITRE.test(t) && RE_FDM_DATE.test(t)) return 'fdm';
+  const pv = lirePagesVol(elements);
+  if (pv.length) return pv[0].type;
   if (/FLIGHT\s+CONFIRMATION/i.test(t) && /Book\s+number\s*:/i.test(t) && /SCHEDULE/i.test(t)) return 'flyops';
   const f = lireFuel(elements);
   if (f) return 'fuel';
@@ -62,7 +64,11 @@ export const idFlyops = (book) => `flyops-${String(book).replace(/[^A-Za-z0-9_-]
 // Ordre de carburant : escale (code OACI de « LOCATION »), ETA et ETD (« March 4, 2030 1630 - GMT »).
 // Reconnu par ces trois repères (n'importe quel fournisseur) : LOCATION avec un code OACI, au moins une heure ETA ou
 // ETD datée, et le mot FUEL. { oaci, oacis, eta: 'AAAA-MM-JJTHH:MM' | '', etd: … } ou null.
-function dateHeure(texte, lib) {
+function dateHeure(texteComplet, lib) {
+  // v1.13 (F48) : heures lues dans la partie SCHEDULE (mois en toutes lettres), jamais dans l'en-tête (« ETA 3/11/2030 »,
+  // date à l'américaine).
+  const i = texteComplet.search(/\bSCHEDULE\b/i);
+  const texte = i >= 0 ? texteComplet.slice(i) : texteComplet;
   const re = new RegExp(`\\b${lib}\\s*:\\s*([^\\n]*)`, 'i');
   const m = re.exec(texte);
   if (!m) return '';
@@ -143,3 +149,29 @@ export function etapesProches(u, fiches) {
 }
 // « 10/12 16:30 »
 export const texteHeure = (iso) => { const m = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})$/.exec(iso || ''); return m ? `${m[2]}/${m[1]} ${m[3]}` : ''; };
+
+// ---------- v1.13 (F49, F51) : GENDEC et CREW MANIFEST, une page = une étape ----------
+// Type reconnu au TITRE de chaque page : « CREW MANIFEST » → crew, « GENERAL DECLARATION » → gendec (le pied de page
+// « GenDec » des deux types n'est jamais utilisé). Seuls la date, le départ et l'arrivée sont lus ; rien d'autre (aucun
+// nom, aucun passeport) : le PDF reste tel quel. [{ page (1…n), type, date 'JJ/MM/AAAA', dep, arr }] ou [].
+export function lirePagesVol(elements) {
+  const pages = [...new Set(elements.map((e) => e.page))].sort((a, b) => a - b);
+  const out = [];
+  for (const p of pages) {
+    const ls = lignes(elements.filter((e) => e.page === p).map((e) => ({ ...e, str: String(e.str) })).filter((e) => e.str.trim()));
+    const titres = ls.map((l) => l.texte.trim());
+    const type = titres.some((t) => /^CREW\s+MANIFEST\b/i.test(t)) ? 'crew'
+      : titres.some((t) => /^GENERAL\s+DECLARATION\b/i.test(t)) ? 'gendec' : null;
+    if (!type) continue;
+    const t = titres.join('\n');
+    const d = /Date(?:\s+of\s+flight)?\s*\((?:DD\/MM\/YYYY|Day\/Month\/Year)\)[\s.:]*(\d{2})\/(\d{2})\/(\d{4})/i.exec(t);
+    const dep = /Departure\s+from[\s.:]*[^()\n]*\(([A-Z]{4})\)/i.exec(t);
+    const arr = /Arrival\s+at[\s.:]*[^()\n]*\(([A-Z]{4})\)/i.exec(t);
+    if (!d || !dep || !arr) continue;
+    out.push({ page: p, type, date: `${d[1]}/${d[2]}/${d[3]}`, dep: dep[1], arr: arr[1] });
+  }
+  // Un seul type par fichier (le premier trouvé) : un PDF mélangé n'est pas « deviné ».
+  return out.filter((x) => x.type === (out[0] && out[0].type));
+}
+// Identifiant d'une page rangée : « gendec-AAAAMMJJ-DEP-ARR-n » (n = 1re, 2e… même étape le même jour).
+export const idPageVol = (type, x, n) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(x.date); return `${type}-${m[3]}${m[2]}${m[1]}-${x.dep}-${x.arr}-${n}`; };

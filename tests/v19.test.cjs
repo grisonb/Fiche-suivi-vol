@@ -17,7 +17,7 @@ const verif = (nom, obtenu, attendu) => {
 const vrai = (nom, cond, detail = '') => verif(nom + (detail ? ` [${detail}]` : ''), !!cond, true);
 const UA_IPAD = 'Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1';
 const IPAD = { viewport: { width: 1080, height: 810 }, deviceScaleFactor: 2, hasTouch: true, userAgent: UA_IPAD };
-const MSG_REFUS = 'Clé refusée : corrige-la dans ⚙ Réglages du Carnet de vol puis touche Tester.';
+const MSG_REFUS = 'Clé refusée : corrige-la dans ☰ Réglages puis touche Tester.';
 
 const textes = (pg) => pg.evaluate(() => {
   const r = {};
@@ -164,7 +164,7 @@ const appels = () => FAUX_NAS.requetes.length + FAUX_SYNC.requetes.length;
   verif('Clé modifiée sans Tester : voyant « à tester », aucun appel au NAS', [await voyant(pA), appels() - avant], ['a-tester', 0]);
   await pA.tap('#btn-carnet');
   await pA.waitForSelector('#dlg-carnet:not([hidden])');
-  verif('Clé modifiée sans Tester : Envoyer au Carnet grisé, message « à tester »', [await pA.isDisabled('#carnet-envoyer'), await pA.textContent('#carnet-etat')], [true, 'Connexion au NAS à tester : ⚙ Réglages du Carnet de vol, puis Tester.']);
+  verif('Clé modifiée sans Tester : Envoyer au Carnet grisé, message « à tester »', [await pA.isDisabled('#carnet-envoyer'), await pA.textContent('#carnet-etat')], [true, 'Connexion au NAS à tester : ☰ Réglages, puis Tester.']);
   await pA.tap('#carnet-fermer');
   verif('Clé modifiée sans Tester : toujours aucun appel (volet Carnet ouvert)', appels() - avant, 0);
   r = await tester(pA, NAS, CLE0);

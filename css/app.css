@@ -379,30 +379,86 @@ html { background: var(--fond); }
 /* F42 (solution B) : téléphone en portrait : « Import. » et « Carnet » (libellés courts) pour garder la barre sur 2 lignes. */
 @media (max-width: 620px) { .navigation .suite-libelle { display: none; } }
 
-/* ---------- v1.11 ---------- */
-/* F43 : téléphone en portrait (≤ 620 px) : barre sur 2 lignes. Ligne 1 : version, voyant, ‹ Étape N / M ›, puis
-   corbeille et ☰ tout à droite. Ligne 2 : Import., LOG, FDM, FLYOPS, FUEL, Carnet sur une seule ligne (boutons qui
-   se partagent la largeur). Le message reste dessous, comme avant. iPad et PC inchangés. */
-@media (max-width: 620px) {
-  .navigation { flex-wrap: wrap; column-gap: 4px; row-gap: 5px; }
+/* ---------- v1.13 ---------- */
+/* Barre (maquette v3) : version, voyant, ‹ Étape N / M ›, LOG, FDM, CREW, FLYOPS, FUEL, GENDEC, DIVERS, corbeille, ☰.
+   iPad paysage : une ligne. iPad portrait et téléphone (≤ 960 px) : 2 lignes. Ligne 1 : version, voyant, ‹ Étape ›
+   à gauche, corbeille et ☰ tout à droite. Ligne 2 : les 7 boutons de documents, qui se partagent la largeur. */
+.navigation .bouton-crew { color: #16803d; border-color: #16803d; background: #dcf5e4; }
+.navigation .bouton-gendec { color: #be5000; border-color: #be5000; background: #ffead6; }
+.navigation .bouton-divers { color: #5a606e; border-color: #5a606e; background: #eaecf1; }
+@media (max-width: 960px) {
+  .navigation { flex-wrap: wrap; column-gap: 5px; row-gap: 6px; }
   .navigation > .version { order: 1; }
   .navigation > .voyant-synchro { order: 2; }
   .navigation > #btn-prec { order: 3; }
   .navigation > .indication { order: 4; }
   .navigation > #btn-suiv { order: 5; }
-  .navigation > .corbeille, .navigation .message:not([hidden]) ~ .corbeille { order: 6; margin-left: auto; }
-  .navigation > .menu-conteneur { order: 7; }
-  .navigation::after { content: ""; order: 8; flex: 0 0 100%; height: 0; }
-  .navigation > #btn-importer { order: 11; }
-  .navigation > #btn-log { order: 12; }
-  .navigation > #btn-fdm { order: 13; }
+  .navigation > #btn-coller, .navigation > #btn-coller-toutes { order: 6; }
+  .navigation > .message { order: 7; flex: 1 1 0; min-width: 40px; }
+  .navigation > .corbeille, .navigation .message:not([hidden]) ~ .corbeille { order: 8; margin-left: auto; }
+  .navigation > .menu-conteneur { order: 9; }
+  .navigation::after { content: ""; order: 10; flex: 0 0 100%; height: 0; }
+  .navigation > #btn-log { order: 11; }
+  .navigation > #btn-fdm { order: 12; }
+  .navigation > #btn-crew { order: 13; }
   .navigation > #btn-flyops { order: 14; }
   .navigation > #btn-fuel { order: 15; }
-  .navigation > #btn-carnet { order: 16; }
-  .navigation > #btn-importer, .navigation > #btn-log, .navigation > #btn-fdm, .navigation > #btn-flyops,
-  .navigation > #btn-fuel, .navigation > #btn-carnet {
-    flex: 1 1 auto; min-width: 0; padding: 4px 3px; font-size: 13.5px; min-height: 42px; justify-content: center; text-align: center;
+  .navigation > #btn-gendec { order: 16; }
+  .navigation > #btn-divers { order: 17; }
+  .navigation > #btn-log, .navigation > #btn-fdm, .navigation > #btn-crew, .navigation > #btn-flyops,
+  .navigation > #btn-fuel, .navigation > #btn-gendec, .navigation > #btn-divers {
+    flex: 1 1 auto; min-width: 0; justify-content: center; text-align: center;
   }
-  .navigation > #btn-coller, .navigation > #btn-coller-toutes { order: 17; }
-  .navigation > .message { order: 20; }
+}
+/* Téléphone (≤ 620 px, 360 px compris) : boutons plus étroits mais lisibles ; un message éventuel passe dessous. */
+@media (max-width: 620px) {
+  .navigation { column-gap: 4px; row-gap: 5px; }
+  .navigation > .message { order: 20; flex: 1 1 100%; }
+  .navigation > #btn-coller, .navigation > #btn-coller-toutes { order: 19; }
+  .navigation > #btn-log, .navigation > #btn-fdm, .navigation > #btn-crew, .navigation > #btn-flyops,
+  .navigation > #btn-fuel, .navigation > #btn-gendec, .navigation > #btn-divers {
+    padding: 4px 2px; font-size: 12.5px; min-height: 40px; overflow: hidden; text-overflow: clip;
+  }
+}
+@media (max-width: 380px) {
+  .navigation { column-gap: 3px; padding-left: 4px; padding-right: 4px; }
+  .navigation > #btn-log, .navigation > #btn-fdm, .navigation > #btn-crew, .navigation > #btn-flyops,
+  .navigation > #btn-fuel, .navigation > #btn-gendec, .navigation > #btn-divers { font-size: 12px; padding: 4px 1px; }
+}
+
+/* F47 : menu ☰ en liste : icône dessinée dans un petit carré coloré, libellé en gras, « › » à droite, trait fin
+   entre les lignes ; « Nouvelle journée » à part en bas, bouton rouge doux. Lignes faciles à toucher. */
+.menu { min-width: 300px; padding: 6px 8px 8px; }
+.menu .menu-choix {
+  gap: 14px; min-height: 56px; padding: 8px 8px; border-radius: 0; font-size: 17px; font-weight: 700; color: #1d2333;
+  border-bottom: 1px solid #e4e7ee; -webkit-user-select: none; user-select: none;
+}
+.menu .menu-choix:active { background: #f2f5fb; }
+.menu .menu-libelle { flex: 1 1 auto; }
+.menu .menu-choix:not(.menu-nouvelle)::after { content: "›"; font-size: 26px; font-weight: 400; line-height: 1; color: #9aa1b3; padding: 0 2px 3px; }
+.menu-icone { flex: none; width: 38px; height: 38px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }
+.menu-icone svg { display: block; }
+.menu-icone-import { color: #16803d; background: #dcf5e4; }
+.menu-icone-carnet { color: #5b0a91; background: #f0e4fa; }
+.menu-icone-pdf { color: #0b2a8a; background: #dee8ff; }
+.menu-icone-reglages { color: #5a606e; background: #eaecf1; }
+.menu .menu-choix.menu-nouvelle {
+  margin-top: 12px; border: 1.5px solid #e00000; border-radius: 12px; background: #ffe8e8; color: #e00000; justify-content: center;
+}
+.menu .menu-nouvelle .menu-libelle { flex: 0 1 auto; }
+.menu-icone-nouvelle { color: #e00000; background: transparent; width: 26px; }
+.menu .menu-choix:disabled { opacity: .4; }
+
+/* F50 : liste DIVERS : nom d'origine (toucher = ouvrir) et petite corbeille par ligne. */
+.dialogue-divers { width: min(520px, 94vw); max-height: calc(var(--vv-hauteur, 100vh) - 24px); overflow: auto; }
+.divers-liste { list-style: none; margin: 0 0 14px; padding: 0; }
+.divers-liste li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #e4e7ee; }
+.divers-ouvrir {
+  flex: 1 1 auto; min-width: 0; min-height: 52px; padding: 8px 6px; border: 0; background: transparent; text-align: left;
+  font: inherit; font-size: 17px; font-weight: 600; color: #1d2333; overflow-wrap: anywhere; cursor: pointer;
+}
+.divers-ouvrir:active { background: #f2f5fb; }
+.divers-supprimer {
+  flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  border: 1px solid #e00000; border-radius: 10px; background: #ffe8e8; color: #e00000; cursor: pointer;
 }

@@ -54,9 +54,12 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   (`lireFlyops`) et FUEL (`lireFuel`), rattachement des FUEL aux étapes (`fuelsPour`, ±3 h). `js/fdm.js` : lecture
   de la FDM et valeurs reportées (numéro, étape, copilote, indicatif ; drapeaux `fdmManuel`, `etapeSource`,
   `indicatifSource`, `carnet.copiManuel`). FDM, FLYOPS et FUEL sont des enregistrements du magasin `fiches` avec
-  `type` ('fdm', 'flyops', 'fuel'), PDF dans `logs` (champ `log`) : la synchro et Nouvelle journée les traitent comme
-  des fiches ; `separer()` (app.js) les range dans des listes à part. Aucune vraie FDM / FLYOPS / FUEL dans le
-  dépôt : faux PDF fabriqués par `tests/fausse-fdm.cjs` et `tests/faux-docs.cjs`.
+  `type` ('fdm', 'flyops', 'fuel' ; v1.13 : 'gendec', 'crew', 'divers'), PDF dans `logs` (champ `log`) : la synchro et
+  Nouvelle journée les traitent comme des fiches ; `separer()` (app.js) les range dans des listes à part. GENDEC /
+  CREW : un enregistrement par page (`lirePagesVol`, `idPageVol` dans `documents.js`) = PDF d'une seule page, rattaché
+  par date + départ + arrivée + rang (`pageVolDe`). DIVERS : `masques` = fiches où il est caché (`diversDe`). Aucune
+  vraie FDM / FLYOPS / FUEL / Order / GENDEC / crew manifest dans le dépôt : faux PDF fabriqués par
+  `tests/fausse-fdm.cjs`, `tests/faux-docs.cjs` et `tests/faux-vol.cjs`.
 - `js/retour.js` (v1.12) : touche / geste retour = Fermer de la fenêtre du dessus (une entrée d'historique « garde »
   tant qu'une fenêtre est ouverte, suivie par l'attribut `hidden` ; `dataset.retourGarde` pour les tests). Toute
   nouvelle fenêtre doit être ajoutée à la liste d'`installerRetour` dans `app.js`.
@@ -79,13 +82,14 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   fenêtre Carnet fermée après envoi, boutons Fermer rouges ; captures `f26-*`, `f27-*`, `f28-*`.
 - `outils/nodew.sh tests/v19.test.cjs` : bouton Tester (4 messages), clé refusée puis 31 min simulées sans aucun appel
   (horloge Playwright), retest obligatoire, migration v1.8, marque « envoyé » gardée (F30) ; captures `v19-*`.
-- `node tests/fdm.test.mjs` et `node tests/documents.test.mjs` : lecteurs FDM, FLYOPS, FUEL sur de faux PDF.
+- `node tests/fdm.test.mjs` et `node tests/documents.test.mjs` : lecteurs FDM, FLYOPS, FUEL, Order, GENDEC, CREW sur de faux PDF.
 - `outils/nodew.sh tests/v110.test.cjs` : F32 à F42 (case FDM, centres PAX/étape mesurés à l'écran et dans le PDF,
   corbeille, FDM, Actualiser, Partager, FLYOPS, FUEL, synchro vers un 2e appareil, Nouvelle journée, barre en
   portrait iPad et téléphones) ; captures `v110-*`.
-- `outils/nodew.sh tests/v111.test.cjs [dossier de la v1.10]` : test court de la barre du téléphone en portrait (360 et
-  412 px, 2 lignes, chaque bouton ouvre sa fenêtre) ; iPad comparé à la v1.10 si son dossier est donné.
 - `outils/nodew.sh tests/v112.test.cjs [dossier de la v1.11]` : test court de la touche retour (chaque fenêtre,
   fenêtres empilées, aucun appui perdu) ; barre comparée à la v1.11 si son dossier est donné.
+- `outils/nodew.sh tests/v113.test.cjs` : test ciblé de la v1.13 (menu, Order, GENDEC, CREW, DIVERS, remplacement,
+  barre iPad paysage / portrait / téléphone 360 et 412, touche retour, synchro vers un 2e appareil, non-régression
+  rapide) ; captures `v113-*`.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

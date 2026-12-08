@@ -6,12 +6,15 @@ puis produit un PDF A4 paysage à imprimer (2 fiches par feuille).
 Tout se passe sur l'appareil. Fonctionne hors ligne une fois ajoutée à l'écran d'accueil
 (Safari → Partager → « Sur l'écran d'accueil »).
 
-## Documents importés (v1.10)
-« Import. PDF » accepte, ensemble et dans n'importe quel ordre : logs de nav, fiches de mission (FDM), confirmations
-FLYOPS et ordres de carburant FUEL (reconnus par leur texte). Boutons LOG, FDM, FLYOPS et FUEL : le PDF d'origine
-dans l'appli (pincement pour zoomer, « Partager » pour l'envoyer ailleurs). La FDM remplit le numéro de FDM,
-le numéro d'étape, l'indicatif et le copilote du Carnet ; FLYOPS et FUEL ne remplissent rien. Ces PDF restent sur
-l'appareil et ne partent que vers **votre** NAS par la synchro.
+## Documents importés (v1.13)
+Menu ☰ → « Import. PDF » accepte, ensemble et dans n'importe quel ordre : logs de nav, fiches de mission (FDM),
+confirmations FLYOPS, ordres de carburant FUEL (et « Order »), General Declarations (GENDEC), crew manifests (CREW)
+et tout autre PDF (DIVERS) ; un fichier qui n'est pas un PDF est refusé. Boutons LOG, FDM, CREW, FLYOPS, FUEL,
+GENDEC et DIVERS : le PDF dans l'appli (pincement pour zoomer, « Partager » pour l'envoyer ailleurs), grisés s'il n'y
+a rien pour l'étape. GENDEC et CREW : une page par étape (même date, même départ, même arrivée), partagée seule.
+DIVERS : visibles sur toutes les étapes, supprimables pour une étape ou pour toutes. La FDM remplit le numéro de FDM,
+le numéro d'étape, l'indicatif et le copilote du Carnet ; les autres documents ne remplissent rien. Ces PDF restent
+sur l'appareil et ne partent que vers **votre** NAS par la synchro.
 
 ## Envois réseau : le Carnet de vol et la synchro des fiches
 L'application n'envoie **rien** sur le réseau, sauf vers **votre** NAS, dans deux cas : le volet « Carnet de vol »
@@ -26,7 +29,7 @@ et la synchro des fiches entre vos appareils.
   les autres appareils. La modification la plus récente l'emporte, fiche par fiche ; suppressions et « Nouvelle
   journée » suivies. Hors ligne ou NAS éteint, tout reste sur l'appareil et part plus tard. Voyant à côté de la
   version : vert (à jour), orange (en attente), rouge (NAS injoignable ou refus).
-- L'adresse du NAS et la clé se saisissent dans les réglages (menu ☰ → ⚙) et restent sur l'appareil (jamais dans le dépôt).
+- L'adresse du NAS et la clé se saisissent dans les réglages (menu ☰ → Réglages) et restent sur l'appareil (jamais dans le dépôt).
 - Bouton « Tester » des réglages : un seul appel au NAS pour vérifier l'adresse et la clé. Envoi, liste des missions et
   synchro ne partent qu'après un test réussi sur l'appareil (à refaire si l'adresse ou la clé change). Si le NAS refuse
   la clé, l'appareil arrête tout appel automatique (voyant rouge) jusqu'au prochain « Tester » réussi.

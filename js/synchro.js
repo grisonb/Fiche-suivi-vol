@@ -23,6 +23,9 @@ function lireEtat() {
   try { return { ...etatVide(), ...JSON.parse(localStorage.getItem(CLE_ETAT) || '{}') }; } catch (_) { return etatVide(); }
 }
 function ecrireEtat(e) { try { localStorage.setItem(CLE_ETAT, JSON.stringify(e)); } catch (_) { /* plein : rien */ } }
+// v1.13 : lecture + modification + écriture d'un seul tenant (sans « await » entre les deux) : une modification ou une
+// suppression notée par l'appli pendant qu'un tour de synchro attend le NAS n'est plus écrasée par une copie ancienne.
+function modifierEtat(fn) { const e = lireEtat(); fn(e); ecrireEtat(e); return e; }
 
 let ctx = null; // { apresDistant(bilan), message(texte, genre, duree), voyant(etat, texte) }
 let minuterie = 0;
@@ -182,12 +185,9 @@ async function unTour() {
   if (navigator.onLine === false) { voyant('injoignable'); planifier(REESSAI_MS); return; }
   // Première synchro de cet appareil : toutes ses fiches sont à envoyer (le NAS garde la plus récente).
   if (!e.init) {
-    for (const f of await stock.toutesLesFiches()) {
-      if (!f.maj) { f.maj = f.cree || 1; await stock.enregistrerFiche(f); }
-      e.attente[f.id] = f.maj;
-    }
-    e.init = true;
-    ecrireEtat(e);
+    const toutes = await stock.toutesLesFiches();
+    for (const f of toutes) if (!f.maj) { f.maj = f.cree || 1; await stock.enregistrerFiche(f); }
+    e = modifierEtat((x) => { for (const f of toutes) if (!x.attente[f.id]) x.attente[f.id] = f.maj; x.init = true; });
   }
   voyant(enAttente(e) ? 'attente' : voyantActuel || 'attente');
   const bilan = { remplacees: [], supprimees: 0, recues: 0 };
@@ -195,11 +195,12 @@ async function unTour() {
     e = lireEtat();
     // 1. PDF des fiches à envoyer : une seule fois chacun
     const fiches = [];
+    const absentes = [];
     for (const id of Object.keys(e.attente).slice(0, PAR_ENVOI)) {
       const f = await stock.lireFiche(id).catch(() => null);
-      if (f) fiches.push(f); else { delete e.attente[id]; }
+      if (f) fiches.push(f); else absentes.push([id, e.attente[id]]);
     }
-    ecrireEtat(e);
+    modifierEtat((x) => { for (const [id, m] of absentes) if (x.attente[id] === m) delete x.attente[id]; });
     const cles = [...new Set(fiches.map((f) => f.log).filter((c) => c && !e.pdfEnvoyes[c]))];
     if (cles.length) {
       const p = await appeler('pdf-presents', { corps: JSON.stringify({ cles }), entetes: { 'Content-Type': 'application/json' } });
@@ -211,7 +212,7 @@ async function unTour() {
           if (r.absent) continue;
           if (!r.ok) return echec(r);
         }
-        const e2 = lireEtat(); e2.pdfEnvoyes[c] = true; ecrireEtat(e2);
+        modifierEtat((x) => { x.pdfEnvoyes[c] = true; });
       }
     }
     // 2. Fiches modifiées, suppressions, nouvelle journée
@@ -231,18 +232,15 @@ async function unTour() {
     if (!r.d) return echec(r);
     derniereErreur = '';
     // 3. Ce qui est parti sort de la file (sauf si la fiche a encore changé entre-temps)
-    e = lireEtat();
-    for (const m of modifs) {
-      if (m.supprime) { if (e.supprimes[m.id] === m.maj) delete e.supprimes[m.id]; } else if (e.attente[m.id] === m.maj) delete e.attente[m.id];
-    }
-    if (journee && e.journee === journee) e.journee = 0;
-    ecrireEtat(e);
+    modifierEtat((x) => {
+      for (const m of modifs) {
+        if (m.supprime) { if (x.supprimes[m.id] === m.maj) delete x.supprimes[m.id]; } else if (x.attente[m.id] === m.maj) delete x.attente[m.id];
+      }
+      if (journee && x.journee === journee) x.journee = 0;
+    });
     // 4. Changements venus des autres appareils
     await appliquer([...r.d.elements, ...(r.d.remplacees || [])], r.d, bilan);
-    e = lireEtat();
-    e.curseur = r.d.curseur;
-    e.derniere = new Date().toISOString();
-    ecrireEtat(e);
+    e = modifierEtat((x) => { x.curseur = r.d.curseur; x.derniere = new Date().toISOString(); });
     if (!r.d.suite && !enAttente(e)) break;
   }
   // 5. PDF des fiches reçues, pas encore sur cet appareil
@@ -251,7 +249,7 @@ async function unTour() {
   for (const f of await stock.toutesLesFiches()) if (f.log && !garde.has(f.log)) manque.add(f.log);
   for (const c of manque) {
     const t = await telechargerPdf(c);
-    if (t.ok) { const e2 = lireEtat(); e2.pdfEnvoyes[c] = true; ecrireEtat(e2); bilan.recues++; }
+    if (t.ok) { modifierEtat((x) => { x.pdfEnvoyes[c] = true; }); bilan.recues++; }
     else if (t.injoignable) return echec(t);
   }
   if (bilan.recues || bilan.supprimees || bilan.remplacees.length) {
@@ -272,21 +270,22 @@ export function envoiPlusRecent(local, recue) {
 }
 
 async function appliquer(elements, rep, bilan) {
-  const e = lireEtat();
   const vus = new Set();
   for (const el of elements) {
     if (vus.has(el.id + ':' + el.rev)) continue;
     vus.add(el.id + ':' + el.rev);
     const local = await stock.lireFiche(el.id).catch(() => null);
+    let e = lireEtat(); // relu à chaque élément (v1.13) : ce que l'appli a noté entre-temps compte
     const pendant = e.attente[el.id] || e.supprimes[el.id] || 0;
     if (pendant && pendant > el.maj) continue; // modification locale plus récente : c'est elle qui part
     if (el.supprime) {
-      delete e.supprimes[el.id];
-      if (local) { delete e.attente[el.id]; await stock.supprimerFiche(el.id); bilan.supprimees++; }
+      modifierEtat((x) => { delete x.supprimes[el.id]; if (local) delete x.attente[el.id]; });
+      if (local) { await stock.supprimerFiche(el.id); bilan.supprimees++; }
       continue;
     }
-    delete e.supprimes[el.id]; // version plus récente venue d'ailleurs : la suppression locale, plus ancienne, est abandonnée
-    if (local && (local.maj || 0) >= el.maj) { if (e.attente[el.id] === local.maj && local.maj === el.maj) delete e.attente[el.id]; continue; }
+    // version plus récente venue d'ailleurs : la suppression locale, plus ancienne, est abandonnée
+    e = modifierEtat((x) => { if (x.supprimes[el.id] === e.supprimes[el.id]) delete x.supprimes[el.id]; });
+    if (local && (local.maj || 0) >= el.maj) { if (e.attente[el.id] === local.maj && local.maj === el.maj) modifierEtat((x) => { if (x.attente[el.id] === local.maj) delete x.attente[el.id]; }); continue; }
     const f = { ...el.donnees, maj: el.maj };
     // v1.9 (F30) : la marque « envoyé au Carnet » (et sa date) n'est jamais perdue : la version reçue gagne pour le
     // reste, mais si cet appareil connaît un envoi plus récent (fiche modifiée ailleurs par un appareil resté hors
@@ -297,11 +296,13 @@ async function appliquer(elements, rep, bilan) {
       f.maj = Math.max(Date.now(), el.maj + 1);
     }
     await stock.enregistrerFiche(f);
-    const avaitAttente = !!e.attente[el.id];
-    delete e.attente[el.id];
-    if (garderMarque) e.attente[el.id] = f.maj;
+    const avant = e.attente[el.id];
+    modifierEtat((x) => {
+      if (x.attente[el.id] === avant) delete x.attente[el.id];
+      if (garderMarque) x.attente[el.id] = f.maj;
+    });
     bilan.recues++;
-    if (local) bilan.remplacees.push({ id: el.id, conflit: avaitAttente, fiche: f });
+    if (local) bilan.remplacees.push({ id: el.id, conflit: !!avant, fiche: f });
   }
   // Curseur trop ancien (ou NAS remis à zéro) : liste complète ; les fiches que le NAS n'a plus sont effacées ici,
   // sauf celles qui attendent d'être envoyées (plus récentes que la dernière nouvelle journée).
@@ -309,13 +310,13 @@ async function appliquer(elements, rep, bilan) {
     const vivants = new Set(rep.ids);
     for (const f of await stock.toutesLesFiches()) {
       if (vivants.has(f.id)) continue;
+      const e = lireEtat();
       if (e.attente[f.id] && e.attente[f.id] > (rep.videLe || 0)) continue;
-      delete e.attente[f.id];
+      modifierEtat((x) => { delete x.attente[f.id]; });
       await stock.supprimerFiche(f.id);
       bilan.supprimees++;
     }
   }
-  ecrireEtat(e);
 }
 
 // ---------- Installation ----------
