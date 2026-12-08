@@ -184,3 +184,10 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   avec FDM, FLYOPS et FUEL ; iPad et PC inchangés.
 - NAS : aucun changement (`fiche-sync.php` v1 ou v2 transporte déjà ces documents).
 - Nouveau cache hors ligne.
+
+## v1.11 — 8 décembre 2026
+- F43 : téléphone en portrait seulement : barre grise sur 2 lignes. Ligne 1 : version et voyant, ‹ Étape N / M ›,
+  puis la corbeille et ☰ tout à droite. Ligne 2 : Import., LOG, FDM, FLYOPS, FUEL, Carnet sur une seule ligne
+  (marges intérieures réduites, boutons de 42 px de haut). Vérifié à 360 et 412 px de large. Mêmes couleurs, mêmes
+  fonctions, même état grisé ; le message reste dessous. iPad (portrait et paysage) et PC inchangés.
+- Nouveau cache hors ligne.

@@ -80,5 +80,7 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - `outils/nodew.sh tests/v110.test.cjs` : F32 à F42 (case FDM, centres PAX/étape mesurés à l'écran et dans le PDF,
   corbeille, FDM, Actualiser, Partager, FLYOPS, FUEL, synchro vers un 2e appareil, Nouvelle journée, barre en
   portrait iPad et téléphones) ; captures `v110-*`.
+- `outils/nodew.sh tests/v111.test.cjs [dossier de la v1.10]` : test court de la barre du téléphone en portrait (360 et
+  412 px, 2 lignes, chaque bouton ouvre sa fenêtre) ; iPad comparé à la v1.10 si son dossier est donné.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.
