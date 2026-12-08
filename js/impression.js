@@ -12,7 +12,7 @@ export const K = (FEUILLE_L / 2) / PAGE_L; // 420.96 / 595.32 = 0,70711
 
 // o : { PDFLib, fontkit, modele (octets du modèle), fiches, lireOctets(chemin) → Uint8Array }
 export async function genererPdf({ PDFLib, fontkit, modele, fiches, lireOctets }) {
-  const { PDFDocument, rgb, pushGraphicsState, popGraphicsState, setTextRenderingMode, TextRenderingMode, setLineWidth, setStrokingRgbColor } = PDFLib;
+  const { PDFDocument, rgb, pushGraphicsState, popGraphicsState, setTextRenderingMode, TextRenderingMode, setLineWidth, setStrokingRgbColor, rectangle, clip, endPath } = PDFLib;
   const doc = await PDFDocument.create();
   doc.setTitle('Fiche Suivi Vol');
   doc.setProducer('Fiche Suivi Vol');
@@ -31,7 +31,14 @@ export async function genererPdf({ PDFLib, fontkit, modele, fiches, lireOctets }
     feuille.drawPage(fond, { x: x0, y: 0, width: PAGE_L * K, height: PAGE_H * K });
     // Formes dessinées par l'appli (mêmes tracés qu'à l'écran) : ovale du délestage redessiné, triangle Δ.
     for (const o of formesFiche(f)) {
-      if (o.type === 'rect') feuille.drawRectangle({ x: X(o.x), y: Y(o.y + o.h), width: o.l * S * K, height: o.h * S * K, color: couleur(o.remplissage) });
+      if (o.type === 'decalage') {
+        // Zone d'origine effacée en blanc, puis le même morceau du modèle posé dy plus haut.
+        feuille.drawRectangle({ x: X(o.x), y: Y(o.y + o.h), width: o.l * S * K, height: o.h * S * K, color: rgb(1, 1, 1) });
+        // Même page du modèle (déjà incorporée : vectoriel, pas de copie), découpée à la zone d'arrivée.
+        feuille.pushOperators(pushGraphicsState(), rectangle(X(o.x), Y(o.y + o.dy + o.h), o.l * S * K, o.h * S * K), clip(), endPath());
+        feuille.drawPage(fond, { x: x0, y: -o.dy * S * K, width: PAGE_L * K, height: PAGE_H * K });
+        feuille.pushOperators(popGraphicsState());
+      } else if (o.type === 'rect') feuille.drawRectangle({ x: X(o.x), y: Y(o.y + o.h), width: o.l * S * K, height: o.h * S * K, color: couleur(o.remplissage) });
       else if (o.type === 'ellipse') feuille.drawEllipse({ x: X(o.cx), y: Y(o.cy), xScale: o.rx * S * K, yScale: o.ry * S * K, borderColor: couleur(o.trait), borderWidth: o.epaisseur * K });
       else if (o.type === 'chemin') feuille.drawSvgPath(o.d, { x: X(0), y: Y(0), scale: S * K, color: couleur(o.remplissage) });
     }

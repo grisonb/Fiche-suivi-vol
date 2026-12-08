@@ -175,6 +175,7 @@ const requetes = (action) => FAUX_SYNC.requetes.filter((q) => q.action === actio
   await B.ctx.setOffline(true);
   await pA.evaluate(() => { while (!document.querySelector('#btn-suiv').disabled) document.querySelector('#btn-suiv').click(); });
   await pA.tap('#btn-supprimer');
+  await pA.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pA.tap('#confirmer-oui');
   await pA.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 1 / 1');
   await synchroniser(pA);

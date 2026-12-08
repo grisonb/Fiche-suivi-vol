@@ -11,13 +11,32 @@ import * as carnet from './carnet.js';
 import * as synchro from './synchro.js';
 import * as clavier from './clavier.js';
 import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini } from './reimport.js';
-import { ouvrirVisionneuse, installerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
+import { ouvrirVisionneuse, installerVisionneuse, fermerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
+import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm } from './fdm.js';
+import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure } from './documents.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
 
 let fiches = [];
+let fdms = []; // v1.10 : fiches de mission (une par journée), gardées dans le même magasin (type « fdm »)
+let flyops = []; // v1.10 (F42) : confirmations FLYOPS (type « flyops »), une par Book number
+let fuels = []; // v1.10 (F42) : ordres de carburant FUEL (type « fuel »), un par escale + ETA/ETD
 let index = 0;
+const fdmDuJour = (date) => fdms.find((x) => x.date === date) || null;
+const flyopsDuJour = (date) => flyops.find((x) => (x.dates || []).includes(date)) || null;
+// F42 : FUEL du départ et de l'arrivée d'une fiche (le plus proche à moins de 3 h ; un seul en principe).
+const fuelDe = (f, cote) => (f ? (fuelsPour(f, cote, fuels)[0] || {}).fuel || null : null);
+const TYPES_DOCS = ['fdm', 'flyops', 'fuel'];
+const estDoc = (x) => TYPES_DOCS.includes(x && x.type);
+// Magasin « fiches » : fiches, FDM, FLYOPS et FUEL ; l'appli les tient dans des listes séparées.
+function separer(tout) {
+  fiches = tout.filter((x) => !estDoc(x));
+  fdms = tout.filter((x) => x.type === 'fdm');
+  flyops = tout.filter((x) => x.type === 'flyops');
+  fuels = tout.filter((x) => x.type === 'fuel');
+  for (const f of fiches) if (!f.notes) f.notes = [];
+}
 let pdfPret = null; // { octets, nom }
 
 // ---------- Utilitaires ----------
@@ -36,6 +55,8 @@ async function trierEtNumeroter() {
 }
 
 const manquants = (f) => CHAMPS_LOG.filter((k) => !f[k]);
+// F35 : ce que « Supprimer la saisie » efface (PAX → total et POB vides ; cases jaunes et vertes → Δ disparaît).
+const SAISIE_EFFACABLE = ['pax', 'fret', 'slot1', 'slot2', 'blocDep', 'blocArr', 'fuelDep', 'fuelArr'];
 const etiquette = (f) => `${f.dep || '????'} – ${f.arr || '????'}`;
 const ficheCourante = () => fiches[index] || null;
 // Volet Carnet de vol d'une fiche (à la première ouverture : valeurs de l'étape précédente).
@@ -81,15 +102,14 @@ async function apresDistant(bilan) {
   const idCourante = ficheCourante() && ficheCourante().id;
   let nouvelles;
   try { nouvelles = await stock.toutesLesFiches(); } catch (_) { return; }
-  for (const f of nouvelles) if (!f.notes) f.notes = [];
-  fiches = nouvelles;
+  separer(nouvelles);
   trier();
   const i = fiches.findIndex((f) => f.id === idCourante);
   index = i >= 0 ? i : Math.min(index, Math.max(0, fiches.length - 1));
   for (const f of numeroterEtapes(fiches)) await enregistrer(f);
   notesUI.changementDeFiche();
   afficher();
-  const visible = bilan.remplacees.find((x) => x.id === idCourante || x.conflit);
+  const visible = bilan.remplacees.find((x) => x.fiche && !estDoc(x.fiche) && (x.id === idCourante || x.conflit));
   if (visible) message(`Fiche ${etiquette(visible.fiche)} remplacée par une version plus récente venue d’un autre appareil.`, 'info', 6000);
   else if (bilan.supprimees) message(`${bilan.supprimees} fiche(s) supprimée(s) sur un autre appareil.`, 'info', 5000);
 }
@@ -138,6 +158,11 @@ function afficher() {
   $('btn-log').setAttribute('aria-disabled', String(!f || !f.log));
   $('btn-pdf').disabled = !n;
   $('btn-carnet').disabled = !n;
+  // FDM : grisé s'il n'y a pas de fiche de mission pour la date de la fiche affichée.
+  $('btn-fdm').disabled = !f || !fdmDuJour(f.date);
+  // F42 : FLYOPS grisé si aucune confirmation ne couvre la date ; FUEL grisé seulement s'il n'y a ni départ ni arrivée.
+  $('btn-flyops').disabled = !f || !flyopsDuJour(f.date);
+  $('btn-fuel').disabled = !f || (!fuelDe(f, 'depart') && !fuelDe(f, 'arrivee'));
 
   const gt = $('calque-textes');
   const gm = $('calque-manquants');
@@ -150,7 +175,12 @@ function afficher() {
   const gf = $('calque-formes');
   gf.replaceChildren();
   for (const o of formesFiche(f)) {
-    if (o.type === 'rect') el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.remplissage }, gf);
+    if (o.type === 'decalage') {
+      // F33 : zone du modèle effacée, puis le même morceau de l'image de fond posé dy plus haut (découpé).
+      el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: '#ffffff' }, gf);
+      const v = el('svg', { x: o.x, y: o.y + o.dy, width: o.l, height: o.h, viewBox: `${o.x} ${o.y} ${o.l} ${o.h}`, overflow: 'hidden', class: 'decalage' }, gf);
+      el('image', { href: 'img/fond-fiche.png', x: 0, y: 0, width: 827, height: 630 }, v);
+    } else if (o.type === 'rect') el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.remplissage }, gf);
     else if (o.type === 'ellipse') el('ellipse', { cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, fill: 'none', stroke: o.trait, 'stroke-width': (o.epaisseur / S).toFixed(3) }, gf);
     else if (o.type === 'chemin') el('path', { d: o.d, fill: o.remplissage, 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
   }
@@ -254,8 +284,9 @@ function ouvrirSaisie(cle) {
     nombre: 'Nombre entier.', oaci: 'Code OACI (4 lettres).', indicatif: 'Lettres et chiffres après MILAN (ex. 4K).',
     date: 'Format JJ/MM/AAAA (ou 8 chiffres JJMMAAAA).', heure: 'Heure UTC : 4 chiffres, ex. 1050.',
     dixieme: 'Heures et dixièmes, ex. 1.3', fret: 'En kg : une valeur (250) ou une somme (40 + 250).',
+    fdm: '7 chiffres : numéro (3) puis année (4), ex. 0342026 → FDM 034/2026.',
   };
-  if (c.type === 'nombre' || c.type === 'heure') inp.inputMode = 'numeric';
+  if (c.type === 'nombre' || c.type === 'heure' || c.type === 'fdm') inp.inputMode = 'numeric';
   else if (c.type === 'dixieme') inp.inputMode = 'decimal';
   else if (c.type === 'date' || c.type === 'fret') inp.inputMode = 'numeric';
   else inp.inputMode = 'text';
@@ -283,7 +314,19 @@ async function poserValeur(cle, valeur) {
   // Mini décollage tapé à la main : jamais remplacé par un log réimporté.
   if (cle === 'miniKg' || cle === 'miniCode') f[`${cle}Auto`] = false;
   // Étape tapée à la main : gardée telle quelle ; effacée : redevient automatique.
-  if (cle === 'etape') f.etapeManuelle = valeur !== '';
+  if (cle === 'etape') { f.etapeManuelle = valeur !== ''; f.etapeSource = valeur !== '' ? 'main' : ''; }
+  // Indicatif tapé à la main : protégé contre la FDM (confirmation avant de le remplacer).
+  if (cle === 'indicatif') f.indicatifSource = valeur !== '' ? 'main' : '';
+  // F32 : numéro de FDM recopié sur les étapes SUIVANTES de la même date (jamais sur les précédentes).
+  const recopiees = [];
+  if (cle === 'fdm') {
+    f.fdmManuel = valeur !== '';
+    const i = fiches.indexOf(f);
+    for (const g of fiches.slice(i + 1)) {
+      if (g.date !== f.date) continue;
+      if (g.fdm !== valeur || g.fdmManuel !== f.fdmManuel) { g.fdm = valeur; g.fdmManuel = f.fdmManuel; recopiees.push(g); }
+    }
+  }
   let renumerotees = [];
   if (cle === 'date' || cle === 'etd' || cle === 'etape') {
     trier();
@@ -292,7 +335,7 @@ async function poserValeur(cle, valeur) {
   }
   afficher(); // affichage immédiat, enregistrement ensuite
   await enregistrer(f);
-  for (const x of renumerotees) if (x !== f) await enregistrer(x);
+  for (const x of new Set([...renumerotees, ...recopiees])) if (x !== f) await enregistrer(x);
 }
 
 async function validerSaisie(ev) {
@@ -373,11 +416,16 @@ function installerCarburant() {
 }
 
 // ---------- Confirmation dans l'appli ----------
-function confirmer(titre, texte, libelleOui) {
+// libelleNon = « Fermer » : bouton rouge doux (confirmations simples de la v1.10 : « Oui » / « Fermer »).
+function confirmer(titre, texte, libelleOui, libelleNon = 'Annuler') {
   return new Promise((ok) => {
     $('confirmer-titre').textContent = titre;
     $('confirmer-texte').textContent = texte;
     $('confirmer-oui').textContent = libelleOui;
+    $('confirmer-non').textContent = libelleNon;
+    $('confirmer-non').classList.toggle('bouton-fermer', libelleNon === 'Fermer');
+    $('confirmer-oui').classList.toggle('danger', libelleOui !== 'Oui');
+    $('confirmer-oui').classList.toggle('principal', libelleOui === 'Oui');
     $('dlg-confirmer').hidden = false;
     const fin = (v) => { $('dlg-confirmer').hidden = true; $('confirmer-oui').onclick = $('confirmer-non').onclick = null; ok(v); };
     $('confirmer-oui').onclick = () => fin(true);
@@ -415,6 +463,7 @@ function choisir(titre, texte, { liste = [], avis = '', boutons }) {
       e.className = `bouton ${b.classe || ''}`.trim();
       e.textContent = b.libelle;
       e.dataset.v = b.v;
+      if (b.desactive) e.disabled = true;
       e.addEventListener('click', () => fin(b.v));
       zone.appendChild(e);
     }
@@ -424,17 +473,22 @@ function choisir(titre, texte, { liste = [], avis = '', boutons }) {
 
 const etiquetteEtape = (f) => `Étape ${f.etape || '?'} — ETD ${f.etd ? `${f.etd.slice(0, 2)}:${f.etd.slice(2)}` : '?'}`;
 
+// F37 : « Import. PDF » : logs de nav ET fiches de mission (FDM), reconnus par leur texte, plusieurs à la fois,
+// dans n'importe quel ordre. Une FDM est rattachée à sa journée par la date du vol écrite dedans.
 async function importer(fichiers) {
   if (!fichiers.length) return;
-  message(`Lecture de ${fichiers.length} log(s)…`);
+  message(`Lecture de ${fichiers.length} PDF…`);
   const lib = await pdfjs();
   const ajoutees = [];
   const erreurs = [];
   const dejaImportes = [];
   const misesAJour = [];
-  const nouvelleFiche = async (champs, defauts, cleLog, pdfGarde) => {
-    await stock.enregistrerLog(cleLog, pdfGarde);
-    const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', ...defautsMini(defauts), notes: [], log: cleLog };
+  const fdmsImportees = [];
+  const docsImportes = [];
+  const fuelsEnAttente = [];
+  const nouvelleFiche = async (champs, defauts, cleLog, pdfGarde, nom) => {
+    await stock.enregistrerLog(cleLog, pdfGarde, nom);
+    const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', ...defautsMini(defauts), notes: [], log: cleLog, logNom: nom };
     fiches.push(f);
     ajoutees.push(f);
     await enregistrer(f);
@@ -444,22 +498,77 @@ async function importer(fichiers) {
       const octets = new Uint8Array(await fic.arrayBuffer());
       const pdfGarde = octets.slice(); // copie : pdf.js « consomme » les octets qu'on lui donne
       const els = await lireElementsPdf(lib, octets);
+      const genre = typePdf(els);
+      // F42 : confirmation FLYOPS : rattachée à toutes les dates de son SCHEDULE.
+      if (genre === 'flyops') {
+        const lu = lireFlyops(els);
+        if (!lu) { erreurs.push(`${fic.name} : confirmation FLYOPS illisible`); continue; }
+        const cle = await stock.empreinte(pdfGarde);
+        if (flyops.some((x) => x.log === cle)) { dejaImportes.push(`FLYOPS ${lu.book} V${lu.version}`); continue; }
+        const id = idFlyops(lu.book);
+        const meme = flyops.find((x) => x.id === id);
+        // Version plus ancienne que celle déjà gardée : seulement si on le confirme.
+        if (meme && lu.version < meme.version && !await confirmer(`Remplacer FLYOPS V${meme.version} par la V${lu.version}, plus ancienne ?`, '', 'Oui', 'Fermer')) continue;
+        // Un autre Book number qui couvre une même date : lequel garder ?
+        const autres = flyops.filter((x) => x.id !== id && (x.dates || []).some((d) => lu.dates.includes(d)));
+        let garderNouveau = true;
+        for (const a of autres) {
+          const commune = a.dates.find((d) => lu.dates.includes(d));
+          const v = await choisir('Deux FLYOPS pour la même date', `Le ${commune} est couvert par ${a.book} (V${a.version}) et par ${lu.book} (V${lu.version}). Lequel garder ?`, {
+            boutons: [{ v: 'nouveau', libelle: `Garder ${lu.book}`, classe: 'principal' }, { v: 'ancien', libelle: `Garder ${a.book}` }],
+          });
+          if (v === 'ancien') { garderNouveau = false; break; }
+        }
+        if (!garderNouveau) continue;
+        for (const a of autres) await supprimerDoc(a);
+        await stock.enregistrerLog(cle, pdfGarde, fic.name);
+        const rec = { id, type: 'flyops', cree: meme ? meme.cree : Date.now(), ...lu, log: cle, nom: fic.name };
+        flyops = [...flyops.filter((x) => x.id !== id), rec];
+        await enregistrer(rec);
+        docsImportes.push(`FLYOPS ${lu.book} V${lu.version} (${lu.dates.join(', ')})`);
+        continue;
+      }
+      // F42 : FUEL : gardé tout de suite ; contrôles (doublons, aucun vol à moins de 3 h) après le lot, quand
+      // les logs importés en même temps sont devenus des fiches.
+      if (genre === 'fuel') {
+        const u = lireFuel(els);
+        const cle = await stock.empreinte(pdfGarde);
+        if (fuels.some((x) => x.log === cle) || fuelsEnAttente.some((x) => x.log === cle)) { dejaImportes.push(`FUEL ${u.oaci}`); continue; }
+        fuelsEnAttente.push({ id: idFuel(u), type: 'fuel', cree: Date.now() + fuelsEnAttente.length, ...u, log: cle, nom: fic.name, octets: pdfGarde });
+        continue;
+      }
+      // FDM : une par journée ; une nouvelle FDM du même jour remplace l'ancienne après confirmation.
+      if (genre === 'fdm') {
+        const lu = lireFdm(els);
+        const id = lu && idFdm(lu.date);
+        if (!id) { erreurs.push(`${fic.name} : fiche de mission illisible`); continue; }
+        const cle = await stock.empreinte(pdfGarde);
+        const ancienne = fdms.find((x) => x.id === id);
+        if (ancienne && ancienne.log === cle) { dejaImportes.push(`FDM ${lu.fdm}`); continue; }
+        if (ancienne && !await confirmer(`Remplacer la FDM du ${lu.date} ?`, '', 'Oui', 'Fermer')) continue;
+        await stock.enregistrerLog(cle, pdfGarde, fic.name);
+        const rec = { id, type: 'fdm', cree: ancienne ? ancienne.cree : Date.now(), ...lu, log: cle, nom: fic.name };
+        fdms = [...fdms.filter((x) => x.id !== id), rec];
+        await enregistrer(rec);
+        fdmsImportees.push(rec);
+        continue;
+      }
       const { champs, manquants: m, defauts } = analyserLog(els);
-      if (m.length === CHAMPS_LOG.length) { erreurs.push(`${fic.name} : ce n’est pas un log de nav reconnu`); continue; }
+      if (m.length === CHAMPS_LOG.length) { erreurs.push(`${fic.name} : PDF non reconnu (ni log de nav, ni FDM, ni FLYOPS, ni FUEL), rien n’est importé`); continue; }
       // PDF d'origine gardé dans l'iPad (IndexedDB), sous son empreinte : un même log n'est gardé qu'une fois.
       const cleLog = await stock.empreinte(pdfGarde);
       // Log strictement identique (même empreinte) déjà importé : rien ne change.
       if (fiches.some((x) => x.log === cleLog)) { dejaImportes.push(etiquette(champs)); continue; }
       // Même vol = même date + même départ + même arrivée.
       const memes = fiches.filter((x) => memeVol(x, champs));
-      if (!memes.length) { await nouvelleFiche(champs, defauts, cleLog, pdfGarde); continue; }
+      if (!memes.length) { await nouvelleFiche(champs, defauts, cleLog, pdfGarde, fic.name); continue; }
       let cible = memes[0];
       if (memes.length > 1) {
         const v = await choisir('Quelle fiche mettre à jour ?', `Plusieurs fiches pour ${etiquette(champs)} le ${champs.date}. Le log ${fic.name} concerne laquelle ?`, {
           boutons: [...memes.map((x) => ({ v: x.id, libelle: etiquetteEtape(x) })), { v: 'nouvelle', libelle: 'Créer une nouvelle fiche' }, { v: 'annuler', libelle: 'Annuler', classe: 'bouton-fermer' }],
         });
         if (v === 'annuler') continue;
-        if (v === 'nouvelle') { await nouvelleFiche(champs, defauts, cleLog, pdfGarde); continue; }
+        if (v === 'nouvelle') { await nouvelleFiche(champs, defauts, cleLog, pdfGarde, fic.name); continue; }
         cible = memes.find((x) => x.id === v);
       }
       const ch = changementsLog(cible, champs, defauts);
@@ -473,9 +582,10 @@ async function importer(fichiers) {
         boutons: [{ v: 'maj', libelle: 'Mettre à jour', classe: 'principal' }, { v: 'nouvelle', libelle: 'Créer une nouvelle fiche' }, { v: 'annuler', libelle: 'Annuler', classe: 'bouton-fermer' }],
       });
       if (v === 'annuler') continue;
-      if (v === 'nouvelle') { await nouvelleFiche(champs, defauts, cleLog, pdfGarde); continue; }
-      await stock.enregistrerLog(cleLog, pdfGarde);
+      if (v === 'nouvelle') { await nouvelleFiche(champs, defauts, cleLog, pdfGarde, fic.name); continue; }
+      await stock.enregistrerLog(cleLog, pdfGarde, fic.name);
       appliquerLog(cible, champs, defauts, cleLog);
+      cible.logNom = fic.name;
       await enregistrer(cible);
       misesAJour.push(cible);
     } catch (e) {
@@ -483,24 +593,173 @@ async function importer(fichiers) {
     }
   }
   await trierEtNumeroter();
-  // L'ancien PDF d'une fiche mise à jour n'est plus utilisé : retiré.
-  if (misesAJour.length) { try { await stock.nettoyerLogs(fiches); } catch (_) { /* rien à nettoyer */ } }
+  // Valeurs des FDM sur les fiches du jour : toutes les fiches de la date pour une FDM importée maintenant,
+  // seulement les nouvelles fiches pour une FDM déjà là (log importé après la FDM).
+  const dates = new Set([...fdmsImportees.map((x) => x.date), ...ajoutees.map((f) => f.date)]);
+  for (const date of dates) {
+    const fdm = fdmDuJour(date);
+    if (!fdm) continue;
+    const cibles = fdmsImportees.includes(fdm) ? null : new Set(ajoutees);
+    await reporterFdm(fdm, cibles);
+  }
+  for (const u of fuelsEnAttente) if (await rangerFuel(u)) docsImportes.push(texteFuel(u));
+  // Log importé après les FUEL : deux FUEL possibles pour un même côté d'une nouvelle fiche → on demande.
+  for (const f of ajoutees) for (const cote of ['depart', 'arrivee']) await departagerFuels(f, cote);
+  // L'ancien PDF d'une fiche mise à jour (ou d'une FDM, FLYOPS, FUEL remplacé) n'est plus utilisé : retiré.
+  if (misesAJour.length || fdmsImportees.length || docsImportes.length) { try { await stock.nettoyerLogs(); } catch (_) { /* rien à nettoyer */ } }
   notesUI.changementDeFiche();
   const montree = ajoutees[0] || misesAJour[0];
   if (montree) index = fiches.indexOf(montree);
   afficher();
   const parties = [];
   if (ajoutees.length) parties.push(`${ajoutees.length} log(s) importé(s).`);
+  for (const x of fdmsImportees) {
+    const n = fiches.filter((f) => f.date === x.date).length;
+    parties.push(`FDM ${x.fdm} du ${x.date} importée${n ? '' : ' (aucune fiche de ce jour pour l’instant)'}.`);
+  }
+  if (docsImportes.length) parties.push(`Importé : ${docsImportes.join(' ; ')}.`);
   if (misesAJour.length) parties.push(`Fiche mise à jour : ${misesAJour.map((f) => etiquette(f)).join(', ')}.`);
   const incompletes = ajoutees.filter((f) => manquants(f).length);
   if (incompletes.length) parties.push(`Champs à taper : ${incompletes.map((f) => `${etiquette(f)} (${manquants(f).map((k) => champ(k).libelle).join(', ')})`).join(' ; ')}.`);
-  if (dejaImportes.length) parties.push(`Log déjà importé : ${dejaImportes.join(', ')}.`);
+  const docsDeja = dejaImportes.filter((x) => /^(FDM|FLYOPS|FUEL) /.test(x));
+  const logsDeja = dejaImportes.filter((x) => !docsDeja.includes(x));
+  if (logsDeja.length) parties.push(`Log déjà importé : ${logsDeja.join(', ')}.`);
+  if (docsDeja.length) parties.push(`Déjà importé : ${docsDeja.join(', ')}.`);
   if (erreurs.length) parties.push(erreurs.join(' ; ') + '.');
   if (!parties.length) { afficherMessageFiche(); return; }
   message(parties.join(' '), erreurs.length ? 'erreur' : incompletes.length ? 'alerte' : 'info', erreurs.length || incompletes.length ? 0 : 6000);
 }
 
-// ---------- LOG : PDF d'origine de la fiche affichée ----------
+// ---------- F42 : FLYOPS et FUEL ----------
+async function supprimerDoc(d) {
+  flyops = flyops.filter((x) => x.id !== d.id);
+  fuels = fuels.filter((x) => x.id !== d.id);
+  await stock.supprimerFiche(d.id);
+  synchro.noterSuppression(d.id);
+}
+const nomCote = (cote) => (cote === 'depart' ? 'départ' : 'arrivée');
+const leCote = (cote) => (cote === 'depart' ? 'le départ' : 'l’arrivée');
+const texteFuel = (u) => `FUEL ${u.oaci} (${[u.eta && `ETA ${texteHeure(u.eta)}`, u.etd && `ETD ${texteHeure(u.etd)}`].filter(Boolean).join(', ')})`;
+// Range un FUEL lu : même escale et mêmes ETA/ETD → remplacement après confirmation ; un autre FUEL déjà rattaché
+// au même côté d'une même fiche → on demande ; aucun départ ni arrivée à moins de 3 h alors que des étapes de
+// cette escale existent autour de ces jours → on demande s'il faut le garder. Aucune fiche encore : gardé, rattaché quand la fiche arrivera.
+async function rangerFuel(u) {
+  const { octets, ...rec } = u;
+  const meme = fuels.find((x) => x.id === rec.id);
+  if (meme && !await confirmer(`Remplacer le ${texteFuel(rec)} ?`, 'Un FUEL de la même escale avec les mêmes ETA/ETD est déjà importé.', 'Oui', 'Fermer')) return false;
+  const autres = fuels.filter((x) => x.id !== rec.id);
+  const usages = usagesFuel(rec, fiches);
+  for (const { fiche, cote } of usages) {
+    const deja = fuelsPour(fiche, cote, autres).map((x) => x.fuel);
+    for (const a of deja) {
+      if (!fuels.includes(a)) continue; // déjà retiré
+      const ok = await confirmer(`Deux FUEL pour ${leCote(cote)} de ${etiquette(fiche)} du ${fiche.date}`,
+        `Déjà : ${texteFuel(a)}. Nouveau : ${texteFuel(rec)}. Remplacer l’ancien par le nouveau ?`, 'Oui', 'Fermer');
+      if (!ok) return false;
+      await supprimerDoc(a);
+    }
+  }
+  // Des étapes partent de / arrivent à cette escale autour de ces jours, mais aucune à moins de 3 h.
+  if (!usages.length) {
+    if (etapesProches(rec, fiches).length && !await confirmer(`${texteFuel(rec)} : aucun vol ne correspond`, `Aucun départ ni arrivée à ${rec.oaci} à moins de 3 h de ces heures. Le garder quand même ?`, 'Oui', 'Fermer')) return false;
+  }
+  await stock.enregistrerLog(rec.log, octets, rec.nom);
+  if (meme) rec.cree = meme.cree;
+  fuels = [...fuels.filter((x) => x.id !== rec.id), rec];
+  await enregistrer(rec);
+  return true;
+}
+// Plusieurs FUEL possibles pour un même côté d'une fiche (log importé après eux) : on demande lequel garder.
+async function departagerFuels(f, cote) {
+  const cands = fuelsPour(f, cote, fuels).map((x) => x.fuel);
+  if (cands.length < 2) return;
+  const v = await choisir(`Deux FUEL pour ${leCote(cote)} de ${etiquette(f)} du ${f.date}`, 'Lequel garder ? L’autre sera retiré.', {
+    boutons: cands.map((u, i) => ({ v: u.id, libelle: texteFuel(u), classe: i ? '' : 'principal' })),
+  });
+  for (const u of cands) if (u.id !== v) await supprimerDoc(u);
+}
+// Visionneuse sans « Actualiser Fiche » (rien n'est reporté de ces documents).
+async function ouvrirDocument(d, titre) {
+  await notesUI.fermerEditeur();
+  let enreg = null;
+  try { enreg = await stock.lireLog(d.log); } catch (_) { enreg = null; }
+  if (!enreg) { message('PDF pas encore sur cet appareil : il arrive avec la synchro.', 'alerte', 6000); return; }
+  const octets = new Uint8Array(enreg.octets);
+  const nom = nomPdf(enreg, d.nom || `${titre}.pdf`);
+  try {
+    await ouvrirVisionneuse(await pdfjs(), octets, titre, { partager: () => partagerOrigine(octets, nom) });
+  } catch (e) {
+    message(`Affichage impossible : ${e && e.message ? e.message : e}`, 'erreur');
+  }
+}
+async function ouvrirFlyops() {
+  const f = ficheCourante();
+  const d = f && flyopsDuJour(f.date);
+  if (d) await ouvrirDocument(d, `FLYOPS ${d.book} V${d.version}`);
+}
+// Bouton FUEL : petit choix « Départ XXXX » / « Arrivée YYYY » (grisé s'il n'y a pas de document) + « Fermer ».
+async function choisirFuel() {
+  const f = ficheCourante();
+  if (!f) return;
+  const dep = fuelDe(f, 'depart');
+  const arr = fuelDe(f, 'arrivee');
+  if (!dep && !arr) return;
+  const v = await choisir('FUEL', '', {
+    boutons: [
+      { v: 'depart', libelle: `Départ ${f.dep || ''}`.trim(), classe: 'bouton-fuel', desactive: !dep },
+      { v: 'arrivee', libelle: `Arrivée ${f.arr || ''}`.trim(), classe: 'bouton-fuel', desactive: !arr },
+      { v: 'fermer', libelle: 'Fermer', classe: 'bouton-fermer' },
+    ],
+  });
+  const u = v === 'depart' ? dep : v === 'arrivee' ? arr : null;
+  if (u) await ouvrirDocument(u, `${texteFuel(u)} — ${nomCote(v)} ${etiquette(f)}`);
+}
+
+// F37, F40 : numéro de FDM, numéro d'étape, copilote et indicatif reportés sur les fiches du jour de la FDM.
+// cibles : fiches à remplir (null = toutes celles du jour). forcer : « Actualiser Fiche » de la visionneuse FDM
+// (les valeurs tapées à la main sont remplacées sans autre question) ; sinon une valeur tapée à la main et
+// différente n'est remplacée qu'après une confirmation simple.
+const LIBELLES_FDM = { fdm: 'FDM', etape: 'étape', indicatif: 'indicatif', copi: 'copilote' };
+async function reporterFdm(fdm, cibles = null, forcer = false) {
+  const duJour = fiches.filter((f) => f.date === fdm.date);
+  const valeurs = valeursFdm(fdm, duJour).filter((v) => !cibles || cibles.has(v.fiche));
+  if (!valeurs.length) return 0;
+  let garderMain = false;
+  if (!forcer) {
+    const conflits = conflitsFdm(valeurs);
+    if (conflits.length) {
+      const detail = conflits.map((c) => `${etiquette(c.fiche)} : ${LIBELLES_FDM[c.cle]} ${c.avant} → ${c.apres}`).join(' ; ');
+      garderMain = !await confirmer('Remplacer les valeurs tapées à la main par celles de la FDM ?', detail, 'Oui', 'Fermer');
+    }
+  }
+  const changees = appliquerFdm(valeurs, { garderMain, initCarnet: (f) => carnetDe(f) });
+  trier();
+  const renumerotees = numeroterEtapes(fiches);
+  for (const f of new Set([...changees, ...renumerotees])) await enregistrer(f);
+  return changees.length;
+}
+
+// ---------- LOG et FDM : PDF d'origine dans la visionneuse ----------
+// F41 : « Partager » = feuille de partage du système avec le PDF d'origine (son nom de fichier d'origine) ;
+// sans partage de fichiers (certains PC) : téléchargement. Partage annulé : aucun message.
+function telechargerOctets(octets, nom) {
+  const url = URL.createObjectURL(new Blob([octets], { type: 'application/pdf' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = nom;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function partagerOrigine(octets, nom) {
+  const fichier = new File([octets], nom, { type: 'application/pdf' });
+  if (navigator.share && navigator.canShare && navigator.canShare({ files: [fichier] })) {
+    try { await navigator.share({ files: [fichier] }); return; } catch (e) {
+      if (e && e.name === 'AbortError') return; // partage annulé : rien à dire
+    }
+  }
+  telechargerOctets(octets, nom);
+}
+const nomPdf = (enreg, repli) => (enreg && enreg.nom) || repli;
+
 async function ouvrirLog() {
   const f = ficheCourante();
   if (!f) return;
@@ -509,11 +768,69 @@ async function ouvrirLog() {
   let enreg = null;
   try { enreg = await stock.lireLog(f.log); } catch (_) { enreg = null; }
   if (!enreg) { message('Log non conservé : réimporte-le', 'alerte', 6000); return; }
+  const octets = new Uint8Array(enreg.octets);
+  const nom = nomPdf(enreg, f.logNom || `log-${f.dep || 'depart'}-${f.arr || 'arrivee'}.pdf`);
   try {
-    await ouvrirVisionneuse(await pdfjs(), new Uint8Array(enreg.octets), `Log ${etiquette(f)}${f.date ? ` — ${f.date}` : ''}`);
+    await ouvrirVisionneuse(await pdfjs(), octets, `Log ${etiquette(f)}${f.date ? ` — ${f.date}` : ''}`, {
+      partager: () => partagerOrigine(octets, nom),
+      actualiser: () => actualiserAvecLog(f, octets),
+    });
   } catch (e) {
     message(`Affichage du log impossible : ${e && e.message ? e.message : e}`, 'erreur');
   }
+}
+
+// F38 : « Actualiser Fiche » (visionneuse LOG) : la fiche reprend TOUTES les valeurs lues dans le log (mes
+// corrections de ces valeurs sont annulées) : date, OACI, indicatif (sauf s'il vient de la FDM), ALT, FL, Nm, temps,
+// heures, carburants prévus, mini décollage par défaut ; le Δ suit. PAX, FRET, SLOT, cases jaunes et vertes, FDM,
+// numéro d'étape, notes et Carnet de vol ne changent pas.
+async function actualiserAvecLog(f, octets) {
+  if (!await confirmer('Actualiser la fiche avec le log ?', '', 'Oui', 'Fermer')) return;
+  const { champs, defauts } = analyserLog(await lireElementsPdf(await pdfjs(), octets.slice()));
+  for (const k of CHAMPS_LOG) {
+    if (!champs[k]) continue;
+    if (k === 'indicatif') { if (f.indicatifSource === 'fdm') continue; f.indicatifSource = 'log'; }
+    f[k] = champs[k];
+  }
+  for (const k of ['miniKg', 'miniCode']) if (defauts[k]) { f[k] = defauts[k]; f[`${k}Auto`] = true; }
+  await enregistrer(f);
+  await trierEtNumeroter();
+  index = Math.max(0, fiches.indexOf(f));
+  await fermerVisionneuse();
+  afficher();
+  message('Fiche actualisée avec le log.', 'info', 5000);
+}
+
+async function ouvrirFdm() {
+  const f = ficheCourante();
+  const fdm = f && fdmDuJour(f.date);
+  if (!fdm) return;
+  await notesUI.fermerEditeur();
+  let enreg = null;
+  try { enreg = await stock.lireLog(fdm.log); } catch (_) { enreg = null; }
+  if (!enreg) { message('PDF de la FDM pas encore sur cet appareil : il arrive avec la synchro.', 'alerte', 6000); return; }
+  const octets = new Uint8Array(enreg.octets);
+  const nom = nomPdf(enreg, fdm.nom || `FDM-${fdm.fdm.replace('/', '-')}.pdf`);
+  try {
+    await ouvrirVisionneuse(await pdfjs(), octets, `FDM ${fdm.fdm} — ${fdm.date}`, {
+      partager: () => partagerOrigine(octets, nom),
+      actualiser: () => actualiserAvecFdm(fdm),
+    });
+  } catch (e) {
+    message(`Affichage de la FDM impossible : ${e && e.message ? e.message : e}`, 'erreur');
+  }
+}
+
+// F38 : « Actualiser Fiche » (visionneuse FDM) : numéro FDM, n° d'étape, copilote et indicatif remis d'après la FDM
+// sur toutes les fiches de ce jour.
+async function actualiserAvecFdm(fdm) {
+  if (!await confirmer('Actualiser les fiches avec la FDM ?', '', 'Oui', 'Fermer')) return;
+  const id = ficheCourante() && ficheCourante().id;
+  await reporterFdm(fdm, null, true);
+  index = Math.max(0, fiches.findIndex((x) => x.id === id));
+  await fermerVisionneuse();
+  afficher();
+  message(`Fiches du ${fdm.date} actualisées avec la FDM ${fdm.fdm}.`, 'info', 5000);
 }
 
 // ---------- PDF à imprimer ----------
@@ -682,6 +999,7 @@ async function champCarnetModifie(cle, valeur) {
   const recopie = { [cle]: valeur };
   if (cle === 'regles') recopie.approches = c.approches = valeur === 'VFR' ? '0' : '1';
   if (['avion', 'copi', 'mission'].includes(cle)) carnet.memoriserDefauts(c);
+  if (cle === 'copi') c.copiManuel = valeur !== ''; // protégé contre la FDM (confirmation avant de le remplacer)
   delete $('carnet-etat').dataset.garde;
   majVoletCarnet();
   await enregistrer(f);
@@ -884,33 +1202,64 @@ async function demarrer() {
   $('pdf-partager').addEventListener('click', partagerPdf);
   $('pdf-telecharger').addEventListener('click', telechargerPdf);
   $('pdf-fermer').addEventListener('click', () => { $('dlg-pdf').hidden = true; });
+  // F35, F39 : corbeille à trois choix ; chacun demande une confirmation simple (Oui / Fermer).
   $('btn-supprimer').addEventListener('click', async () => {
+    if (!ficheCourante()) return;
+    await notesUI.fermerEditeur();
+    $('dlg-corbeille').hidden = false;
+  });
+  const fermerCorbeille = () => { $('dlg-corbeille').hidden = true; };
+  $('corbeille-fermer').addEventListener('click', fermerCorbeille);
+  const etapeAffichee = (f) => f.etape || String(index + 1);
+  // « Supprimer la saisie » : SEULEMENT PAX (total et POB suivent), FRET, les 2 SLOT, les cases jaunes et vertes (Δ).
+  $('corbeille-saisie').addEventListener('click', async () => {
     const f = ficheCourante();
-    if (!f) return;
-    if (!await confirmer('Supprimer la fiche', `Supprimer la fiche ${etiquette(f)} (étape ${index + 1} / ${fiches.length}) ?`, 'Supprimer')) return;
+    fermerCorbeille();
+    if (!f || !await confirmer(`Supprimer la saisie de l’étape ${etapeAffichee(f)} ?`, '', 'Oui', 'Fermer')) return;
+    for (const k of SAISIE_EFFACABLE) f[k] = '';
+    afficher();
+    await enregistrer(f);
+  });
+  // « Effacer notes » : toutes les zones de notes de la fiche affichée.
+  $('corbeille-notes').addEventListener('click', async () => {
+    const f = ficheCourante();
+    fermerCorbeille();
+    if (!f || !await confirmer(`Effacer les notes de l’étape ${etapeAffichee(f)} ?`, '', 'Oui', 'Fermer')) return;
     notesUI.changementDeFiche();
-    fiches.splice(index, 1);
+    f.notes = [];
+    afficher();
+    await enregistrer(f);
+  });
+  $('corbeille-fiche').addEventListener('click', async () => {
+    const f = ficheCourante();
+    fermerCorbeille();
+    if (!f || !await confirmer('Supprimer la fiche ?', '', 'Oui', 'Fermer')) return;
+    notesUI.changementDeFiche();
+    fiches.splice(fiches.indexOf(f), 1);
     await stock.supprimerFiche(f.id);
     synchro.noterSuppression(f.id);
     await trierEtNumeroter();
     afficher();
     // Son PDF d'origine est supprimé aussi (sauf s'il sert encore à une autre fiche).
-    try { await stock.nettoyerLogs(fiches); } catch (_) { /* rien à nettoyer */ }
+    try { await stock.nettoyerLogs(); } catch (_) { /* rien à nettoyer */ }
   });
   $('btn-log').addEventListener('click', ouvrirLog);
+  $('btn-fdm').addEventListener('click', ouvrirFdm);
+  $('btn-flyops').addEventListener('click', ouvrirFlyops);
+  $('btn-fuel').addEventListener('click', choisirFuel);
   $('btn-nouvelle').addEventListener('click', async () => {
     if (!await confirmer('Nouvelle journée', fiches.length ? `Effacer les ${fiches.length} fiche(s) en cours ?` : 'Aucune fiche à effacer. Repartir de zéro ?', 'Tout effacer')) return;
     notesUI.changementDeFiche();
     await stock.toutEffacer();
     synchro.noterJournee();
-    fiches = []; index = 0;
+    fiches = []; fdms = []; flyops = []; fuels = []; index = 0;
     afficher();
     message('Toutes les fiches ont été effacées.', 'info', 4000);
   });
   document.addEventListener('keydown', (e) => {
-    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'fuel-split-modal'].some((id) => !$(id).hidden);
+    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'dlg-corbeille', 'fuel-split-modal'].some((id) => !$(id).hidden);
     if (ouverts || notesUI.enEdition()) {
-      if (e.key === 'Escape') { fermerSaisie(); $('dlg-pdf').hidden = true; }
+      if (e.key === 'Escape') { fermerSaisie(); $('dlg-pdf').hidden = true; $('dlg-corbeille').hidden = true; }
       return;
     }
     if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
@@ -930,11 +1279,10 @@ async function demarrer() {
     message(`Polices indisponibles : ${e && e.message ? e.message : e}`, 'erreur');
   }
 
-  try { fiches = await stock.toutesLesFiches(); } catch (e) { fiches = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
-  // PDF gardés qu'aucune fiche n'utilise plus (par exemple appli fermée pendant une suppression) : retirés.
-  stock.nettoyerLogs(fiches).catch(() => {});
+  try { separer(await stock.toutesLesFiches()); } catch (e) { fiches = []; fdms = []; flyops = []; fuels = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
+  // PDF gardés qu'aucune fiche ni FDM n'utilise plus (par exemple appli fermée pendant une suppression) : retirés.
+  stock.nettoyerLogs().catch(() => {});
   installerVisionneuse({ apresFermeture: () => { $('btn-log').focus(); } });
-  for (const f of fiches) if (!f.notes) f.notes = [];
   await trierEtNumeroter();
   index = 0;
   afficher();

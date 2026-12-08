@@ -26,13 +26,38 @@ const STYLE = {
   mainRouge: { police: 'ph', couleur: ROUGE, contour: 0.9 }, // v1.6 : SLOT manuscrit rouge
   prevuRouge: { police: 'bo', couleur: ROUGE }, // v1.6 : mini décollage (Black Ops One rouge)
   normal: { police: 'h', couleur: NOIR }, // libellé « Kg » de l'ovale redessiné
+  noirGras: { police: 'hb', couleur: NOIR }, // v1.10 : « FDM 034/2026 »
 };
+
+// ---------- v1.10 ----------
+// F33 : blocs PAX / FRET et POB remontés. Mesures du modèle (unités 827, cadres sans leur trait de 0,67) :
+// cadre jaune du numéro d'étape y 43,5 → 98,2 ; cadre bleu du total PAX y 69,7 → 141,4. Décalage = écart des centres :
+// le centre du cadre PAX arrive exactement au centre du cadre jaune.
+export const CADRE_ETAPE = { x0: 372.6, x1: 432.6, y0: 43.5, y1: 98.2 };
+export const CADRE_PAX = { x0: 657.5, x1: 755.8, y0: 69.7, y1: 141.4 };
+export const DY_PAX = +(((CADRE_ETAPE.y0 + CADRE_ETAPE.y1) - (CADRE_PAX.y0 + CADRE_PAX.y1)) / 2).toFixed(2); // −34,7
+// Zones du modèle effacées en blanc puis redessinées DY_PAX plus haut (écran : même image de fond découpée ;
+// PDF : page du modèle incorporée et découpée, en vectoriel). Rien d'autre dedans (profil, « Kg » pointillé, ovale
+// de l'ETA restent à leur place) : PAX + FRET (x ≥ 474, le pointillé de l'ALT s'arrête à 467) et POB (x ≥ 651).
+export const ZONES_DECALEES = [
+  { x: 474, y: 66, l: 332, h: 144 }, // PAX (libellé, ligne, cadre bleu du total) et FRET (libellé et cadre)
+  { x: 651, y: 231, l: 155, h: 171 }, // POB (libellé rouge et ovale rouge)
+];
+const dy = (y) => +(y + DY_PAX).toFixed(2);
+// F32 : numéro de FDM au-dessus du cadre DATE, Helvetica-Bold 20 pt noir, aligné à gauche sur le bord du cadre
+// (bord extérieur x 9,9 ; le « F » commence 2,1 unités après son point d'origine). Ligne de base 40 (et non 36) :
+// le haut du texte reste à 3,6 mm du bord du papier en A4 paysage 2 par feuille (2,9 mm à 36 : trop près des marges
+// non imprimables courantes).
+export const FDM = { x: 7.8, base: 40, taille: 20 };
+// F34 : total PAX en Helvetica-Bold 36 pt, centré dans le cadre bleu (réduit s'il ne tient pas).
+export const PAX_TOTAL = { taille: 36, largeurMax: 86, hauteurChiffres: 0.71 };
 
 // Champs remplissables.
 //  source : 'log' (lu dans le log de nav) ou 'saisie' (tapé dans l'appli).
 //  type   : 'nombre', 'carburant', 'oaci', 'indicatif', 'date', 'heure', 'dixieme', 'fret'.
 //  zone   : rectangle de tap [x, y, largeur, hauteur] en unités 827.
 export const CHAMPS = [
+  { cle: 'fdm', libelle: 'Numéro de FDM', source: 'saisie', type: 'fdm', zone: [6, 16, 232, 31] }, // v1.10 (F32)
   { cle: 'date', libelle: 'Date du vol', source: 'log', type: 'date', zone: [60, 50, 176, 40] },
   { cle: 'dep', libelle: 'Départ (OACI)', source: 'log', type: 'oaci', zone: [14, 105, 112, 42] },
   { cle: 'arr', libelle: 'Arrivée (OACI)', source: 'log', type: 'oaci', zone: [134, 105, 114, 42] },
@@ -54,8 +79,8 @@ export const CHAMPS = [
   { cle: 'miniKg', libelle: 'Mini décollage (kg)', source: 'saisie', type: 'carburant', zone: [5, 482, 145, 52] },
   { cle: 'miniCode', libelle: 'Mini décollage pour (OACI)', source: 'saisie', type: 'oaci', zone: [5, 561, 145, 51] },
   // v1.1
-  { cle: 'pax', libelle: 'PAX (nombre de passagers)', source: 'saisie', type: 'nombre', zone: [580, 96, 58, 40] },
-  { cle: 'fret', libelle: 'FRET (kg, ex. 40 + 250)', source: 'saisie', type: 'fret', zone: [555, 149, 242, 58] },
+  { cle: 'pax', libelle: 'PAX (nombre de passagers)', source: 'saisie', type: 'nombre', zone: [580, dy(96), 58, 40] },
+  { cle: 'fret', libelle: 'FRET (kg, ex. 40 + 250)', source: 'saisie', type: 'fret', zone: [555, dy(149), 242, 58] },
   { cle: 'slot1', libelle: 'SLOT (case du haut)', source: 'saisie', type: 'heure', zone: [12, 317, 124, 41] },
   { cle: 'slot2', libelle: 'SLOT (case du bas)', source: 'saisie', type: 'heure', zone: [12, 365, 124, 42] },
   { cle: 'blocDep', libelle: 'Heure bloc départ UTC', source: 'saisie', type: 'heure', zone: [175, 421, 137, 49] },
@@ -66,8 +91,8 @@ export const CHAMPS = [
 
 // Cases calculées (non tapables) : zone utilisée pour l'entourage orange et les tests.
 export const ZONES_CALCULEES = {
-  paxTotal: [657, 70, 98, 70],
-  pob: [656, 280, 140, 125],
+  paxTotal: [657, dy(70), 98, 70],
+  pob: [656, dy(280), 140, 125],
   tempsBloc: [331, 421, 138, 49],
   consoReelle: [331, 478, 138, 47],
 };
@@ -144,6 +169,8 @@ export function formesFiche(f) {
   const o = OVALE_DELESTAGE;
   const [ex, ey, el, eh] = o.effacer;
   const out = [
+    // F33 : zones du modèle remontées (effacées en blanc, puis redessinées plus haut).
+    ...ZONES_DECALEES.map((z) => ({ type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: DY_PAX })),
     { type: 'rect', x: ex, y: ey, l: el, h: eh, remplissage: '#ffffff' },
     { type: 'ellipse', cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, trait: NOIR, epaisseur: o.trait },
   ];
@@ -193,6 +220,7 @@ export function textesFiche(f) {
     out.push({ cle, t: texte, x: x0, y, taille, police: style.police, couleur: style.couleur, contour: style.contour || 0, largeur: l });
   };
   const c = calculs(f);
+  if (f.fdm) pose('fdm', `FDM ${f.fdm}`, FDM.x, FDM.base, FDM.taille, 'g', STYLE.noirGras);
   pose('date', f.date, 130, 82, 20, 'c');
   pose('dep', f.dep, 113, 138, 20, 'd');
   pose('arr', f.arr, 149, 138, 20, 'g');
@@ -226,16 +254,22 @@ export function textesFiche(f) {
   pose('miniKg', f.miniKg, 111, 518, 22, 'd', STYLE.prevuRouge);
   pose('miniCode', f.miniCode, 78, 597.4, 22, 'c', STYLE.prevuRouge);
   // PAX, cadre bleu (2 + n), POB (cadre + 2)
-  pose('pax', f.pax, 608, 127, 20, 'c');
-  pose('paxTotal', c.paxTotal, 707, 118, 24, 'c');
-  pose('pob', c.pob, 727, 359, 48, 'c', STYLE.rouge);
+  pose('pax', f.pax, 608, dy(127), 20, 'c');
+  if (c.paxTotal) {
+    // F34 : 36 pt, centré horizontalement et verticalement dans le cadre bleu (remonté).
+    const lt = largeur(c.paxTotal, 'hb', PAX_TOTAL.taille) / S;
+    const taille = lt <= PAX_TOTAL.largeurMax ? PAX_TOTAL.taille : Math.floor(PAX_TOTAL.taille * PAX_TOTAL.largeurMax / lt * 10) / 10;
+    const cx = (CADRE_PAX.x0 + CADRE_PAX.x1) / 2, cy = dy((CADRE_PAX.y0 + CADRE_PAX.y1) / 2);
+    pose('paxTotal', c.paxTotal, cx, +(cy + (taille * PAX_TOTAL.hauteurChiffres) / 2 / S).toFixed(2), taille, 'c');
+  }
+  pose('pob', c.pob, 727, dy(359), 48, 'c', STYLE.rouge);
   // FRET : rapetissé pour tenir dans 226 unités (minimum 10 pt)
   const tf = texteFret(f.fret);
   if (tf) {
     const l24 = largeur(tf, 'hb', FRET_TAILLE) / S;
     const taille = l24 <= FRET_LARGEUR_MAX ? FRET_TAILLE : Math.max(FRET_TAILLE_MIN, Math.floor(FRET_TAILLE * FRET_LARGEUR_MAX / l24 * 10) / 10);
     // Centré dans la case : ligne de base 187,1 en 24 pt (mesuré : 185,1 en 19,9 pt) ; elle remonte quand la taille diminue.
-    pose('fret', tf, 677, 187.1 - (FRET_TAILLE - taille) * 0.36 / S, taille, 'c');
+    pose('fret', tf, 677, dy(187.1) - (FRET_TAILLE - taille) * 0.36 / S, taille, 'c');
   }
   // SLOT (v1.6) : écriture manuscrite rouge (Patrick Hand faux gras) 28 pt, le « H » imprimé entre les deux
   const [s1h, s1m] = decouperHeure(f.slot1);
@@ -276,6 +310,13 @@ export function normaliser(type, brut) {
       if (!/^\d{1,6}(\+\d{1,6})*$/.test(n)) return { ok: false, erreur: 'Nombres entiers séparés par « + » attendus, par exemple 40 + 250.' };
       return { ok: true, valeur: n.split('+').map(Number).join('+') };
     }
+    case 'fdm': {
+      // 7 chiffres tapés : 3 pour le numéro, 4 pour l'année (« 0342026 » → « 034/2026 ») ; « 34/2026 » accepté aussi.
+      const n = v.replace(/\s/g, '');
+      let m = /^(\d{3})(\d{4})$/.exec(n) || /^(\d{1,5})\/(\d{4})$/.exec(n);
+      if (!m) return { ok: false, erreur: '7 chiffres attendus : numéro (3) puis année (4), par exemple 0342026.' };
+      return { ok: true, valeur: `${numeroFdm(m[1])}/${m[2]}` };
+    }
     case 'oaci': {
       const n = v.toUpperCase().replace(/\s/g, '');
       return /^[A-Z0-9]{3,4}$/.test(n) ? { ok: true, valeur: n } : { ok: false, erreur: 'Code OACI de 4 lettres attendu.' };
@@ -304,9 +345,16 @@ export function normaliser(type, brut) {
   }
 }
 
+// Numéro de FDM sur 3 chiffres (zéros devant) ; plus de 3 chiffres significatifs : tel quel (« 00912 » → « 912 »).
+export function numeroFdm(n) {
+  const s = String(n || '').replace(/^0+(?=\d)/, '');
+  return s.length >= 3 ? s : s.padStart(3, '0');
+}
+
 // Valeur présentée dans la boîte de saisie.
 export function valeurPourSaisie(type, v) {
   if (!v) return '';
+  if (type === 'fdm') { const m = /^(\d+)\/(\d{4})$/.exec(v); return m && m[1].length === 3 ? m[1] + m[2] : String(v); }
   if (type === 'heure') { const [h, m] = decouperHeure(v); return `${h}${m}`; }
   if (type === 'fret') return String(v).split('+').join(' + ');
   return String(v);

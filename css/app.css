@@ -250,7 +250,7 @@ body {
 .visionneuse-titres h2 { margin: 0; font-size: 18px; color: var(--bleu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .visionneuse-info { font-size: 14px; color: #5b6378; white-space: nowrap; }
 .visionneuse-barre .bouton { min-width: 52px; min-height: 48px; font-size: 22px; }
-.visionneuse-barre .vis-zoom { font-size: 15px; min-width: 76px; }
+.visionneuse-barre .vis-action { font-size: 17px; padding: 8px 14px; }
 .visionneuse-barre .vis-fermer { font-size: 19px; min-width: 120px; min-height: 52px; padding: 10px 22px; }
 .visionneuse-defile {
   flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 12px; overscroll-behavior: contain;
@@ -348,3 +348,33 @@ html { background: var(--fond); }
 .resultat-test.erreur { color: #e00000; }
 .resultat-test.alerte { color: #a15c00; }
 .resultat-test.en-cours { color: #5b6378; font-weight: 600; }
+
+/* ---------- v1.10 ---------- */
+/* F37 : bouton « FDM » : bleu canard doux (ni le vert d'Import, ni le bleu de LOG, ni le violet du Carnet, ni le rouge). */
+.navigation .bouton-fdm { color: #00707a; border-color: #00707a; background: #d9f2f1; }
+/* F35, F39 : corbeille à trois choix, sans texte. */
+.dialogue-corbeille { width: min(420px, 92vw); }
+.boutons-corbeille { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
+.boutons-corbeille .bouton { min-height: 52px; font-size: 18px; font-weight: 700; }
+.bouton.bouton-saisie { color: #c85a00; border-color: #c85a00; background: #fff0e1; }
+.bouton.bouton-fiche { color: #e00000; border-color: #e00000; background: #ffe8e8; }
+/* Confirmation simple : sans texte quand la question suffit ; au-dessus de la visionneuse (Actualiser Fiche). */
+#confirmer-texte:empty { display: none; }
+#dlg-confirmer { z-index: 400; }
+/* F36 : « Carnet : envoyé le … » en haut de la fenêtre Carnet de vol (plus sur la fiche). */
+.carnet .marque-carnet { margin: -4px 0 10px; font-size: 15px; white-space: normal; }
+/* F38, F41 : barre de la visionneuse sur deux lignes si besoin (iPad portrait, téléphone). */
+.visionneuse-barre { flex-wrap: wrap; row-gap: 6px; }
+@media (max-width: 620px) {
+  .visionneuse-titres { flex: 1 1 100%; }
+  .visionneuse-barre { justify-content: flex-end; gap: 6px; padding-left: 8px; padding-right: 8px; }
+  .visionneuse-barre .vis-action { font-size: 15px; padding: 6px 10px; min-height: 44px; }
+  .visionneuse-barre .vis-fermer { font-size: 16px; min-width: 0; min-height: 44px; padding: 6px 14px; }
+}
+/* F42 : boutons « FLYOPS » (framboise douce) et « FUEL » (moutarde douce), distincts des autres. */
+.navigation .bouton-flyops { color: #a3216b; border-color: #a3216b; background: #fbe6f1; }
+.navigation .bouton-fuel, .bouton.bouton-fuel { color: #7a5f00; border-color: #9c7a00; background: #fff4c2; }
+.bouton.bouton-fuel:disabled { opacity: .45; }
+#choix-texte:empty { display: none; }
+/* F42 (solution B) : téléphone en portrait : « Import. » et « Carnet » (libellés courts) pour garder la barre sur 2 lignes. */
+@media (max-width: 620px) { .navigation .suite-libelle { display: none; } }

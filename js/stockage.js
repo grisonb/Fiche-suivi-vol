@@ -33,7 +33,7 @@ export const toutesLesFiches = () => transaction('readonly', (s) => s.getAll());
 export const lireFiche = (id) => transaction('readonly', (s) => s.get(id));
 export const enregistrerFiche = (f) => transaction('readwrite', (s) => s.put(f));
 export const supprimerFiche = (id) => transaction('readwrite', (s) => s.delete(id));
-// Nouvelle journée : fiches ET logs gardés effacés.
+// Nouvelle journée : fiches, FDM (même magasin, type « fdm ») ET PDF gardés effacés.
 export const toutEffacer = () => transaction('readwrite', ([f, l]) => { f.clear(); l.clear(); }, [MAGASIN, LOGS]);
 
 // ---------- Logs PDF d'origine ----------
@@ -48,17 +48,22 @@ export async function empreinte(octets) {
   return `fnv-${(a >>> 0).toString(16)}-${(b >>> 0).toString(16)}-${octets.length}`;
 }
 
-// Garde le PDF (une copie des octets) sous sa clé ; rien n'est écrit s'il est déjà là.
-export const enregistrerLog = (cle, octets) => transaction('readwrite', (s) => {
+// Garde le PDF (une copie des octets) sous sa clé, avec son nom de fichier d'origine (v1.10, bouton Partager) ;
+// déjà là : seul le nom est ajouté s'il manquait.
+export const enregistrerLog = (cle, octets, nom = '') => transaction('readwrite', (s) => {
   const q = s.get(cle);
-  q.onsuccess = () => { if (!q.result) s.put({ cle, octets: octets.slice().buffer, taille: octets.length, garde: Date.now() }); };
+  q.onsuccess = () => {
+    if (!q.result) s.put({ cle, octets: octets.slice().buffer, taille: octets.length, garde: Date.now(), nom });
+    else if (nom && !q.result.nom) s.put({ ...q.result, nom });
+  };
 }, LOGS);
 export const lireLog = (cle) => transaction('readonly', (s) => s.get(cle), LOGS);
 export const clesLogs = () => transaction('readonly', (s) => s.getAllKeys(), LOGS);
 export const supprimerLog = (cle) => transaction('readwrite', (s) => s.delete(cle), LOGS);
 
-// Retire les PDF qu'aucune fiche n'utilise plus (fiche supprimée).
-export async function nettoyerLogs(fiches) {
-  const utiles = new Set(fiches.map((f) => f.log).filter(Boolean));
+// Retire les PDF qu'aucun enregistrement n'utilise plus (fiche supprimée, FDM remplacée). v1.10 : la liste est relue
+// dans la base (fiches ET FDM, magasin « fiches ») ; l'argument n'est plus utilisé.
+export async function nettoyerLogs() {
+  const utiles = new Set((await toutesLesFiches()).map((f) => f.log).filter(Boolean));
   for (const c of await clesLogs()) if (!utiles.has(c)) await supprimerLog(c);
 }

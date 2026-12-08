@@ -48,7 +48,15 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   `etatAcces()` → `sans-reglages` | `a-tester` | `refusee` | `ok` ; envoi, missions et synchro seulement si `ok`.
   « Tester » (`testerConnexion`, POST `carnet.php?action=test&v=2`) → `ok` ; un 401 n'importe où → `refusee` (plus
   aucun appel). Migration : réglages présents + `fsv-synchro.derniere` → déjà testé.
-- `js/visionneuse.js` : bouton LOG, PDF du log en plein écran dans l'appli (pdf.js, zoom pincement / − +, Fermer).
+- `js/visionneuse.js` : PDF d'origine en plein écran dans l'appli (pdf.js, zoom au pincement seulement depuis la v1.10,
+  boutons Partager / Actualiser Fiche optionnels, Fermer). `visionneuse.dataset.zoom` = zoom en % (tests).
+- v1.10 : `js/documents.js` : type d'un PDF importé (`typePdf` : log, fdm, flyops, fuel ou null), lecture FLYOPS
+  (`lireFlyops`) et FUEL (`lireFuel`), rattachement des FUEL aux étapes (`fuelsPour`, ±3 h). `js/fdm.js` : lecture
+  de la FDM et valeurs reportées (numéro, étape, copilote, indicatif ; drapeaux `fdmManuel`, `etapeSource`,
+  `indicatifSource`, `carnet.copiManuel`). FDM, FLYOPS et FUEL sont des enregistrements du magasin `fiches` avec
+  `type` ('fdm', 'flyops', 'fuel'), PDF dans `logs` (champ `log`) : la synchro et Nouvelle journée les traitent comme
+  des fiches ; `separer()` (app.js) les range dans des listes à part. Aucune vraie FDM / FLYOPS / FUEL dans le
+  dépôt : faux PDF fabriqués par `tests/fausse-fdm.cjs` et `tests/faux-docs.cjs`.
 - `vendor/` : pdf.js, pdf-lib, fontkit, copiés depuis `node_modules`. `polices/` : TTF + licences OFL.
 - `outils/` : `nettoyer-modele.mjs` (modèle sans métadonnées), `fabriquer-images.cjs` (fond de fiche + icônes
   `icones/app-*.png` à partir de `icones/app-1024.png` ; avec une image en argument, elle est d'abord réencodée sans
@@ -68,5 +76,9 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   fenêtre Carnet fermée après envoi, boutons Fermer rouges ; captures `f26-*`, `f27-*`, `f28-*`.
 - `outils/nodew.sh tests/v19.test.cjs` : bouton Tester (4 messages), clé refusée puis 31 min simulées sans aucun appel
   (horloge Playwright), retest obligatoire, migration v1.8, marque « envoyé » gardée (F30) ; captures `v19-*`.
+- `node tests/fdm.test.mjs` et `node tests/documents.test.mjs` : lecteurs FDM, FLYOPS, FUEL sur de faux PDF.
+- `outils/nodew.sh tests/v110.test.cjs` : F32 à F42 (case FDM, centres PAX/étape mesurés à l'écran et dans le PDF,
+  corbeille, FDM, Actualiser, Partager, FLYOPS, FUEL, synchro vers un 2e appareil, Nouvelle journée, barre en
+  portrait iPad et téléphones) ; captures `v110-*`.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

@@ -138,3 +138,49 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - NAS : `fiche-sync.php` version 2 (paquet privé, non installé) : son propre compteur d'essais de clé, séparé de
   celui de `carnet.php` (qui n'est pas modifié). L'appli v1.9 marche avec la version 1 et la version 2.
 - Nouveau cache hors ligne.
+
+## v1.10 — 8 décembre 2026
+- F32 : case « FDM 034/2026 » (Helvetica-Bold 20 pt, noir) au-dessus du cadre DATE, alignée sur son bord gauche ;
+  saisie au clavier numérique (7 chiffres : 0342026) ; vide = rien d'imprimé ; imprimée et synchronisée. Une
+  modification à l'étape N est recopiée sur les étapes suivantes du même jour, jamais avant. Ligne de base à
+  y = 40 (3,6 mm du bord du carton) pour ne pas être coupée à l'impression.
+- F33 : blocs PAX (libellé, trait, cadre bleu du total), FRET et POB remontés de 34,7 : le centre du cadre bleu du
+  PAX est à la hauteur du centre du cadre jaune de l'étape (mesuré à 0,13 près dans le PDF). Méthode : cache blanc
+  puis la même partie du modèle redessinée plus haut (vectoriel dans le PDF, sans copie du modèle ; image haute
+  définition à l'écran). La ligne du profil et le « Kg » pointillé ne bougent pas. Valeurs et zones de saisie suivent.
+- F34 : total PAX en Helvetica-Bold 36 pt bleu, centré dans son cadre ; réduit tout seul s'il ne tient pas.
+- F35, F39 : corbeille à trois choix (sans texte) : « Supprimer la saisie » (orange), « Effacer notes »,
+  « Supprimer la fiche » (rouge doux), et « Fermer » rouge ; chacun demande « … de l'étape N ? » (Oui / Fermer).
+  « Supprimer la saisie » efface PAX, FRET, les 2 SLOT, les cases jaunes et vertes (total PAX, POB, temps bloc,
+  conso réelle et Δ disparaissent) ; le reste est gardé. Synchronisé.
+- F36 : « Carnet : envoyé le … » n'est plus sur la fiche : en haut de la fenêtre Carnet de vol, si l'étape a été
+  envoyée. Jamais imprimé.
+- F37 : « Import. LOG » devient « Import. PDF » : logs de nav, fiches de mission (FDM), FLYOPS et FUEL, reconnus par
+  leur texte, plusieurs à la fois, dans n'importe quel ordre ; un PDF inconnu donne un message clair et rien n'est
+  importé. Bouton « FDM » (bleu canard) : fiche de mission du jour dans la visionneuse, grisé s'il n'y en a pas.
+  Une FDM par jour (« Date du Vol »), remplacée après confirmation ; gardée hors ligne, synchronisée, effacée par
+  Nouvelle journée. Reportés sur les fiches du jour (modifiables) : numéro de FDM (00912/2030 → 912/2030), numéro
+  d'étape (ligne « EtapeN » de même départ ET même arrivée, dans l'ordre), copilote du Carnet (colonne PIL). PAX et
+  FRET jamais. Une valeur tapée à la main n'est remplacée qu'après confirmation. Un log importé après la FDM reçoit
+  ses valeurs. 1 à n étapes, pages de manifestes ignorées.
+- F40 : indicatif lu dans les Observations (« MILAN 9Q » → 9Q) ; une étape sans MILAN reprend le précédent ;
+  « Indicatif : » de l'en-tête prioritaire ; la FDM gagne sur le log.
+- F38 : visionneuse sans « − », « 100 % », « + » : pincement seulement (net), défilement à un doigt. Bouton
+  « Actualiser Fiche » : avec le LOG, la fiche reprend toutes les valeurs du log (date, OACI, indicatif sauf s'il vient
+  de la FDM, ALT, FL, Nm, temps, heures, carburants prévus, mini décollage par défaut) sans toucher PAX, FRET, SLOT,
+  cases jaunes et vertes, FDM, étape, notes, Carnet ; avec la FDM, ses valeurs sont reposées sur les fiches du jour.
+- F41 : bouton « Partager » dans la visionneuse : le PDF d'origine (même nom de fichier) dans la feuille de partage ;
+  téléchargement si l'appareil ne sait pas partager un fichier ; partage annulé sans message.
+- F42 : boutons « FLYOPS » (framboise) et « FUEL » (moutarde), même visionneuse (pincement, Partager, Fermer), sans
+  Actualiser. FLYOPS rattaché à toutes les dates de son SCHEDULE ; une nouvelle version du même Book number remplace
+  l'ancienne ; un autre Book number sur une même date : on demande lequel garder. FUEL : escale (code de LOCATION),
+  ETA et ETD lus dans le PDF (le nom du fichier ne compte pas) ; il sert l'arrivée de l'étape qui arrive à cette escale
+  (ETA à moins de 3 h) et le départ de celle qui en part (ETD à moins de 3 h) ; un seul fichier pour les deux. Le
+  bouton FUEL ouvre « Départ XXXX » / « Arrivée YYYY » (grisé s'il n'y a pas de document) + « Fermer ». Deux FUEL pour
+  un même côté, ou aucune étape à moins de 3 h : message clair et confirmation, pas de choix au hasard. Même escale et
+  mêmes heures : remplacement après confirmation. FUEL importé avant le log : gardé, rattaché quand la fiche arrive.
+  Rien n'est reporté sur la fiche depuis FLYOPS ou FUEL. Hors ligne, synchronisés, effacés par Nouvelle journée.
+- Téléphone en portrait : « Import. » et « Carnet » (libellés courts) pour que la barre garde 2 lignes de boutons
+  avec FDM, FLYOPS et FUEL ; iPad et PC inchangés.
+- NAS : aucun changement (`fiche-sync.php` v1 ou v2 transporte déjà ces documents).
+- Nouveau cache hors ligne.

@@ -1,5 +1,6 @@
-// Visionneuse plein écran du PDF d'origine d'un log (bouton « LOG »), dans l'appli : toutes les pages,
-// défilement au doigt, zoom au pincement (gestes de Safari iPad) ou avec − / +, bouton « Fermer ».
+// Visionneuse plein écran du PDF d'origine d'un log (bouton « LOG ») ou d'une fiche de mission (« FDM »), dans
+// l'appli : toutes les pages, défilement à un doigt, zoom au pincement seulement (v1.10, F38), boutons « Partager »
+// (F41), « Actualiser Fiche » (F38) et « Fermer ».
 // Mémoire : chaque page est rendue une fois en image à la largeur de l'écran (× densité de l'écran) ; après un zoom,
 // seules les pages visibles sont rendues plus finement (taille plafonnée) : quelques dizaines de Mo au plus.
 const $ = (id) => document.getElementById(id);
@@ -15,15 +16,20 @@ let ouverte = false;
 let jeton = 0; // pour abandonner un rendu quand la visionneuse est refermée ou rouverte
 let minuterieNet = 0;
 let pinceDebut = null;
+let actions = {}; // { partager(), actualiser() } fournis par l'appli à l'ouverture
 
 const defile = () => $('visionneuse-defile');
 const densite = () => Math.min(window.devicePixelRatio || 1, 2);
 
 export const estOuverte = () => ouverte;
 
-// pdfjs : module pdf.js déjà chargé par l'appli ; octets : Uint8Array du PDF.
-export async function ouvrirVisionneuse(pdfjs, octets, titre) {
+// pdfjs : module pdf.js déjà chargé par l'appli ; octets : Uint8Array du PDF ;
+// options : { partager, actualiser } (fonctions appelées par les boutons du même nom).
+export async function ouvrirVisionneuse(pdfjs, octets, titre, options = {}) {
   await fermerVisionneuse();
+  actions = options;
+  $('vis-partager').hidden = !options.partager;
+  $('vis-actualiser').hidden = !options.actualiser;
   const j = ++jeton;
   ouverte = true;
   zoom = 1;
@@ -92,10 +98,9 @@ function disposer() {
   }
 }
 
+// Zoom courant, lu par les tests (plus de bouton de zoom).
 function majZoom() {
-  $('vis-zoom').textContent = `${Math.round(zoom * 100)} %`;
-  $('vis-moins').disabled = zoom <= ZOOM_MIN + 0.001;
-  $('vis-plus').disabled = zoom >= ZOOM_MAX - 0.001;
+  $('visionneuse').dataset.zoom = String(Math.round(zoom * 100));
 }
 
 // Zoom autour d'un point de l'écran (cx, cy) : ce point reste sous les doigts.
@@ -145,9 +150,8 @@ export async function fermerVisionneuse() {
 
 export function installerVisionneuse({ apresFermeture } = {}) {
   $('vis-fermer').addEventListener('click', async () => { await fermerVisionneuse(); if (apresFermeture) apresFermeture(); });
-  $('vis-moins').addEventListener('click', () => zoomer(zoom / 1.5));
-  $('vis-plus').addEventListener('click', () => zoomer(zoom * 1.5));
-  $('vis-zoom').addEventListener('click', () => zoomer(1));
+  $('vis-partager').addEventListener('click', () => { if (actions.partager) actions.partager(); });
+  $('vis-actualiser').addEventListener('click', () => { if (actions.actualiser) actions.actualiser(); });
   const v = $('visionneuse');
   // Pincement à deux doigts : événements « gesture » de Safari (iPad). La page de l'appli, elle, ne zoome pas.
   v.addEventListener('gesturestart', (e) => { e.preventDefault(); pinceDebut = zoom; });

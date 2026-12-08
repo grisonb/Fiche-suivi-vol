@@ -285,7 +285,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg.screenshot({ path: path.join(SORTIES, 'ecran-fiche-entiere.png') }); images.push('ecran-fiche-entiere.png');
   // Menu : 4 choix, fermé après un choix ou un appui à côté
   await pg.tap('#btn-menu');
-  verif('Menu : 4 choix', await pg.$$eval('#menu .menu-choix', (x) => x.map((e) => e.textContent.trim())), ['Importer des logs', 'PDF à imprimer', 'Nouvelle journée', '\u2699 Réglages du Carnet de vol']);
+  verif('Menu : 4 choix', await pg.$$eval('#menu .menu-choix', (x) => x.map((e) => e.textContent.trim())), ['Import. PDF (log, FDM, FLYOPS, FUEL)', 'PDF à imprimer', 'Nouvelle journée', '\u2699 Réglages du Carnet de vol']);
   await pg.screenshot({ path: path.join(SORTIES, 'ecran-menu.png') }); images.push('ecran-menu.png');
   await pg.mouse.click(15, 500);
   verif('Menu : fermé par un appui à côté', await pg.isHidden('#menu'), true);
@@ -859,10 +859,12 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
 
   // ===== 5. PDF 1 et 2 fiches, suppression, portrait, nouvelle journée =====
   await pg.tap('#btn-supprimer');
+  await pg.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pg.waitForSelector('#dlg-confirmer:not([hidden])');
   await pg.tap('#confirmer-non');
   verif('Suppression annulée', await indication(pg), 'Étape 3 / 3');
   await pg.tap('#btn-supprimer');
+  await pg.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pg.tap('#confirmer-oui');
   await attendre(pg, () => document.querySelector('#indication').textContent === 'Étape 2 / 2');
   verif('Fiche supprimée', await indication(pg), 'Étape 2 / 2');
@@ -871,6 +873,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await rendrePdf(nav, BASE, pdf.octets, path.join(SORTIES, 'pdf-2-fiches-p1.png'), 1, 2); images.push('pdf-2-fiches-p1.png');
   await pg.tap('#btn-prec');
   await pg.tap('#btn-supprimer');
+  await pg.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pg.tap('#confirmer-oui');
   await attendre(pg, () => document.querySelector('#indication').textContent === 'Étape 1 / 1');
   pdf = await telechargerPdf(pg, 'test-1-fiche.pdf');
@@ -1038,6 +1041,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   // Suppression de toutes les fiches de la veille → plus qu'une date → plus de « J. »
   await pg3.evaluate(() => { while (!document.querySelector('#btn-prec').disabled) document.querySelector('#btn-prec').click(); });
   await pg3.tap('#btn-supprimer');
+  await pg3.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pg3.tap('#confirmer-oui');
   await pg3.waitForFunction(() => / 3$/.test(document.querySelector('#indication').textContent));
   verif('F12 : fiches de la veille supprimées → plus aucun « J. », étapes inchangées', await jours(), [['AAAA', '1', ''], [ATTENDU.dep, '2', ''], ['BBBB', '3', '']]);
@@ -1047,6 +1051,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   // Suppression de la 1re fiche → renumérotation
   await pg3.evaluate(() => { while (!document.querySelector('#btn-prec').disabled) document.querySelector('#btn-prec').click(); });
   await pg3.tap('#btn-supprimer');
+  await pg3.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pg3.tap('#confirmer-oui');
   await pg3.waitForFunction(() => / 2$/.test(document.querySelector('#indication').textContent));
   verif('Suppression d\u2019une fiche : renumérotation', await etapes(), [[ATTENDU.dep, '1'], ['BBBB', '2']]);
@@ -1275,7 +1280,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   const geo = (sel) => pg5.$eval(sel, (b) => { const r = b.getBoundingClientRect(); return { l: Math.round(r.width), h: Math.round(r.height), haut: Math.round(r.top) }; });
   const gCorb = await geo('#btn-supprimer'), gMenu = await geo('#btn-menu');
   verif('F14 : corbeille de même taille que ☰ (et alignée)', gCorb, gMenu);
-  verif('F14/F25 : corbeille dessinée (SVG, pas d’emoji ni de texte), rouge #e00000, libellé « Supprimer la fiche »', await pg5.$eval('#btn-supprimer', (b) => [!!b.querySelector('svg path'), b.textContent.trim(), getComputedStyle(b).color, b.getAttribute('aria-label')]), [true, '', 'rgb(224, 0, 0)', 'Supprimer la fiche']);
+  verif('F14/F25 : corbeille dessinée (SVG, pas d’emoji ni de texte), rouge #e00000, libellé « Supprimer ou effacer » (v1.10)', await pg5.$eval('#btn-supprimer', (b) => [!!b.querySelector('svg path'), b.textContent.trim(), getComputedStyle(b).color, b.getAttribute('aria-label')]), [true, '', 'rgb(224, 0, 0)', 'Supprimer ou effacer']);
   verif('F25 : corbeille fond rouge clair, bord rouge, même arrondi que ☰ ; ☰ reste neutre', await pg5.evaluate(() => ['#btn-supprimer', '#btn-menu'].map((s) => { const c = getComputedStyle(document.querySelector(s)); return [c.backgroundColor, c.borderTopColor, c.borderRadius]; })).then(([a, b]) => [a[0], a[1], a[2] === b[2], b[0] !== a[0]]), ['rgb(255, 232, 232)', 'rgb(224, 0, 0)', true, true]);
   verif('F14 : plus de texte « Supprimer la fiche » visible dans la barre', await pg5.evaluate(() => document.querySelector('#navigation').innerText.includes('Supprimer la fiche')), false);
 
@@ -1315,19 +1320,16 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   // zoom : bouton + puis pincement (événements « gesture » de Safari, simulés)
   const largeurPage = () => pg5.$eval('.vis-page', (p) => Math.round(p.getBoundingClientRect().width));
   const l0 = await largeurPage();
-  await pg5.tap('#vis-plus');
-  verif('F15 : bouton + → zoom 150 %', [await pg5.textContent('#vis-zoom'), Math.round((await largeurPage()) / l0 * 100)], ['150 %', 150]);
+  verif('F38 : plus de boutons −, 100 %, + (zoom au pincement seulement)', await pg5.evaluate(() => ['vis-moins', 'vis-zoom', 'vis-plus'].filter((id) => document.getElementById(id))), []);
   await pg5.evaluate(() => {
     const v = document.querySelector('#visionneuse');
     const ev = (type, scale) => { const e = new Event(type, { bubbles: true, cancelable: true }); Object.assign(e, {}); Object.defineProperties(e, { scale: { value: scale }, clientX: { value: 540 }, clientY: { value: 400 } }); v.dispatchEvent(e); return e.defaultPrevented; };
     window.__pince = [ev('gesturestart', 1), ev('gesturechange', 1.5), ev('gesturechange', 2), ev('gestureend', 2)];
   });
-  verif('F15 : pincement à deux doigts → zoom 300 % (la page de l’appli ne zoome pas)', [await pg5.textContent('#vis-zoom'), Math.round((await largeurPage()) / l0 * 100), await pg5.evaluate(() => window.__pince.slice(0, 3).every(Boolean))], ['300 %', 300, true]);
+  verif('F15 : pincement à deux doigts → zoom 200 % (la page de l’appli ne zoome pas)', [await pg5.$eval('#visionneuse', (v) => v.dataset.zoom), Math.round((await largeurPage()) / l0 * 100), await pg5.evaluate(() => window.__pince.slice(0, 3).every(Boolean))], ['200', 200, true]);
   await pg5.waitForTimeout(1500);
   vrai('F15 : après le zoom, page visible rendue plus finement', await pg5.$eval('.vis-page img', (i) => i.naturalWidth >= 3000), await pg5.$eval('.vis-page img', (i) => `${i.naturalWidth} px`));
   await pg5.screenshot({ path: path.join(SORTIES, 'ecran-visionneuse-zoom.png') }); images.push('ecran-visionneuse-zoom.png');
-  await pg5.tap('#vis-zoom');
-  verif('F15 : « 100 % » remet la taille normale', await pg5.textContent('#vis-zoom'), '100 %');
   await pg5.tap('#vis-fermer');
   verif('F15 : Fermer → retour à la fiche, saisies intactes', [await pg5.isHidden('#visionneuse'), await textes(pg5)], [true, avantLog]);
   // Même log importé une 2e fois → un seul PDF
@@ -1359,12 +1361,14 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg5.tap('#vis-fermer');
   // F14 : corbeille → Annuler ne supprime rien ; Supprimer → fiche ET son PDF supprimés
   await pg5.tap('#btn-supprimer');
+  await pg5.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pg5.waitForSelector('#dlg-confirmer:not([hidden])');
-  verif('F14 : corbeille → demande de confirmation dans l’appli', await pg5.textContent('#confirmer-titre'), 'Supprimer la fiche');
+  verif('F14 : corbeille → demande de confirmation dans l’appli', await pg5.textContent('#confirmer-titre'), 'Supprimer la fiche ?');
   await pg5.tap('#confirmer-non');
   b5 = await base5();
   verif('F14 : Annuler → rien supprimé (fiches et PDF)', [b5.fiches.length, b5.logs.length, await indication(pg5)], [2, 2, 'Étape 2 / 2']);
   await pg5.tap('#btn-supprimer');
+  await pg5.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pg5.tap('#confirmer-oui');
   await pg5.waitForFunction(() => / 1$/.test(document.querySelector('#indication').textContent));
   await pg5.waitForTimeout(300);

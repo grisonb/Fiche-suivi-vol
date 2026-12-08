@@ -6,6 +6,13 @@ puis produit un PDF A4 paysage à imprimer (2 fiches par feuille).
 Tout se passe sur l'appareil. Fonctionne hors ligne une fois ajoutée à l'écran d'accueil
 (Safari → Partager → « Sur l'écran d'accueil »).
 
+## Documents importés (v1.10)
+« Import. PDF » accepte, ensemble et dans n'importe quel ordre : logs de nav, fiches de mission (FDM), confirmations
+FLYOPS et ordres de carburant FUEL (reconnus par leur texte). Boutons LOG, FDM, FLYOPS et FUEL : le PDF d'origine
+dans l'appli (pincement pour zoomer, « Partager » pour l'envoyer ailleurs). La FDM remplit le numéro de FDM,
+le numéro d'étape, l'indicatif et le copilote du Carnet ; FLYOPS et FUEL ne remplissent rien. Ces PDF restent sur
+l'appareil et ne partent que vers **votre** NAS par la synchro.
+
 ## Envois réseau : le Carnet de vol et la synchro des fiches
 L'application n'envoie **rien** sur le réseau, sauf vers **votre** NAS, dans deux cas : le volet « Carnet de vol »
 et la synchro des fiches entre vos appareils.

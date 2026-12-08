@@ -22,6 +22,7 @@ const miniAuto = (f, cle) => !f[cle] || f[`${cle}Auto`] === true;
 export function changementsLog(f, champs, defauts = {}) {
   const out = [];
   for (const k of CHAMPS_LOG) {
+    if (k === 'indicatif' && f.indicatifSource === 'fdm') continue; // F40 : l'indicatif de la FDM gagne sur le log
     const v = champs[k] ?? '';
     if (v && v !== (f[k] ?? '')) out.push({ cle: k, libelle: LIBELLES_LOG[k], avant: f[k] || '—', apres: v });
   }
