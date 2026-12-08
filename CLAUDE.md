@@ -57,6 +57,9 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   `type` ('fdm', 'flyops', 'fuel'), PDF dans `logs` (champ `log`) : la synchro et Nouvelle journée les traitent comme
   des fiches ; `separer()` (app.js) les range dans des listes à part. Aucune vraie FDM / FLYOPS / FUEL dans le
   dépôt : faux PDF fabriqués par `tests/fausse-fdm.cjs` et `tests/faux-docs.cjs`.
+- `js/retour.js` (v1.12) : touche / geste retour = Fermer de la fenêtre du dessus (une entrée d'historique « garde »
+  tant qu'une fenêtre est ouverte, suivie par l'attribut `hidden` ; `dataset.retourGarde` pour les tests). Toute
+  nouvelle fenêtre doit être ajoutée à la liste d'`installerRetour` dans `app.js`.
 - `vendor/` : pdf.js, pdf-lib, fontkit, copiés depuis `node_modules`. `polices/` : TTF + licences OFL.
 - `outils/` : `nettoyer-modele.mjs` (modèle sans métadonnées), `fabriquer-images.cjs` (fond de fiche + icônes
   `icones/app-*.png` à partir de `icones/app-1024.png` ; avec une image en argument, elle est d'abord réencodée sans
@@ -82,5 +85,7 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   portrait iPad et téléphones) ; captures `v110-*`.
 - `outils/nodew.sh tests/v111.test.cjs [dossier de la v1.10]` : test court de la barre du téléphone en portrait (360 et
   412 px, 2 lignes, chaque bouton ouvre sa fenêtre) ; iPad comparé à la v1.10 si son dossier est donné.
+- `outils/nodew.sh tests/v112.test.cjs [dossier de la v1.11]` : test court de la touche retour (chaque fenêtre,
+  fenêtres empilées, aucun appui perdu) ; barre comparée à la v1.11 si son dossier est donné.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

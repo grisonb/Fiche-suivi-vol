@@ -13,6 +13,7 @@ import * as clavier from './clavier.js';
 import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini } from './reimport.js';
 import { ouvrirVisionneuse, installerVisionneuse, fermerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
 import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm } from './fdm.js';
+import { installerRetour } from './retour.js';
 import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure } from './documents.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1283,6 +1284,21 @@ async function demarrer() {
   // PDF gardés qu'aucune fiche ni FDM n'utilise plus (par exemple appli fermée pendant une suppression) : retirés.
   stock.nettoyerLogs().catch(() => {});
   installerVisionneuse({ apresFermeture: () => { $('btn-log').focus(); } });
+  // F44 : touche / geste retour = « Fermer » de la fenêtre du dessus (une fenêtre par appui).
+  const toucher = (id) => () => { const b = $(id); if (b && !b.disabled) b.click(); };
+  installerRetour([
+    { id: 'menu', fermer: () => ouvrirMenu(false) },
+    { id: 'visionneuse', fermer: toucher('vis-fermer') },
+    { id: 'dlg-saisie', fermer: toucher('saisie-annuler') },
+    { id: 'fuel-split-modal', fermer: toucher('fuel-split-close-btn') },
+    { id: 'dlg-carnet', fermer: toucher('carnet-fermer') },
+    { id: 'dlg-reglages', fermer: toucher('reglages-fermer') },
+    { id: 'dlg-corbeille', fermer: toucher('corbeille-fermer') },
+    { id: 'dlg-pdf', fermer: toucher('pdf-fermer') },
+    { id: 'dlg-confirmer', fermer: toucher('confirmer-non') },
+    // Choix : son bouton rouge (Fermer / Annuler) ; un choix sans bouton Fermer reste ouvert (il attend une réponse).
+    { id: 'dlg-choix', fermer: () => { const b = document.querySelector('#choix-boutons .bouton-fermer'); if (b) b.click(); } },
+  ]);
   await trierEtNumeroter();
   index = 0;
   afficher();

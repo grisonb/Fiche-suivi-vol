@@ -191,3 +191,12 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   (marges intérieures réduites, boutons de 42 px de haut). Vérifié à 360 et 412 px de large. Mêmes couleurs, mêmes
   fonctions, même état grisé ; le message reste dessous. iPad (portrait et paysage) et PC inchangés.
 - Nouveau cache hors ligne.
+
+## v1.12 — 8 décembre 2026
+- F44 : touche retour ◀ du téléphone Android (et geste retour, flèche Précédent du navigateur) : elle ferme la fenêtre
+  ouverte du dessus, comme son bouton Fermer / Annuler, sans quitter l'appli : visionneuse (LOG, FDM, FLYOPS, FUEL),
+  Carnet de vol, corbeille et ses confirmations, choix FUEL, saisies (dont carburant G/D/Total), réglages, PDF à
+  imprimer, menu ☰. Une fenêtre par appui (deux fenêtres empilées : deux appuis). Sans fenêtre ouverte, le retour garde
+  son effet habituel ; une fenêtre fermée par son bouton ne laisse aucun appui « perdu ». Une seule entrée d'historique
+  ajoutée tant qu'une fenêtre est ouverte (`js/retour.js`). Rien ne change à l'écran sur iPad et PC.
+- Nouveau cache hors ligne.
