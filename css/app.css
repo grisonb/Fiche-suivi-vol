@@ -269,7 +269,6 @@ body.visionneuse-ouverte { overflow: hidden; }
   .navigation { gap: 6px; padding: 6px 8px; }
   .navigation .bouton { padding: 6px 9px; }
   .indication { min-width: 92px; font-size: 16px; }
-  #btn-coller-toutes { white-space: normal; line-height: 1.1; max-width: 118px; font-size: 13px; flex-shrink: 1; }
 }
 
 /* v1.6 : fenêtre de choix (réimport d'un log modifié) */
@@ -305,7 +304,6 @@ body.visionneuse-ouverte { overflow: hidden; }
   .navigation { flex-wrap: wrap; row-gap: 6px; gap: 5px; }
   .navigation .bouton { padding: 6px 8px; }
   .voyant-synchro { width: 24px; margin: 0 -2px; }
-  #btn-coller-toutes { max-width: 132px; }
 }
 
 /* F23 : téléphone (largeur ≤ 620 px) : la barre passe sur 2 lignes, la fiche reste celle de l'iPad, en plus petit. */
@@ -393,7 +391,6 @@ html { background: var(--fond); }
   .navigation > #btn-prec { order: 3; }
   .navigation > .indication { order: 4; }
   .navigation > #btn-suiv { order: 5; }
-  .navigation > #btn-coller, .navigation > #btn-coller-toutes { order: 6; }
   .navigation > .message { order: 7; flex: 1 1 0; min-width: 40px; }
   .navigation > .corbeille, .navigation .message:not([hidden]) ~ .corbeille { order: 8; margin-left: auto; }
   .navigation > .menu-conteneur { order: 9; }
@@ -414,7 +411,6 @@ html { background: var(--fond); }
 @media (max-width: 620px) {
   .navigation { column-gap: 4px; row-gap: 5px; }
   .navigation > .message { order: 20; flex: 1 1 100%; }
-  .navigation > #btn-coller, .navigation > #btn-coller-toutes { order: 19; }
   .navigation > #btn-log, .navigation > #btn-fdm, .navigation > #btn-crew, .navigation > #btn-flyops,
   .navigation > #btn-fuel, .navigation > #btn-gendec, .navigation > #btn-divers {
     padding: 4px 2px; font-size: 12.5px; min-height: 40px; overflow: hidden; text-overflow: clip;
@@ -544,12 +540,10 @@ html { background: var(--fond); }
 .vis-selection .bouton { min-height: 48px; font-size: 18px; padding: 8px 18px; }
 /* F64 : pendant l'écriture d'une note, plus de barre grise (ni boutons d'étapes du bas) : seule la barre de la note. */
 body.ecriture-note #navigation, body.ecriture-note #etapes-bas { display: none !important; }
-/* F63 : barre de la note : Coller et Coller sur toutes les fiches ajoutés ; sur le téléphone, boutons plus serrés. */
-#note-coller-toutes { white-space: normal; line-height: 1.1; max-width: 150px; }
+/* F63 : barre de la note : Coller ajouté ; sur le téléphone, boutons plus serrés. */
 @media (max-width: 620px) {
   .barre-note .groupe { gap: 5px; }
   .barre-note .bouton { padding: 6px 8px; font-size: 14px; }
-  #note-coller-toutes { max-width: 104px; font-size: 13px; }
 }
 /* F66 : bouton W&B (violet doux), à droite de GENDEC ; 8 boutons de documents sur la 2e rangée (iPad portrait, téléphone). */
 .navigation .bouton-wb { color: #5b35b5; border-color: #5b35b5; background: #ece6ff; }
@@ -581,3 +575,13 @@ body.ecriture-note #navigation, body.ecriture-note #etapes-bas { display: none !
 /* F70 : réglage du roulage */
 .ligne-roulage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0 10px; }
 .ligne-roulage .aide { margin: 0; flex: 1 1 200px; }
+
+/* ---------- v1.16 ---------- */
+/* F62 bis : zone des pages entièrement gérée par l'appli (aucun geste natif) ; plan transformé pendant les gestes. */
+.visionneuse-defile { position: relative; overflow: hidden; padding: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+.visionneuse-plan { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.visionneuse-plan .vis-page { position: absolute; margin: 0; }
+.vis-tuile { position: absolute; display: block; pointer-events: none; }
+/* Réglages : ligne discrète « Test gestes ». */
+.ligne-test-gestes { margin: 4px 0 0; }
+.lien-discret { font-family: inherit; background: none; border: 0; padding: 6px 0; color: #5b6378; font-size: 14px; text-decoration: underline; cursor: pointer; }

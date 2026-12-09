@@ -1524,6 +1524,16 @@ function installerCarnet() {
   $('reglages-fermer').addEventListener('click', () => { $('dlg-reglages').hidden = true; });
   $('reglage-roulage').addEventListener('change', (e) => { ecrireRoulage(e.target.value); message(`Roulage ajouté : ${lireRoulage().toFixed(1)} (nouvelles fiches et « Actualiser Fiche »).`, 'info', 4000); });
   $('reglages-recuperer').addEventListener('click', ouvrirRecuperer);
+  // v1.16 (F62 bis) : PDF de test fictif dans la visionneuse (gestes à vérifier sur l'appareil).
+  $('reglages-test-gestes').addEventListener('click', async () => {
+    $('dlg-reglages').hidden = true;
+    try {
+      const { pdfTestGestes } = await import('./test-gestes.js');
+      await ouvrirVisionneuse(await pdfjs(), new Uint8Array(await pdfTestGestes(window.PDFLib)), 'Test gestes (PDF fictif)', {});
+    } catch (e) {
+      message(`Test gestes impossible : ${e && e.message ? e.message : e}`, 'erreur');
+    }
+  });
   $('recuperer-fermer').addEventListener('click', () => { $('dlg-recuperer').hidden = true; });
   $('reglages-oublier').addEventListener('click', async () => {
     if (!await confirmer('Oublier les réglages', 'Effacer l’adresse du NAS et la clé de cet appareil ?', 'Oublier')) return;

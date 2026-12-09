@@ -10,7 +10,7 @@
 // v1.14 : F52 notes sans cadre, taille automatique, une seule petite poignée (déplacer) pendant la saisie ou un
 // déplacement ; toucher une note = écrire dedans ; Entrée = nouvelle ligne. F53 : appui long = menu (sur une note :
 // Copier, Coller, Coller sur toutes les fiches, Supprimer la note ; sur le blanc : Nouvelle note, Coller ici, Coller
-// sur toutes les fiches). F55 : presse-papiers du système (collage natif pendant la saisie, Copier → texte brut).
+// sur toutes les fiches ; retirés en v1.15 / v1.16). F55 : presse-papiers du système (collage natif pendant la saisie, Copier → texte brut).
 import { S, ZONE_NOTES } from './fiche.js';
 import {
   COULEURS_NOTE, TAILLES_NOTE, STYLE_DEFAUT, MARGE, INTERLIGNE, TAILLE_MIN,
@@ -274,11 +274,21 @@ function debutAppuiLong() {
 
 // F61 : place d'une nouvelle note : bord gauche de la zone des notes, juste sous la note la plus basse (écart d'une
 // ligne) ; aucune note : en haut à gauche. Jamais sous le bas imprimable.
-export function placeNouvelle(notes) {
-  const ligne = (STYLE_DEFAUT.taille / S) * INTERLIGNE;
-  const bas = Math.max(ZONE_NOTES.haut - ligne, ...(notes || []).map((n) => n.y + n.h));
-  const y = notes && notes.length ? bas + ligne : ZONE_NOTES.haut;
-  return { x: ZONE_NOTES.gauche, y: Math.min(y, ZONE_NOTES.bas - TAILLE_MIN.h) };
+// v1.16 (F61 bis) : place libre la plus HAUTE au bord gauche : en partant du haut de la zone des notes, première
+// position où la note (l × h ; par défaut une ligne à la taille par défaut, largeur d'une note standard) ne chevauche
+// aucune note, à ECART_NOTES près. Un trou entre deux notes, ou le côté gauche d'une note placée à droite, compte.
+// Page pleine : au plus bas imprimable (jamais dessous).
+const ECART_NOTES = 8; // unités 827
+export function placeNouvelle(notes, l = NOTE_STANDARD.l, h = Math.max(TAILLE_MIN.h, (STYLE_DEFAUT.taille / S) * INTERLIGNE)) {
+  const x = ZONE_NOTES.gauche;
+  l = Math.min(l, ZONE_NOTES.droite - x);
+  const limite = ZONE_NOTES.bas - h;
+  const genantes = (notes || []).filter((n) => n.x < x + l + ECART_NOTES && n.x + n.l + ECART_NOTES > x);
+  const libre = (y) => genantes.every((n) => y + h + ECART_NOTES <= n.y || y >= n.y + n.h + ECART_NOTES);
+  const essais = [ZONE_NOTES.haut, ...genantes.map((n) => n.y + n.h + ECART_NOTES)]
+    .filter((y) => y >= ZONE_NOTES.haut && y <= limite).sort((a, b) => a - b);
+  const y = essais.find(libre);
+  return { x, y: y === undefined ? Math.max(ZONE_NOTES.haut, limite) : y };
 }
 
 // Fin de l'appui long (doigt levé) : ouvre la note touchée ou crée la nouvelle note.
@@ -913,7 +923,7 @@ function changerTaille(sens) {
 
 
 // ---------- Presse-papiers ----------
-// Copie interne (avec les styles, pour « Coller sur toutes les fiches ») + F55 : texte brut dans le presse-papiers
+// Copie interne (avec les styles) + F55 : texte brut dans le presse-papiers
 // du système. Au collage : si le presse-papiers du système contient autre chose que la copie interne (texte copié
 // dans une autre appli, ou la visionneuse), c'est ce texte qui est collé (style standard).
 function lirePressePapiers() { try { return JSON.parse(localStorage.getItem(CLE_PRESSE_PAPIERS) || 'null'); } catch (_) { return null; } }
@@ -946,23 +956,24 @@ function contenuACollerPromesse() {
   });
 }
 
-// Coller (F63) : une nouvelle note placée selon F61 (au plus haut et au plus à gauche d'après les notes déjà
-// présentes), sur cette fiche ou, pour « Coller sur toutes les fiches », sur chaque fiche avec sa propre place.
-function coller(surToutes) {
+// Coller (F63) : une nouvelle note sur cette fiche, placée (avec sa vraie taille) selon F61 bis.
+// v1.16 (F73) : « Coller sur toutes les fiches » retiré.
+function coller() {
   const promesse = contenuACollerPromesse(); // pendant le toucher
   return (async () => {
     const c = await promesse;
     if (!c) { ctx.message('Rien à coller.', 'alerte', 3000); if (editeur) editeur.el.focus(); return; }
     if (editeur) await fermerEditeur();
-    const cibles = surToutes ? ctx.toutesLesFiches() : [ctx.fiche()].filter(Boolean);
-    for (const f of cibles) {
-      if (!f.notes) f.notes = [];
-      const pos = placeNouvelle(f.notes);
-      f.notes.push(tailleAuto({ id: nouvelId(), x: pos.x, y: pos.y, l: TAILLE_MIN.l, h: TAILLE_MIN.h, runs: JSON.parse(JSON.stringify(c.runs)) }));
-    }
+    const f = ctx.fiche();
+    if (!f) return;
+    if (!f.notes) f.notes = [];
+    const n = tailleAuto({ id: nouvelId(), x: ZONE_NOTES.gauche, y: ZONE_NOTES.haut, l: TAILLE_MIN.l, h: TAILLE_MIN.h, runs: JSON.parse(JSON.stringify(c.runs)) });
+    const pos = placeNouvelle(f.notes, n.l, n.h);
+    n.x = pos.x; n.y = pos.y;
+    f.notes.push(n);
     rendreNotes();
-    ctx.message(surToutes ? `Note collée sur les ${cibles.length} fiches.` : 'Note collée.', 'info', 3000);
-    for (const f of cibles) await ctx.enregistrer(f);
+    ctx.message('Note collée.', 'info', 3000);
+    await ctx.enregistrer(f);
   })();
 }
 
@@ -1012,8 +1023,7 @@ export function installerNotes(contexte) {
   $('note-copier').addEventListener('click', () => copier());
   $('note-supprimer').addEventListener('click', () => supprimer());
   $('note-termine').addEventListener('click', deselectionner);
-  $('note-coller').addEventListener('click', () => coller(false));
-  $('note-coller-toutes').addEventListener('click', () => coller(true));
+  $('note-coller').addEventListener('click', () => coller());
 
   // Boutons de style (et Copier) : ne prennent pas le focus (la sélection reste dans le texte, le clavier reste ouvert).
   const garderSelection = (b) => {
@@ -1028,7 +1038,7 @@ export function installerNotes(contexte) {
     b.addEventListener('click', () => appliquer(() => ({ couleur: c.valeur })));
     pal.appendChild(b);
   }
-  [...pal.children, $('style-moins'), $('style-plus'), $('style-gras'), $('style-souligne'), $('note-copier'), $('note-coller'), $('note-coller-toutes')].forEach(garderSelection);
+  [...pal.children, $('style-moins'), $('style-plus'), $('style-gras'), $('style-souligne'), $('note-copier'), $('note-coller')].forEach(garderSelection);
   $('style-moins').addEventListener('click', () => changerTaille(-1));
   $('style-plus').addEventListener('click', () => changerTaille(1));
   $('style-gras').addEventListener('click', () => { const st = stylesSelection(); const tous = st.length && st.every((x) => x.gras); appliquer(() => ({ gras: !tous })); });

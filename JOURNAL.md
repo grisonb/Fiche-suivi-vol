@@ -311,3 +311,23 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   remplacé. Avant : questions de confirmation (FDM, FUEL, GENDEC, CREW), FDM qui pouvait écraser des valeurs tapées,
   FLYOPS ancienne acceptée sur « Oui », FUEL à l'heure changée en double, DIVERS du même nom en double.
 - Nouveau cache hors ligne.
+
+## v1.16 — 9 décembre 2026
+- F62 bis : zoom et déplacement de la visionneuse gérés par l'appli (plus rien de natif sur les pages, touch-action:
+  none ; le navigateur ne fait plus ni zoom, ni défilement, ni sélection dessus) : deux doigts = zoom centré entre les
+  doigts de 100 % (page entière en largeur) à 500 % ; un doigt = déplacement et défilement des pages, avec élan ;
+  double-tap = 100 % ↔ 250 % à l'endroit touché ; PC : molette et Ctrl + molette. Pendant le geste le plan des pages
+  est seulement transformé (fluide) ; à la fin, les pages sont redessinées nettes (page entière, ou partie visible en
+  pleine définition au-delà de la limite des images de Safari). Zoom affiché dans la barre (« 3 pages · 250 % »).
+  Sélection de la v1.15 (appui long, glisser, Copier) gardée, à tout zoom. Tous les documents.
+  Recherche (git depuis la v1.13) : balise viewport inchangée (user-scalable=no) ; le zoom dépendait déjà de deux
+  mécanismes du navigateur (événements « gesture » de Safari, événements touch sur Chrome) et le défilement était
+  natif ; v1.14 / v1.15 avaient ajouté sur la zone des pages des écouteurs pointer et un touchmove non passif
+  (sélection) ; les notes ont des écouteurs pointer sur window (sans blocage). Aucune cause certaine trouvée : d'où le
+  zoom entièrement fait par l'appli.
+- Réglages : ligne discrète « Test gestes » (PDF fictif de 3 pages : quadrillage, petit texte, mots à sélectionner).
+- F61 bis : nouvelle note (et « Coller ») à la place libre la plus HAUTE au bord gauche : première position, en partant
+  du haut de la zone des notes, où elle ne chevauche aucune note (écart 8) ; un trou entre deux notes ou le côté
+  gauche d'une note placée à droite compte. Page pleine : au plus bas imprimable.
+- F73 : bouton « Coller sur toutes les fiches » retiré (Copier et Coller restent).
+- Nouveau cache hors ligne.

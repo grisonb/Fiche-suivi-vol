@@ -1,35 +1,52 @@
-// Visionneuse plein écran du PDF d'origine d'un log (bouton « LOG ») ou d'une fiche de mission (« FDM »), dans
-// l'appli : toutes les pages, défilement à un doigt, zoom au pincement seulement (v1.10, F38), boutons « Partager »
-// (F41), « Actualiser Fiche » (F38) et « Fermer ».
-// Mémoire : chaque page est rendue une fois en image à la largeur de l'écran (× densité de l'écran) ; après un zoom,
-// seules les pages visibles sont rendues plus finement (taille plafonnée) : quelques dizaines de Mo au plus.
-// v1.14 (F54) : calque de texte transparent au-dessus de chaque page (texte du PDF, aux mêmes places) : appui long
-// = sélectionner, puis Copier. Il est dessiné une fois en points PDF et suit le zoom par une mise à l'échelle CSS.
-// Un PDF scanné (image seulement) n'a pas de texte : rien à sélectionner.
-// v1.15 (F62) : le calque de texte ne reçoit JAMAIS les doigts (pointer-events: none) : sous les doigts il n'y a que
-// l'image de la page, comme en v1.13, et le pincement / défilement de Safari et de Chrome ne sont plus perturbés par
-// du texte sélectionnable. La sélection est faite par l'appli : appui long (≈ 0,5 s, sans bouger) = le mot touché est
-// sélectionné ; en gardant le doigt posé et en glissant, la sélection s'étend ; « Copier » en bas (presse-papiers du
-// système). Deux doigts, un toucher ailleurs ou « Annuler » : la sélection est retirée.
+// Visionneuse plein écran des PDF d'origine (LOG, FDM, CREW, FLYOPS, FUEL, GENDEC, W&B, DIVERS), dans l'appli :
+// toutes les pages, boutons « Partager » (F41), « Actualiser Fiche » (F38) et « Fermer ».
+// v1.14 (F54) : calque de texte transparent au-dessus de chaque page (texte du PDF, aux mêmes places), dessiné une
+// fois en points PDF et mis à l'échelle en CSS. Un PDF scanné (image seulement) n'a pas de texte.
+// v1.15 (F62) : sélection faite par l'appli : appui long (≈ 0,5 s, sans bouger) = mot sélectionné ; en glissant sans
+// lever le doigt, la sélection s'étend ; « Copier » en bas. Deux doigts, un toucher ailleurs ou « Annuler » : retirée.
+// v1.16 (F62 bis) : ZOOM ET DÉPLACEMENT GÉRÉS PAR L'APPLI, sans rien laisser au navigateur (touch-action: none sur la
+// zone des pages ; Safari et Chrome ne font plus ni zoom, ni défilement, ni sélection natifs dessus) :
+//   - deux doigts : zoom centré entre les doigts, de 100 % (page entière en largeur) à 500 %, la page suit les doigts ;
+//   - un doigt : déplacement de la page zoomée et défilement des pages, avec élan ;
+//   - double-tap : 100 % ↔ 250 % à l'endroit touché ;
+//   - molette (PC) : défilement ; Ctrl + molette ou pincement du pavé tactile : zoom.
+// Pendant le geste, tout le « plan » (pages côte à côte) est seulement transformé (translate + scale : fluide) ; à la
+// fin, les pages sont remises à la taille du nouveau zoom et redessinées nettes : la page entière si elle tient dans
+// la limite des images de Safari, sinon la seule partie visible (« tuile ») en pleine définition.
 const $ = (id) => document.getElementById(id);
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 5;
-const PIXELS_MAX = 12e6; // pixels par page rendue (limite des canvas de Safari iPad : 16,7 M)
+const ZOOM_DOUBLE = 2.5;
+const MARGE = 12; // px autour et entre les pages, à 100 %
+const PIXELS_MAX = 12e6; // pixels d'une image de page (limite des canvas de Safari iPad : 16,7 M)
+const DOUBLE_TAP_MS = 300;
+const DOUBLE_TAP_PX = 30;
 
 let doc = null; // document pdf.js ouvert
-let pages = []; // [{ boite (div), img, l, h (taille PDF en points), rendu (largeur rendue en px) }]
-let zoom = 1;
-let largeurBase = 0; // largeur d'une page à zoom 1 (px CSS)
+let pages = []; // [{ boite, img, texte, tuile, l, h (points PDF), haut1 (position à 100 %), rendu (largeur px) }]
+let largeurBase = 0; // largeur d'une page à 100 % (px CSS)
+let hauteur1 = 0; // hauteur du plan à 100 %
+let z = 1; // zoom de la mise en page des pages (après le dernier geste)
+let Z = 1; // zoom affiché (pendant un geste, Z ≠ z : le plan est mis à l'échelle Z / z)
+let ox = 0, oy = 0; // décalage du plan (px écran) : point écran = point à 100 % × Z − (ox, oy)
 let ouverte = false;
 let jeton = 0; // pour abandonner un rendu quand la visionneuse est refermée ou rouverte
+let affinage = 0;
 let minuterieNet = 0;
-let pinceDebut = null;
 let actions = {}; // { partager(), actualiser() } fournis par l'appli à l'ouverture
 
 const defile = () => $('visionneuse-defile');
+const plan = () => $('visionneuse-plan');
 const densite = () => Math.min(window.devicePixelRatio || 1, 2);
 
 export const estOuverte = () => ouverte;
+// État de la vue (tests) : zoom affiché, décalages.
+export const etatVue = () => ({ zoom: Z, x: ox, y: oy });
+
+function texteInfo() {
+  if (!doc) return;
+  $('visionneuse-info').textContent = `${doc.numPages} page${doc.numPages > 1 ? 's' : ''}${Z > 1.001 ? ` · ${Math.round(Z * 100)} %` : ''}`;
+}
 
 // pdfjs : module pdf.js déjà chargé par l'appli ; octets : Uint8Array du PDF ;
 // options : { partager, actualiser } (fonctions appelées par les boutons du même nom).
@@ -40,18 +57,20 @@ export async function ouvrirVisionneuse(pdfjs, octets, titre, options = {}) {
   $('vis-actualiser').hidden = !options.actualiser;
   const j = ++jeton;
   ouverte = true;
-  zoom = 1;
+  z = Z = 1; ox = oy = 0;
   $('visionneuse-titre').textContent = titre || 'Log de nav';
   $('visionneuse-info').textContent = 'Ouverture…';
-  majZoom();
-  defile().replaceChildren();
+  const pl = document.createElement('div');
+  pl.id = 'visionneuse-plan';
+  pl.className = 'visionneuse-plan';
+  defile().replaceChildren(pl);
   $('visionneuse').hidden = false;
   document.body.classList.add('visionneuse-ouverte');
   $('vis-fermer').focus();
+  majVue();
   doc = await pdfjs.getDocument({ data: octets.slice(), isEvalSupported: false }).promise;
   if (j !== jeton) return;
-  $('visionneuse-info').textContent = `${doc.numPages} page${doc.numPages > 1 ? 's' : ''}`;
-  largeurBase = Math.max(200, defile().clientWidth - 24);
+  largeurBase = Math.max(200, defile().clientWidth - 2 * MARGE);
   pages = [];
   for (let i = 1; i <= doc.numPages; i++) {
     const p = await doc.getPage(i);
@@ -69,11 +88,12 @@ export async function ouvrirVisionneuse(pdfjs, octets, titre, options = {}) {
     texte.style.width = `${vp.width}px`;
     texte.style.height = `${vp.height}px`;
     boite.appendChild(texte);
-    defile().appendChild(boite);
-    pages.push({ boite, img, texte, l: vp.width, h: vp.height, rendu: 0, num: i });
+    pl.appendChild(boite);
+    pages.push({ boite, img, texte, tuile: null, l: vp.width, h: vp.height, rendu: 0, num: i, haut1: 0 });
     calqueTexte(p, vp, texte).catch(() => {});
   }
-  disposer();
+  mettreEnPage();
+  texteInfo();
   for (const pg of pages) {
     await rendre(pg, largeurBase * densite(), j);
     if (j !== jeton) return;
@@ -81,7 +101,71 @@ export async function ouvrirVisionneuse(pdfjs, octets, titre, options = {}) {
   defile().dataset.pret = '1';
 }
 
-// Rend une page en image (canvas → PNG → <img>) ; le canvas est libéré aussitôt.
+// Positions des pages à 100 % (les unes sous les autres), puis tailles au zoom z.
+function mettreEnPage() {
+  let y = MARGE;
+  for (const pg of pages) { pg.haut1 = y; y += (largeurBase * pg.h) / pg.l + MARGE; }
+  hauteur1 = y;
+  disposer();
+}
+function disposer() {
+  const pl = plan();
+  if (!pl) return;
+  pl.style.width = `${(largeurBase + 2 * MARGE) * z}px`;
+  pl.style.height = `${hauteur1 * z}px`;
+  for (const pg of pages) {
+    const l = largeurBase * z;
+    pg.boite.style.left = `${MARGE * z}px`;
+    pg.boite.style.top = `${pg.haut1 * z}px`;
+    pg.boite.style.width = `${l}px`;
+    pg.boite.style.height = `${(l * pg.h) / pg.l}px`;
+    pg.texte.style.transform = `scale(${l / pg.l})`;
+    if (pg.tuile) placerTuile(pg);
+  }
+}
+
+// Décalages gardés dans les limites : plan plus étroit que l'écran = centré ; sinon jamais de vide sur les bords.
+function borner() {
+  const d = defile();
+  const vw = d.clientWidth, vh = d.clientHeight;
+  const W = (largeurBase + 2 * MARGE) * Z, H = hauteur1 * Z;
+  ox = W <= vw ? (W - vw) / 2 : Math.min(Math.max(ox, 0), W - vw);
+  oy = H <= vh ? 0 : Math.min(Math.max(oy, 0), H - vh);
+}
+function majVue() {
+  const pl = plan();
+  if (pl) pl.style.transform = `translate(${-ox}px, ${-oy}px) scale(${Z / z})`;
+  const v = $('visionneuse');
+  v.dataset.zoom = String(Math.round(Z * 100));
+  v.dataset.x = String(Math.round(ox));
+  v.dataset.y = String(Math.round(oy));
+}
+// Fin d'un geste de zoom : mise en page au nouveau zoom (le plan n'est plus mis à l'échelle), puis rendu net.
+function engager() {
+  if (Math.abs(z - Z) > 1e-6) { z = Z; disposer(); }
+  majVue();
+  texteInfo();
+  planifierAffinage();
+}
+function planifierAffinage(ms = 250) {
+  clearTimeout(minuterieNet);
+  minuterieNet = setTimeout(affiner, ms);
+}
+
+// Zoom autour d'un point de l'écran (cx, cy) : ce point reste sous les doigts. Sans point : centre de l'écran.
+export function zoomer(nouveau, cx, cy, fin = true) {
+  const r = defile().getBoundingClientRect();
+  if (cx == null) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+  const px = cx - r.left, py = cy - r.top;
+  const ux = (px + ox) / Z, uy = (py + oy) / Z;
+  Z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, nouveau));
+  ox = ux * Z - px; oy = uy * Z - py;
+  borner();
+  majVue();
+  if (fin) engager();
+}
+
+// Rend une page entière en image (canvas → PNG → <img>) ; le canvas est libéré aussitôt.
 async function rendre(pg, largeurPx, j) {
   let w = Math.round(largeurPx);
   const h0 = (w * pg.h) / pg.l;
@@ -102,6 +186,89 @@ async function rendre(pg, largeurPx, j) {
   pg.img.src = URL.createObjectURL(blob);
   pg.rendu = w;
   if (ancien && ancien.startsWith('blob:')) URL.revokeObjectURL(ancien);
+}
+
+// Tuile : partie visible d'une page, rendue en pleine définition (zoom fort), gardée en coordonnées à 100 %.
+function placerTuile(pg) {
+  const t = pg.tuile;
+  t.el.style.left = `${t.x * z}px`; t.el.style.top = `${t.y * z}px`;
+  t.el.style.width = `${t.l * z}px`; t.el.style.height = `${t.h * z}px`;
+}
+function retirerTuile(pg) {
+  if (!pg.tuile) return;
+  pg.tuile.el.width = pg.tuile.el.height = 0;
+  pg.tuile.el.remove();
+  pg.tuile = null;
+}
+async function rendreTuile(pg, j, a) {
+  const d = defile().getBoundingClientRect();
+  const b = pg.boite.getBoundingClientRect();
+  const k = b.width / largeurBase; // px écran par px « à 100 % » (= z après un geste)
+  const marge = 0.15;
+  // partie visible (élargie), en px à 100 % dans la page
+  const x0 = Math.max(0, (d.left - b.left) / k - (d.width * marge) / k);
+  const y0 = Math.max(0, (d.top - b.top) / k - (d.height * marge) / k);
+  const x1 = Math.min(largeurBase, (d.right - b.left) / k + (d.width * marge) / k);
+  const y1 = Math.min((largeurBase * pg.h) / pg.l, (d.bottom - b.top) / k + (d.height * marge) / k);
+  if (x1 <= x0 || y1 <= y0) return;
+  let e = k * densite(); // px de la tuile par px à 100 %
+  if ((x1 - x0) * (y1 - y0) * e * e > PIXELS_MAX) e = Math.sqrt(PIXELS_MAX / ((x1 - x0) * (y1 - y0)));
+  const p = await doc.getPage(pg.num);
+  if (j !== jeton || a !== affinage) return;
+  const echelle = (largeurBase * e) / pg.l; // px de la tuile par point PDF
+  const vp = p.getViewport({ scale: echelle, offsetX: -x0 * e, offsetY: -y0 * e });
+  const c = document.createElement('canvas');
+  c.className = 'vis-tuile';
+  c.width = Math.max(1, Math.round((x1 - x0) * e)); c.height = Math.max(1, Math.round((y1 - y0) * e));
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await p.render({ canvasContext: ctx, viewport: vp }).promise;
+  if (j !== jeton || a !== affinage) { c.width = c.height = 0; return; }
+  retirerTuile(pg);
+  pg.tuile = { el: c, x: x0, y: y0, l: x1 - x0, h: y1 - y0 };
+  placerTuile(pg);
+  pg.boite.insertBefore(c, pg.texte);
+}
+
+// Après un geste : pages visibles redessinées nettes (page entière si elle tient, sinon la partie visible).
+async function affiner() {
+  const j = jeton;
+  const a = ++affinage;
+  const d = defile().getBoundingClientRect();
+  for (const pg of pages) {
+    const r = pg.boite.getBoundingClientRect();
+    const visible = !(r.bottom < d.top || r.top > d.bottom || r.right < d.left || r.left > d.right);
+    if (!visible) { retirerTuile(pg); continue; }
+    const voulu = largeurBase * z * densite();
+    const plein = voulu * ((voulu * pg.h) / pg.l) <= PIXELS_MAX;
+    if (plein || voulu <= pg.rendu + 8) {
+      retirerTuile(pg);
+      await rendre(pg, voulu, j);
+    } else {
+      await rendreTuile(pg, j, a);
+    }
+    if (j !== jeton || a !== affinage) return;
+  }
+  if (j === jeton && a === affinage) defile().dataset.net = String(Math.round(z * 100));
+}
+
+export async function fermerVisionneuse() {
+  finSelection();
+  arreterElan();
+  if (!ouverte && !doc) return;
+  jeton++;
+  ouverte = false;
+  clearTimeout(minuterieNet);
+  $('visionneuse').hidden = true;
+  document.body.classList.remove('visionneuse-ouverte');
+  for (const pg of pages) { if (pg.img.src.startsWith('blob:')) URL.revokeObjectURL(pg.img.src); retirerTuile(pg); }
+  pages = [];
+  defile().replaceChildren();
+  delete defile().dataset.pret;
+  delete defile().dataset.net;
+  const d = doc;
+  doc = null;
+  if (d) { try { await d.destroy(); } catch (_) { /* déjà fermé */ } }
 }
 
 // F54 : texte de la page, en morceaux transparents placés et étirés comme dans le PDF (en points, échelle 1).
@@ -137,70 +304,10 @@ async function calqueTexte(p, vp, div) {
   div.replaceChildren(frag);
 }
 
-// Taille des pages à l'écran selon le zoom.
-function disposer() {
-  for (const pg of pages) {
-    pg.boite.style.width = `${Math.round(largeurBase * zoom)}px`;
-    pg.boite.style.height = `${Math.round((largeurBase * zoom * pg.h) / pg.l)}px`;
-    if (pg.texte) pg.texte.style.transform = `scale(${(Math.round(largeurBase * zoom)) / pg.l})`;
-  }
-}
-
-// Zoom courant, lu par les tests (plus de bouton de zoom).
-function majZoom() {
-  $('visionneuse').dataset.zoom = String(Math.round(zoom * 100));
-}
-
-// Zoom autour d'un point de l'écran (cx, cy) : ce point reste sous les doigts.
-export function zoomer(nouveau, cx, cy) {
-  const d = defile();
-  const r = d.getBoundingClientRect();
-  if (cx == null) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
-  const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, nouveau));
-  const ax = (d.scrollLeft + cx - r.left) / zoom;
-  const ay = (d.scrollTop + cy - r.top) / zoom;
-  zoom = z;
-  disposer();
-  d.scrollLeft = ax * zoom - (cx - r.left);
-  d.scrollTop = ay * zoom - (cy - r.top);
-  majZoom();
-  clearTimeout(minuterieNet);
-  minuterieNet = setTimeout(affiner, 350);
-}
-
-// Après un zoom : pages visibles rendues plus finement (les autres gardent leur image).
-async function affiner() {
-  const j = jeton;
-  const d = defile().getBoundingClientRect();
-  for (const pg of pages) {
-    const r = pg.boite.getBoundingClientRect();
-    if (r.bottom < d.top || r.top > d.bottom) continue;
-    await rendre(pg, largeurBase * zoom * densite(), j);
-    if (j !== jeton) return;
-  }
-}
-
-export async function fermerVisionneuse() {
-  finSelection();
-  if (!ouverte && !doc) return;
-  jeton++;
-  ouverte = false;
-  clearTimeout(minuterieNet);
-  $('visionneuse').hidden = true;
-  document.body.classList.remove('visionneuse-ouverte');
-  for (const pg of pages) if (pg.img.src.startsWith('blob:')) URL.revokeObjectURL(pg.img.src);
-  pages = [];
-  defile().replaceChildren();
-  delete defile().dataset.pret;
-  const d = doc;
-  doc = null;
-  if (d) { try { await d.destroy(); } catch (_) { /* déjà fermé */ } }
-}
-
 // ---------- F62 : sélection de texte par appui long ----------
 const APPUI_LONG_MS = 500;
 const BOUGE_PX = 10;
-let appuiSel = null; // { id, x, y, minuterie }
+let appuiSel = null; // { id, x, y, minuterie } : appui long en cours (sélection)
 let selection = null; // { noeud, decalage (ancre), pointeur (doigt encore posé) }
 
 // Point du texte sous (x, y) : le calque est rendu touchable le temps de la mesure.
@@ -277,78 +384,231 @@ async function copierSelection() {
     if (navigator.clipboard && navigator.clipboard.writeText) { try { await navigator.clipboard.writeText(t); ok = true; } catch (_) { ok = false; } }
     if (!ok) { try { ok = document.execCommand('copy'); } catch (_) { ok = false; } }
     $('visionneuse-info').textContent = ok ? 'Texte copié' : 'Copie impossible';
-    setTimeout(() => { if (ouverte && doc) $('visionneuse-info').textContent = `${doc.numPages} page${doc.numPages > 1 ? 's' : ''}`; }, 2000);
+    setTimeout(() => { if (ouverte) texteInfo(); }, 2000);
   }
   finSelection();
 }
 
-function installerSelection() {
-  const d = defile();
-  let doigts = 0;
-  d.addEventListener('pointerdown', (e) => {
-    doigts++;
-    if (!e.isPrimary || doigts > 1) { finSelection(); return; } // deux doigts : pincement
-    if (selection) finSelection(); // un toucher ailleurs retire la sélection
-    appuiSel = { id: e.pointerId, x: e.clientX, y: e.clientY, minuterie: 0 };
-    appuiSel.minuterie = setTimeout(() => {
-      const a = appuiSel;
-      appuiSel = null;
-      if (a && doigts === 1) debutSelection(a.x, a.y, a.id);
-    }, APPUI_LONG_MS);
-  });
-  d.addEventListener('pointermove', (e) => {
-    if (appuiSel && e.pointerId === appuiSel.id && Math.hypot(e.clientX - appuiSel.x, e.clientY - appuiSel.y) > BOUGE_PX) {
-      clearTimeout(appuiSel.minuterie); appuiSel = null; // défilement : pas d'appui long
-    }
-    if (selection && selection.pointeur === e.pointerId) etendreSelection(e.clientX, e.clientY);
-  });
-  const leve = (e) => {
-    doigts = Math.max(0, doigts - 1);
-    if (appuiSel && e.pointerId === appuiSel.id) { clearTimeout(appuiSel.minuterie); appuiSel = null; }
-    if (selection && selection.pointeur === e.pointerId) selection.pointeur = null;
+// ---------- v1.16 (F62 bis) : gestes gérés par l'appli ----------
+const doigts = new Map(); // pointerId → { x, y } (doigts posés sur la zone des pages)
+let geste = null; // { type: 'un', id, x, y, x0, y0, t, vx, vy, bouge } | { type: 'deux', d0, Z0, ux, uy }
+let elan = 0; // animation de l'élan après un glissé
+let anim = 0; // animation du double-tap
+let dernierTap = null; // { t, x, y }
+let minuterieEngager = 0;
+
+function arreterElan() {
+  if (elan) cancelAnimationFrame(elan);
+  if (anim) { cancelAnimationFrame(anim); anim = 0; engager(); }
+  elan = 0;
+}
+function annulerAppuiSel() {
+  if (appuiSel) clearTimeout(appuiSel.minuterie);
+  appuiSel = null;
+}
+const pointPlan = (cx, cy) => {
+  const r = defile().getBoundingClientRect();
+  const px = cx - r.left, py = cy - r.top;
+  return { px, py, ux: (px + ox) / Z, uy: (py + oy) / Z };
+};
+
+function debutUnDoigt(id, x, y) {
+  geste = { type: 'un', id, x, y, x0: x, y0: y, t: performance.now(), vx: 0, vy: 0, bouge: false };
+}
+function debutDeuxDoigts() {
+  const [a, b] = [...doigts.values()];
+  const m = pointPlan((a.x + b.x) / 2, (a.y + b.y) / 2);
+  geste = { type: 'deux', d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), Z0: Z, ux: m.ux, uy: m.uy };
+}
+
+function surDown(e) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  arreterElan();
+  try { defile().setPointerCapture(e.pointerId); } catch (_) { /* déjà relâché */ }
+  doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (doigts.size >= 2) { // deux doigts : pincement (la sélection et l'appui long sont abandonnés)
+    annulerAppuiSel();
+    finSelection();
+    dernierTap = null;
+    debutDeuxDoigts();
+    return;
+  }
+  if (selection) finSelection(); // un toucher ailleurs retire la sélection
+  debutUnDoigt(e.pointerId, e.clientX, e.clientY);
+  const a = { id: e.pointerId, x: e.clientX, y: e.clientY, minuterie: 0 };
+  a.minuterie = setTimeout(() => {
+    if (appuiSel !== a) return;
+    appuiSel = null;
+    if (doigts.size === 1 && geste && geste.type === 'un' && !geste.bouge && debutSelection(a.x, a.y, a.id)) geste = null;
+  }, APPUI_LONG_MS);
+  appuiSel = a;
+}
+
+function surMove(e) {
+  const p = doigts.get(e.pointerId);
+  if (!p) return;
+  p.x = e.clientX; p.y = e.clientY;
+  if (selection && selection.pointeur === e.pointerId) { etendreSelection(e.clientX, e.clientY); return; }
+  if (!geste) return;
+  if (geste.type === 'deux') {
+    if (doigts.size < 2) return;
+    const [a, b] = [...doigts.values()];
+    const r = defile().getBoundingClientRect();
+    const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+    Z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, (geste.Z0 * Math.hypot(a.x - b.x, a.y - b.y)) / geste.d0));
+    ox = geste.ux * Z - mx; oy = geste.uy * Z - my; // le point pris entre les doigts reste entre les doigts
+    borner();
+    majVue();
+    return;
+  }
+  if (e.pointerId !== geste.id) return;
+  if (!geste.bouge) {
+    if (Math.hypot(e.clientX - geste.x0, e.clientY - geste.y0) <= BOUGE_PX) return;
+    geste.bouge = true;
+    annulerAppuiSel();
+    dernierTap = null;
+  }
+  const t = performance.now(), dt = Math.max(1, t - geste.t);
+  const dx = e.clientX - geste.x, dy = e.clientY - geste.y;
+  geste.vx = 0.6 * (-dx / dt) + 0.4 * geste.vx;
+  geste.vy = 0.6 * (-dy / dt) + 0.4 * geste.vy;
+  geste.x = e.clientX; geste.y = e.clientY; geste.t = t;
+  ox -= dx; oy -= dy;
+  borner();
+  majVue();
+}
+
+function surUp(e) {
+  if (!doigts.has(e.pointerId)) return;
+  doigts.delete(e.pointerId);
+  if (appuiSel && appuiSel.id === e.pointerId) annulerAppuiSel();
+  if (selection && selection.pointeur === e.pointerId) selection.pointeur = null;
+  if (!geste) return;
+  if (geste.type === 'deux') {
+    if (doigts.size === 1) { // un doigt reste : il continue à déplacer la page
+      const [[id, p]] = [...doigts];
+      engager();
+      debutUnDoigt(id, p.x, p.y);
+      geste.bouge = true;
+      geste.apresPince = true;
+    } else if (!doigts.size) { geste = null; engager(); }
+    return;
+  }
+  if (e.pointerId !== geste.id) return;
+  const g = geste;
+  geste = null;
+  if (e.type === 'pointercancel') { planifierAffinage(); return; }
+  if (g.bouge) {
+    if (!g.apresPince && performance.now() - g.t < 80) lancerElan(g.vx, g.vy);
+    else planifierAffinage();
+    return;
+  }
+  // Toucher simple : un 2e toucher rapide au même endroit = double-tap.
+  const t = performance.now();
+  if (dernierTap && t - dernierTap.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - dernierTap.x, e.clientY - dernierTap.y) < DOUBLE_TAP_PX) {
+    dernierTap = null;
+    basculerZoom(e.clientX, e.clientY);
+  } else dernierTap = { t, x: e.clientX, y: e.clientY };
+}
+
+// Élan après un glissé rapide : la page continue puis ralentit (arrêt net au bord).
+function lancerElan(vx, vy) {
+  const n = Math.hypot(vx, vy);
+  if (n < 0.05) { planifierAffinage(); return; }
+  if (n > 4) { vx *= 4 / n; vy *= 4 / n; }
+  let avant = performance.now();
+  const pas = (t) => {
+    const dt = Math.min(50, Math.max(1, t - avant));
+    avant = t;
+    const f = Math.pow(0.996, dt);
+    vx *= f; vy *= f;
+    const ax = ox, ay = oy;
+    ox += vx * dt; oy += vy * dt;
+    borner();
+    majVue();
+    if (ox === ax) vx = 0;
+    if (oy === ay) vy = 0;
+    if (Math.hypot(vx, vy) < 0.02) { elan = 0; planifierAffinage(); return; }
+    elan = requestAnimationFrame(pas);
   };
-  d.addEventListener('pointerup', leve);
-  d.addEventListener('pointercancel', (e) => { leve(e); });
-  // Pendant qu'on étend la sélection, le doigt ne fait pas défiler la page.
-  d.addEventListener('touchmove', (e) => { if (selection && selection.pointeur != null && e.touches.length === 1) e.preventDefault(); }, { passive: false });
+  elan = requestAnimationFrame(pas);
+}
+
+// Double-tap : 100 % ↔ 250 %, le point touché reste sous le doigt (animation courte).
+function basculerZoom(cx, cy) {
+  const cible = Z < (1 + ZOOM_DOUBLE) / 2 ? ZOOM_DOUBLE : 1;
+  const { px, py, ux, uy } = pointPlan(cx, cy);
+  const Z0 = Z, t0 = performance.now();
+  const pas = (t) => {
+    const k = Math.min(1, (t - t0) / 220);
+    Z = Z0 + (cible - Z0) * (1 - Math.pow(1 - k, 3));
+    ox = ux * Z - px; oy = uy * Z - py;
+    borner();
+    majVue();
+    if (k < 1) anim = requestAnimationFrame(pas);
+    else { anim = 0; engager(); }
+  };
+  anim = requestAnimationFrame(pas);
+}
+
+function installerGestes() {
+  const d = defile();
+  d.addEventListener('pointerdown', surDown);
+  d.addEventListener('pointermove', surMove);
+  d.addEventListener('pointerup', surUp);
+  d.addEventListener('pointercancel', surUp);
+  d.addEventListener('lostpointercapture', (e) => { if (doigts.has(e.pointerId)) surUp(e); });
+  // Rien de natif sur les pages : ni défilement, ni zoom, ni loupe / menu de sélection du système.
+  const bloquer = (e) => { if (e.cancelable) e.preventDefault(); };
+  d.addEventListener('touchstart', bloquer, { passive: false });
+  d.addEventListener('touchmove', bloquer, { passive: false });
   d.addEventListener('contextmenu', (e) => e.preventDefault());
-  $('vis-copier').addEventListener('click', copierSelection);
-  $('vis-deselect').addEventListener('click', finSelection);
+  d.addEventListener('dblclick', (e) => e.preventDefault());
+  // Safari : son propre pincement (zoom de toute la page) est bloqué ; le zoom vient des doigts ci-dessus.
+  const v = $('visionneuse');
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) v.addEventListener(type, (e) => e.preventDefault());
+  // PC : molette = défilement ; Ctrl + molette (ou pincement du pavé tactile) = zoom.
+  d.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    arreterElan();
+    if (e.ctrlKey) {
+      zoomer(Z * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY, false);
+      clearTimeout(minuterieEngager);
+      minuterieEngager = setTimeout(engager, 200);
+    } else {
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? d.clientHeight : 1;
+      ox += (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * k;
+      oy += (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * k;
+      borner();
+      majVue();
+      planifierAffinage();
+    }
+  }, { passive: false });
 }
 
 export function installerVisionneuse({ apresFermeture } = {}) {
-  installerSelection();
+  installerGestes();
+  $('vis-copier').addEventListener('click', copierSelection);
+  $('vis-deselect').addEventListener('click', finSelection);
   $('vis-fermer').addEventListener('click', async () => { await fermerVisionneuse(); if (apresFermeture) apresFermeture(); });
   $('vis-partager').addEventListener('click', () => { if (actions.partager) actions.partager(); });
   $('vis-actualiser').addEventListener('click', () => { if (actions.actualiser) actions.actualiser(); });
-  const v = $('visionneuse');
-  // Pincement à deux doigts : événements « gesture » de Safari (iPad). La page de l'appli, elle, ne zoome pas.
-  v.addEventListener('gesturestart', (e) => { e.preventDefault(); finSelection(); pinceDebut = zoom; });
-  v.addEventListener('gesturechange', (e) => { e.preventDefault(); if (pinceDebut != null) zoomer(pinceDebut * e.scale, e.clientX, e.clientY); });
-  v.addEventListener('gestureend', (e) => { e.preventDefault(); pinceDebut = null; });
-  // Autres navigateurs tactiles : deux doigts (événements touch avec distance entre les doigts).
-  let deux = null;
-  const ecart = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  v.addEventListener('touchstart', (e) => {
-    if (e.touches.length === 2 && !('ongesturestart' in window)) deux = { d: ecart(e.touches), z: zoom };
-  }, { passive: true });
-  v.addEventListener('touchmove', (e) => {
-    if (!deux || e.touches.length !== 2) return;
-    e.preventDefault();
-    const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-    zoomer(deux.z * (ecart(e.touches) / deux.d), cx, cy);
-  }, { passive: false });
-  v.addEventListener('touchend', (e) => { if (e.touches.length < 2) deux = null; });
   document.addEventListener('keydown', (e) => {
     if (!ouverte) return;
     if (e.key === 'Escape') { e.preventDefault(); if (selection) finSelection(); else $('vis-fermer').click(); }
   });
-  // Rotation de l'iPad : pages remises à la largeur de l'écran.
+  // Rotation de l'appareil : pages remises à la largeur de l'écran, même endroit au centre.
   window.addEventListener('resize', () => {
     if (!ouverte || !pages.length) return;
-    largeurBase = Math.max(200, defile().clientWidth - 24);
-    disposer();
-    clearTimeout(minuterieNet);
-    minuterieNet = setTimeout(affiner, 350);
+    const d = defile();
+    const fx = (ox + d.clientWidth / 2) / ((largeurBase + 2 * MARGE) * Z);
+    const fy = (oy + d.clientHeight / 2) / (hauteur1 * Z);
+    largeurBase = Math.max(200, d.clientWidth - 2 * MARGE);
+    mettreEnPage();
+    ox = fx * (largeurBase + 2 * MARGE) * Z - d.clientWidth / 2;
+    oy = fy * hauteur1 * Z - d.clientHeight / 2;
+    borner();
+    majVue();
+    planifierAffinage(350);
   });
 }
