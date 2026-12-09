@@ -1,7 +1,7 @@
 // Fiche Suivi Vol — application principale. Tout se passe dans le navigateur.
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
-import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -14,7 +14,7 @@ import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini } f
 import { ouvrirVisionneuse, installerVisionneuse, fermerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
 import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm } from './fdm.js';
 import { installerRetour } from './retour.js';
-import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure, lirePagesVol, idPageVol } from './documents.js';
+import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure, lirePagesVol, idPageVol, lireWb, idWb } from './documents.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -24,6 +24,7 @@ let fdms = []; // v1.10 : fiches de mission (une par journée), gardées dans le
 let flyops = []; // v1.10 (F42) : confirmations FLYOPS (type « flyops »), une par Book number
 let fuels = []; // v1.10 (F42) : ordres de carburant FUEL (type « fuel »), un par escale + ETA/ETD
 let pagesVol = []; // v1.13 (F49, F51) : pages de GENDEC (type « gendec ») et de CREW MANIFEST (type « crew »), une par étape
+let wbs = []; // v1.15 (F66) : feuilles W&B (type « wb »), une par étape
 let divers = []; // v1.13 (F50) : autres PDF (type « divers »), visibles sur toutes les étapes sauf celles masquées
 let index = 0;
 let recap = false; // v1.14 (F57) : page « Récapitulatif » affichée (après la dernière étape)
@@ -39,9 +40,19 @@ function pageVolDe(type, f) {
   const rang = memes.indexOf(f) + 1;
   return pagesVol.find((x) => x.type === type && x.date === f.date && x.dep === f.dep && x.arr === f.arr && x.rang === rang) || null;
 }
+// F66 : W&B de la fiche : même date, même départ-arrivée ; plusieurs fiches sur ce trajet ce jour-là → celle dont
+// le numéro d'étape du jour = le « Vol » de la feuille. Plusieurs révisions : la plus récente.
+function wbDe(f) {
+  if (!f) return null;
+  const memes = wbs.filter((x) => x.date === f.date && x.dep === f.dep && x.arr === f.arr).sort((a, b) => (b.cree || 0) - (a.cree || 0));
+  if (!memes.length) return null;
+  const trajet = fiches.filter((x) => x.date === f.date && x.dep === f.dep && x.arr === f.arr);
+  if (trajet.length <= 1) return memes[0];
+  return memes.find((x) => x.vol && x.vol === String(f.etape || '')) || null;
+}
 // F50 : DIVERS visibles sur la fiche (toutes, sauf ceux masqués « pour cette étape seulement »).
 const diversDe = (f) => (f ? divers.filter((d) => !(d.masques || []).includes(f.id)) : []);
-const TYPES_DOCS = ['fdm', 'flyops', 'fuel', 'gendec', 'crew', 'divers'];
+const TYPES_DOCS = ['fdm', 'flyops', 'fuel', 'gendec', 'crew', 'wb', 'divers'];
 const estDoc = (x) => TYPES_DOCS.includes(x && x.type);
 // Magasin « fiches » : fiches, FDM, FLYOPS et FUEL ; l'appli les tient dans des listes séparées.
 function separer(tout) {
@@ -50,6 +61,7 @@ function separer(tout) {
   flyops = tout.filter((x) => x.type === 'flyops');
   fuels = tout.filter((x) => x.type === 'fuel');
   pagesVol = tout.filter((x) => x.type === 'gendec' || x.type === 'crew');
+  wbs = tout.filter((x) => x.type === 'wb');
   divers = tout.filter((x) => x.type === 'divers').sort((a, b) => (a.cree || 0) - (b.cree || 0));
   for (const f of fiches) if (!f.notes) f.notes = [];
 }
@@ -240,6 +252,7 @@ function afficher() {
   // v1.13 : CREW, GENDEC et DIVERS grisés s'il n'y a rien pour l'étape affichée.
   $('btn-crew').disabled = !pageVolDe('crew', f);
   $('btn-gendec').disabled = !pageVolDe('gendec', f);
+  $('btn-wb').disabled = !wbDe(f);
   $('btn-divers').disabled = !diversDe(f).length;
 
   const gt = $('calque-textes');
@@ -259,6 +272,10 @@ function afficher() {
       const v = el('svg', { x: o.x, y: o.y + o.dy, width: o.l, height: o.h, viewBox: `${o.x} ${o.y} ${o.l} ${o.h}`, overflow: 'hidden', class: 'decalage' }, gf);
       el('image', { href: 'img/fond-fiche.png', x: 0, y: 0, width: 827, height: 630 }, v);
     } else if (o.type === 'rect') el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.remplissage }, gf);
+    else if (o.type === 'teinte') {
+      el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.multiplier, class: 'teinte-jour', style: 'mix-blend-mode: multiply' }, gf);
+      if (o.eclaircir) el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.eclaircir, class: 'teinte-jour', style: 'mix-blend-mode: color-dodge' }, gf);
+    }
     else if (o.type === 'ellipse') el('ellipse', { cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, fill: 'none', stroke: o.trait, 'stroke-width': (o.epaisseur / S).toFixed(3) }, gf);
     else if (o.type === 'chemin') el('path', { d: o.d, fill: o.remplissage, 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
   }
@@ -302,6 +319,8 @@ function majMargeHaut() {
 // le trait arrive au ras du bas de l'écran (iPad paysage) ; les notes, dessous, se voient en faisant défiler.
 const HAUT_FICHE = 631.5;
 function ajusterPage() {
+  // F64 : pendant l'écriture d'une note, les barres cachées agrandissent la zone : la fiche garde sa taille.
+  if (document.body.classList.contains('ecriture-note')) return;
   const sc = $('scene');
   const cs = getComputedStyle(sc);
   const h = sc.clientHeight - parseFloat(cs.paddingTop);
@@ -397,7 +416,8 @@ function rendreRecap() {
     const milieu = mk('span', 'recap-milieu', null, carte);
     mk('span', 'recap-route', `${f.dep || '????'} → ${f.arr || '????'}`, milieu);
     const hd = heureRecap(f.blocDep), ha = heureRecap(f.blocArr);
-    if (hd || ha) mk('span', 'recap-heures', `${hd || '—'}  –  ${ha || '—'}`, milieu);
+    // F71 : tant que l'arrivée réelle manque, « heures non saisies » (l'estimation ne compte jamais)
+    if (hd && ha) mk('span', 'recap-heures', `${hd || '—'}  –  ${ha || '—'}`, milieu);
     else mk('span', 'recap-heures non-saisi', 'heures non saisies', milieu);
     mk('span', 'recap-dixiemes' + (d === null ? ' non-saisi' : ''), d === null ? '—' : c, carte);
     carte.addEventListener('click', () => allerA(i));
@@ -409,7 +429,7 @@ function rendreRecap() {
 }
 
 function griserDocuments() {
-  for (const id of ['btn-log', 'btn-fdm', 'btn-crew', 'btn-flyops', 'btn-fuel', 'btn-gendec', 'btn-divers']) {
+  for (const id of ['btn-log', 'btn-fdm', 'btn-crew', 'btn-flyops', 'btn-fuel', 'btn-gendec', 'btn-wb', 'btn-divers']) {
     $(id).disabled = true;
     $(id).classList.remove('grise');
   }
@@ -435,7 +455,7 @@ function rendreBoutonsBas() {
       jour = f.date;
       const rang = dates.indexOf(f.date);
       groupe = document.createElement('div');
-      groupe.className = `etapes-jour jour-${Math.min(rang, 5) + 1}`;
+      groupe.className = `etapes-jour jour-${(rang % 6) + 1}`;
       const t = document.createElement('div');
       t.className = 'etapes-jour-titre';
       t.textContent = `J.${rang + 1}`;
@@ -543,6 +563,9 @@ async function poserValeur(cle, valeur) {
   if (cle === 'etape') { f.etapeManuelle = valeur !== ''; f.etapeSource = valeur !== '' ? 'main' : ''; }
   // Indicatif tapé à la main : protégé contre la FDM (confirmation avant de le remplacer).
   if (cle === 'indicatif') f.indicatifSource = valeur !== '' ? 'main' : '';
+  // F69 : départ ou temps prévu corrigé → arrivée prévue recalculée ; arrivée tapée à la main → gardée.
+  if (cle === 'etd' || cle === 'tempsVol') { const a = arriveePrevue(f.etd, f.tempsVol); if (a) { f.eta = a; f.etaManuelle = false; } }
+  if (cle === 'eta') f.etaManuelle = valeur !== '';
   // F32 : numéro de FDM recopié sur les étapes SUIVANTES de la même date (jamais sur les précédentes).
   const recopiees = [];
   if (cle === 'fdm') {
@@ -698,6 +721,18 @@ function choisir(titre, texte, { liste = [], avis = '', boutons }) {
   });
 }
 
+// v1.15 : valeurs du log préparées pour la fiche : F70 roulage ajouté au temps prévu ; F69 arrivée prévue = départ
+// prévu + temps prévu (l'ETA du log n'est plus utilisée, sauf si le calcul est impossible). Fiche existante dont
+// l'arrivée prévue a été tapée à la main : gardée tant que départ et temps ne changent pas.
+function preparerLog(champs, f = null) {
+  if (champs.tempsVol) champs.tempsVol = plusRoulage(champs.tempsVol, lireRoulage());
+  const a = arriveePrevue(champs.etd, champs.tempsVol);
+  if (a) champs.eta = a;
+  if (f && f.etaManuelle && (champs.etd || f.etd) === f.etd && (champs.tempsVol || f.tempsVol) === f.tempsVol) delete champs.eta;
+  return champs;
+}
+
+const jourMois = (d) => String(d || '').slice(0, 5); // « 11/03/2030 » → « 11/03 »
 const etiquetteEtape = (f) => `Étape ${f.etape || '?'} — ETD ${f.etd ? `${f.etd.slice(0, 2)}:${f.etd.slice(2)}` : '?'}`;
 
 // F37 : « Import. PDF » : logs de nav ET fiches de mission (FDM), reconnus par leur texte, plusieurs à la fois,
@@ -714,6 +749,10 @@ async function importer(fichiers) {
   const docsImportes = [];
   const fuelsEnAttente = [];
   const diversImportes = [];
+  // F72 : documents remplacés par leur nouvelle version (le nom du fichier ne compte pas) et versions ignorées.
+  const remplaces = [];
+  const ignores = [];
+  const fdmsRemplacees = new Set();
   const nouvelleFiche = async (champs, defauts, cleLog, pdfGarde, nom) => {
     await stock.enregistrerLog(cleLog, pdfGarde, nom);
     const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', ...defautsMini(defauts), notes: [], log: cleLog, logNom: nom };
@@ -732,7 +771,24 @@ async function importer(fichiers) {
       // F49, F51 : GENDEC et CREW MANIFEST : chaque page = une étape (date, départ, arrivée lus sur la page).
       if (genre === 'gendec' || genre === 'crew') {
         const cle = await stock.empreinte(pdfGarde);
-        for (const t of await rangerPagesVol(genre, lirePagesVol(els), pdfGarde, cle, fic.name)) (t.deja ? dejaImportes : docsImportes).push(t.texte);
+        for (const t of await rangerPagesVol(genre, lirePagesVol(els), pdfGarde, cle, fic.name)) (t.deja ? dejaImportes : t.remplace ? remplaces : docsImportes).push(t.texte);
+        continue;
+      }
+      // F66 : W&B : tout le PDF sur une étape ; une nouvelle révision de la même étape remplace l'ancienne.
+      if (genre === 'wb') {
+        const lu = lireWb(els);
+        if (!lu) { erreurs.push(`${fic.name} : feuille W&B illisible (trajet ou date introuvable)`); continue; }
+        const cle = await stock.empreinte(pdfGarde);
+        const texte = `W&B ${lu.dep}-${lu.arr} du ${lu.date}${lu.vol ? ` (vol ${lu.vol})` : ''}`;
+        if (wbs.some((x) => x.log === cle)) { dejaImportes.push(texte); continue; }
+        const trajet = fiches.filter((x) => x.date === lu.date && x.dep === lu.dep && x.arr === lu.arr);
+        const anciennes = wbs.filter((x) => x.date === lu.date && x.dep === lu.dep && x.arr === lu.arr && (trajet.length <= 1 || x.vol === lu.vol));
+        for (const a of anciennes) await supprimerDoc(a);
+        await stock.enregistrerLog(cle, pdfGarde, fic.name);
+        const rec = { id: idWb(lu), type: 'wb', cree: Date.now() + docsImportes.length, ...lu, log: cle, nom: fic.name };
+        wbs = [...wbs.filter((x) => x.id !== rec.id), rec];
+        await enregistrer(rec);
+        if (anciennes.length) remplaces.push(`W&B ${lu.dep}-${lu.arr} du ${jourMois(lu.date)} remplacée`); else docsImportes.push(texte);
         continue;
       }
       // F42 : confirmation FLYOPS : rattachée à toutes les dates de son SCHEDULE.
@@ -743,8 +799,8 @@ async function importer(fichiers) {
         if (flyops.some((x) => x.log === cle)) { dejaImportes.push(`FLYOPS ${lu.book} V${lu.version}`); continue; }
         const id = idFlyops(lu.book);
         const meme = flyops.find((x) => x.id === id);
-        // Version plus ancienne que celle déjà gardée : seulement si on le confirme.
-        if (meme && lu.version < meme.version && !await confirmer(`Remplacer FLYOPS V${meme.version} par la V${lu.version}, plus ancienne ?`, '', 'Oui', 'Fermer')) continue;
+        // F72 : une version plus ANCIENNE que celle déjà gardée ne la remplace jamais.
+        if (meme && lu.version < meme.version) { ignores.push(`FLYOPS ${lu.book} V${lu.version} ignorée : la V${meme.version}, plus récente, est gardée`); continue; }
         // Un autre Book number qui couvre une même date : lequel garder ?
         const autres = flyops.filter((x) => x.id !== id && (x.dates || []).some((d) => lu.dates.includes(d)));
         let garderNouveau = true;
@@ -761,7 +817,8 @@ async function importer(fichiers) {
         const rec = { id, type: 'flyops', cree: meme ? meme.cree : Date.now(), ...lu, log: cle, nom: fic.name };
         flyops = [...flyops.filter((x) => x.id !== id), rec];
         await enregistrer(rec);
-        docsImportes.push(`FLYOPS ${lu.book} V${lu.version} (${lu.dates.join(', ')})`);
+        if (meme) remplaces.push(meme.version === lu.version ? `FLYOPS ${lu.book} V${lu.version} remplacée` : `FLYOPS ${lu.book} V${lu.version} remplace la V${meme.version}`);
+        else docsImportes.push(`FLYOPS ${lu.book} V${lu.version} (${lu.dates.join(', ')})`);
         continue;
       }
       // F42 : FUEL : gardé tout de suite ; contrôles (doublons, aucun vol à moins de 3 h) après le lot, quand
@@ -781,25 +838,29 @@ async function importer(fichiers) {
         const cle = await stock.empreinte(pdfGarde);
         const ancienne = fdms.find((x) => x.id === id);
         if (ancienne && ancienne.log === cle) { dejaImportes.push(`FDM ${lu.fdm}`); continue; }
-        if (ancienne && !await confirmer(`Remplacer la FDM du ${lu.date} ?`, '', 'Oui', 'Fermer')) continue;
+        // F72 : la nouvelle FDM du même jour remplace l'ancienne (sans question).
         await stock.enregistrerLog(cle, pdfGarde, fic.name);
         const rec = { id, type: 'fdm', cree: ancienne ? ancienne.cree : Date.now(), ...lu, log: cle, nom: fic.name };
         fdms = [...fdms.filter((x) => x.id !== id), rec];
         await enregistrer(rec);
-        fdmsImportees.push(rec);
+        if (ancienne) { fdmsRemplacees.add(rec); remplaces.push(`FDM du ${jourMois(lu.date)} remplacée`); } else fdmsImportees.push(rec);
         continue;
       }
       const { champs, manquants: m, defauts } = analyserLog(els);
+      preparerLog(champs);
       if (m.length === CHAMPS_LOG.length) {
         // F50 : tout autre PDF va dans DIVERS (un log de nav illisible reste signalé).
         if (genre === 'log') { erreurs.push(`${fic.name} : log de nav illisible, rien n’est importé`); continue; }
         const cle = await stock.empreinte(pdfGarde);
         if (divers.some((x) => x.log === cle)) { dejaImportes.push(`DIVERS ${fic.name}`); continue; }
+        // F72 : même nom de fichier déjà dans DIVERS (contenu changé) : remplacé, pas de deuxième exemplaire.
+        const memeNom = divers.find((x) => x.nom === fic.name);
+        if (memeNom) await supprimerDoc(memeNom);
         await stock.enregistrerLog(cle, pdfGarde, fic.name);
-        const rec = { id: `divers-${cle.slice(0, 16)}`, type: 'divers', cree: Date.now() + divers.length, nom: fic.name, log: cle, masques: [] };
+        const rec = { id: `divers-${cle.slice(0, 16)}`, type: 'divers', cree: memeNom ? memeNom.cree : Date.now() + divers.length, nom: fic.name, log: cle, masques: memeNom ? [...(memeNom.masques || [])] : [] };
         divers = [...divers.filter((x) => x.id !== rec.id), rec];
         await enregistrer(rec);
-        diversImportes.push(fic.name);
+        if (memeNom) remplaces.push(`DIVERS ${fic.name} remplacé`); else diversImportes.push(fic.name);
         continue;
       }
       // PDF d'origine gardé dans l'iPad (IndexedDB), sous son empreinte : un même log n'est gardé qu'une fois.
@@ -818,6 +879,7 @@ async function importer(fichiers) {
         if (v === 'nouvelle') { await nouvelleFiche(champs, defauts, cleLog, pdfGarde, fic.name); continue; }
         cible = memes.find((x) => x.id === v);
       }
+      if (cible.etaManuelle) { const rel = analyserLog(els).champs; preparerLog(rel, cible); if (!('eta' in rel)) delete champs.eta; }
       const ch = changementsLog(cible, champs, defauts);
       const envoye = cible.carnet && cible.carnet.envoyeLe;
       const v = await choisir('Mettre à jour la fiche ?', `${etiquette(cible)} du ${cible.date} (${etiquetteEtape(cible)}) : ${ch.length ? 'le nouveau log change :' : 'aucune valeur ne change, seul le PDF du log est différent.'}`, {
@@ -842,18 +904,22 @@ async function importer(fichiers) {
   await trierEtNumeroter();
   // Valeurs des FDM sur les fiches du jour : toutes les fiches de la date pour une FDM importée maintenant,
   // seulement les nouvelles fiches pour une FDM déjà là (log importé après la FDM).
-  const dates = new Set([...fdmsImportees.map((x) => x.date), ...ajoutees.map((f) => f.date)]);
+  // F72 : FDM remplacée : valeurs remises seulement là où rien n'a été corrigé à la main (sans question).
+  const dates = new Set([...fdmsImportees.map((x) => x.date), ...[...fdmsRemplacees].map((x) => x.date), ...ajoutees.map((f) => f.date)]);
   for (const date of dates) {
     const fdm = fdmDuJour(date);
     if (!fdm) continue;
-    const cibles = fdmsImportees.includes(fdm) ? null : new Set(ajoutees);
-    await reporterFdm(fdm, cibles);
+    const cibles = fdmsImportees.includes(fdm) || fdmsRemplacees.has(fdm) ? null : new Set(ajoutees);
+    await reporterFdm(fdm, cibles, false, fdmsRemplacees.has(fdm));
   }
-  for (const u of fuelsEnAttente) if (await rangerFuel(u)) docsImportes.push(texteFuel(u));
+  for (const u of fuelsEnAttente) {
+    const r = await rangerFuel(u);
+    if (r === 'remplace') remplaces.push(`${texteFuel(u)} remplacé`); else if (r) docsImportes.push(texteFuel(u));
+  }
   // Log importé après les FUEL : deux FUEL possibles pour un même côté d'une nouvelle fiche → on demande.
   for (const f of ajoutees) for (const cote of ['depart', 'arrivee']) await departagerFuels(f, cote);
   // L'ancien PDF d'une fiche mise à jour (ou d'une FDM, FLYOPS, FUEL remplacé) n'est plus utilisé : retiré.
-  if (misesAJour.length || fdmsImportees.length || docsImportes.length || diversImportes.length) { try { await stock.nettoyerLogs(); } catch (_) { /* rien à nettoyer */ } }
+  if (misesAJour.length || fdmsImportees.length || docsImportes.length || diversImportes.length || remplaces.length) { try { await stock.nettoyerLogs(); } catch (_) { /* rien à nettoyer */ } }
   notesUI.changementDeFiche();
   const montree = ajoutees[0] || misesAJour[0];
   if (montree) { index = fiches.indexOf(montree); recap = false; }
@@ -866,10 +932,12 @@ async function importer(fichiers) {
   }
   if (docsImportes.length) parties.push(`Importé : ${docsImportes.join(' ; ')}.`);
   if (diversImportes.length) parties.push(`DIVERS : ${diversImportes.join(', ')}.`);
+  if (remplaces.length) parties.push(`${remplaces.join(' ; ')}.`.replace(/^./, (c) => c.toUpperCase()));
+  if (ignores.length) parties.push(`${ignores.join(' ; ')}.`);
   if (misesAJour.length) parties.push(`Fiche mise à jour : ${misesAJour.map((f) => etiquette(f)).join(', ')}.`);
   const incompletes = ajoutees.filter((f) => manquants(f).length);
   if (incompletes.length) parties.push(`Champs à taper : ${incompletes.map((f) => `${etiquette(f)} (${manquants(f).map((k) => champ(k).libelle).join(', ')})`).join(' ; ')}.`);
-  const docsDeja = dejaImportes.filter((x) => /^(FDM|FLYOPS|FUEL|GENDEC|CREW|DIVERS) /.test(x));
+  const docsDeja = dejaImportes.filter((x) => /^(FDM|FLYOPS|FUEL|GENDEC|CREW|DIVERS|W&B) /.test(x));
   const logsDeja = dejaImportes.filter((x) => !docsDeja.includes(x));
   if (logsDeja.length) parties.push(`Log déjà importé : ${logsDeja.join(', ')}.`);
   if (docsDeja.length) parties.push(`Déjà importé : ${docsDeja.join(', ')}.`);
@@ -883,6 +951,7 @@ async function supprimerDoc(d) {
   flyops = flyops.filter((x) => x.id !== d.id);
   fuels = fuels.filter((x) => x.id !== d.id);
   pagesVol = pagesVol.filter((x) => x.id !== d.id);
+  wbs = wbs.filter((x) => x.id !== d.id);
   divers = divers.filter((x) => x.id !== d.id);
   await stock.supprimerFiche(d.id);
   synchro.noterSuppression(d.id);
@@ -895,8 +964,10 @@ const texteFuel = (u) => `FUEL ${u.oaci} (${[u.eta && `ETA ${texteHeure(u.eta)}`
 // cette escale existent autour de ces jours → on demande s'il faut le garder. Aucune fiche encore : gardé, rattaché quand la fiche arrivera.
 async function rangerFuel(u) {
   const { octets, ...rec } = u;
-  const meme = fuels.find((x) => x.id === rec.id);
-  if (meme && !await confirmer(`Remplacer le ${texteFuel(rec)} ?`, 'Un FUEL de la même escale avec les mêmes ETA/ETD est déjà importé.', 'Oui', 'Fermer')) return false;
+  // F72 : même escale et même ETA ou même ETD = même FUEL (contenu changé) : remplacé sans question.
+  const meme = fuels.find((x) => x.id === rec.id)
+    || fuels.find((x) => x.oaci === rec.oaci && ((rec.eta && x.eta === rec.eta) || (rec.etd && x.etd === rec.etd)));
+  if (meme && meme.id !== rec.id) await supprimerDoc(meme);
   const autres = fuels.filter((x) => x.id !== rec.id);
   const usages = usagesFuel(rec, fiches);
   for (const { fiche, cote } of usages) {
@@ -917,7 +988,7 @@ async function rangerFuel(u) {
   if (meme) rec.cree = meme.cree;
   fuels = [...fuels.filter((x) => x.id !== rec.id), rec];
   await enregistrer(rec);
-  return true;
+  return meme ? 'remplace' : true;
 }
 // Plusieurs FUEL possibles pour un même côté d'une fiche (log importé après eux) : on demande lequel garder.
 async function departagerFuels(f, cote) {
@@ -969,14 +1040,14 @@ async function rangerPagesVol(type, pages, octets, cleOrig, source) {
     const rec = { id, type, date: x.date, dep: x.dep, arr: x.arr, rang, orig: cleOrig, page: x.page, source, nom: `${LIB_PAGE[type]} ${x.dep}-${x.arr} ${texteDate(x.date)}.pdf` };
     const ancien = pagesVol.find((y) => y.id === id);
     if (ancien && ancien.orig === cleOrig && ancien.page === x.page) { out.push({ deja: true, texte: textePageVol(rec) }); continue; }
-    if (ancien && !await confirmer(`Remplacer ${type === 'crew' ? 'le CREW' : 'la GENDEC'} ${x.dep}-${x.arr} du ${x.date} ?`, '', 'Oui', 'Fermer')) continue;
+    // F72 : nouvelle version de la page de cette étape : remplace l'ancienne (sans question).
     const une = new Uint8Array(await extrairePage(octets.slice(), x.page));
     rec.log = await stock.empreinte(une);
     rec.cree = ancien ? ancien.cree : Date.now() + out.length;
     await stock.enregistrerLog(rec.log, une, rec.nom);
     pagesVol = [...pagesVol.filter((y) => y.id !== id), rec];
     await enregistrer(rec);
-    out.push({ texte: textePageVol(rec) });
+    out.push(ancien ? { remplace: true, texte: `${LIB_PAGE[type]} ${x.dep}-${x.arr} du ${jourMois(x.date)} ${type === 'crew' ? 'remplacé' : 'remplacée'}` } : { texte: textePageVol(rec) });
   }
   return out;
 }
@@ -1058,12 +1129,12 @@ async function choisirFuel() {
 // (les valeurs tapées à la main sont remplacées sans autre question) ; sinon une valeur tapée à la main et
 // différente n'est remplacée qu'après une confirmation simple.
 const LIBELLES_FDM = { fdm: 'FDM', etape: 'étape', indicatif: 'indicatif', copi: 'copilote' };
-async function reporterFdm(fdm, cibles = null, forcer = false) {
+async function reporterFdm(fdm, cibles = null, forcer = false, garderMainAuto = false) {
   const duJour = fiches.filter((f) => f.date === fdm.date);
   const valeurs = valeursFdm(fdm, duJour).filter((v) => !cibles || cibles.has(v.fiche));
   if (!valeurs.length) return 0;
-  let garderMain = false;
-  if (!forcer) {
+  let garderMain = garderMainAuto;
+  if (!forcer && !garderMainAuto) {
     const conflits = conflitsFdm(valeurs);
     if (conflits.length) {
       const detail = conflits.map((c) => `${etiquette(c.fiche)} : ${LIBELLES_FDM[c.cle]} ${c.avant} → ${c.apres}`).join(' ; ');
@@ -1125,6 +1196,8 @@ async function ouvrirLog() {
 async function actualiserAvecLog(f, octets) {
   if (!await confirmer('Actualiser la fiche avec le log ?', '', 'Oui', 'Fermer')) return;
   const { champs, defauts } = analyserLog(await lireElementsPdf(await pdfjs(), octets.slice()));
+  preparerLog(champs, f);
+  if (champs.eta) f.etaManuelle = false;
   for (const k of CHAMPS_LOG) {
     if (!champs[k]) continue;
     if (k === 'indicatif') { if (f.indicatifSource === 'fdm') continue; f.indicatifSource = 'log'; }
@@ -1412,6 +1485,7 @@ function installerCarnet() {
     const r = carnet.lireReglages();
     $('reglage-adresse').value = r.adresse || '';
     $('reglage-cle').value = r.cle || '';
+    $('reglage-roulage').value = lireRoulage().toFixed(1);
     resultatTest('');
     etatReglages();
     $('dlg-reglages').hidden = false;
@@ -1448,6 +1522,7 @@ function installerCarnet() {
     await carnet.actualiserMissions();
   });
   $('reglages-fermer').addEventListener('click', () => { $('dlg-reglages').hidden = true; });
+  $('reglage-roulage').addEventListener('change', (e) => { ecrireRoulage(e.target.value); message(`Roulage ajouté : ${lireRoulage().toFixed(1)} (nouvelles fiches et « Actualiser Fiche »).`, 'info', 4000); });
   $('reglages-recuperer').addEventListener('click', ouvrirRecuperer);
   $('recuperer-fermer').addEventListener('click', () => { $('dlg-recuperer').hidden = true; });
   $('reglages-oublier').addEventListener('click', async () => {
@@ -1591,6 +1666,7 @@ async function demarrer() {
   $('btn-flyops').addEventListener('click', ouvrirFlyops);
   $('btn-fuel').addEventListener('click', choisirFuel);
   $('btn-crew').addEventListener('click', () => ouvrirPageVol('crew'));
+  $('btn-wb').addEventListener('click', () => { const d = wbDe(ficheCourante()); if (d) ouvrirDocument(d, `W&B ${d.dep}-${d.arr} — ${d.date}`); });
   $('btn-gendec').addEventListener('click', () => ouvrirPageVol('gendec'));
   $('btn-divers').addEventListener('click', ouvrirDivers);
   $('divers-fermer').addEventListener('click', () => { $('dlg-divers').hidden = true; });
@@ -1599,7 +1675,7 @@ async function demarrer() {
     notesUI.changementDeFiche();
     await stock.toutEffacer();
     synchro.noterJournee();
-    fiches = []; fdms = []; flyops = []; fuels = []; pagesVol = []; divers = []; index = 0;
+    fiches = []; fdms = []; flyops = []; fuels = []; pagesVol = []; wbs = []; divers = []; index = 0;
     afficher();
     message('Toutes les fiches ont été effacées.', 'info', 4000);
   });
@@ -1626,7 +1702,7 @@ async function demarrer() {
     message(`Polices indisponibles : ${e && e.message ? e.message : e}`, 'erreur');
   }
 
-  try { separer(await stock.toutesLesFiches()); } catch (e) { fiches = []; fdms = []; flyops = []; fuels = []; pagesVol = []; divers = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
+  try { separer(await stock.toutesLesFiches()); } catch (e) { fiches = []; fdms = []; flyops = []; fuels = []; pagesVol = []; wbs = []; divers = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
   // PDF gardés qu'aucune fiche ni FDM n'utilise plus (par exemple appli fermée pendant une suppression) : retirés.
   stock.nettoyerLogs().catch(() => {});
   stock.purgerSauvegardes().catch(() => {}); // F60 : copies de plus de 7 jours
@@ -1636,6 +1712,8 @@ async function demarrer() {
   installerRetour([
     { id: 'menu', fermer: () => ouvrirMenu(false) },
     { id: 'visionneuse', fermer: toucher('vis-fermer') },
+    { id: 'vis-selection', fermer: toucher('vis-deselect') }, // F62 : retour = retirer la sélection de texte
+    { id: 'barre-note', fermer: toucher('note-termine') }, // F63 : retour = fermer la note (comme « Terminé »)
     { id: 'dlg-saisie', fermer: toucher('saisie-annuler') },
     { id: 'fuel-split-modal', fermer: toucher('fuel-split-close-btn') },
     { id: 'dlg-carnet', fermer: toucher('carnet-fermer') },

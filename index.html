@@ -34,6 +34,7 @@
     <button id="btn-flyops" class="bouton bouton-flyops" type="button" aria-label="Voir la confirmation FLYOPS du jour">FLYOPS</button>
     <button id="btn-fuel" class="bouton bouton-fuel" type="button" aria-label="Voir les ordres de carburant FUEL (départ ou arrivée)">FUEL</button>
     <button id="btn-gendec" class="bouton bouton-gendec" type="button" aria-label="Voir la General Declaration de l’étape">GENDEC</button>
+    <button id="btn-wb" class="bouton bouton-wb" type="button" aria-label="Voir la feuille de chargement et de centrage (W&amp;B) de l’étape">W&amp;B</button>
     <button id="btn-divers" class="bouton bouton-divers" type="button" aria-label="Voir les documents divers">DIVERS</button>
     <!-- Message dans la barre (2 lignes au plus ; toucher = texte complet) : la fiche ne change pas de taille. -->
     <div id="message" class="message" role="status" hidden></div>
@@ -101,6 +102,8 @@
     </div>
     <div id="barre-note-selection" class="groupe">
       <button id="note-copier" class="bouton" type="button">Copier</button>
+      <button id="note-coller" class="bouton" type="button">Coller</button>
+      <button id="note-coller-toutes" class="bouton" type="button">Coller sur toutes les fiches</button>
       <button id="note-supprimer" class="bouton danger" type="button">Supprimer</button>
       <button id="note-termine" class="bouton principal" type="button">Terminé</button>
     </div>
@@ -201,6 +204,15 @@
         <p id="reglages-test" class="resultat-test" role="status" aria-live="polite"></p>
       </div>
       <p id="reglages-etat" class="aide"></p>
+      <!-- v1.15 (F70) -->
+      <div class="ligne-roulage">
+        <label class="ligne-reglage" for="reglage-roulage">Roulage ajouté</label>
+        <select id="reglage-roulage" class="champ">
+          <option value="0.0">0.0</option><option value="0.1">0.1</option><option value="0.2">0.2</option>
+          <option value="0.3">0.3</option><option value="0.4">0.4</option><option value="0.5">0.5</option>
+        </select>
+        <span class="aide">au temps de vol prévu du log (nouvelles fiches et « Actualiser Fiche »)</span>
+      </div>
       <button type="button" id="reglages-recuperer" class="bouton bouton-recuperer">Fiches effacées par la synchro</button>
       <div class="boutons">
         <button type="button" id="reglages-oublier" class="bouton danger">Oublier</button>
@@ -294,6 +306,11 @@
       <button id="vis-fermer" class="bouton bouton-fermer vis-fermer" type="button">Fermer</button>
     </div>
     <div id="visionneuse-defile" class="visionneuse-defile"></div>
+    <!-- v1.15 (F62) : texte sélectionné (appui long) : Copier / Annuler -->
+    <div id="vis-selection" class="vis-selection" hidden>
+      <button id="vis-copier" class="bouton principal" type="button">Copier</button>
+      <button id="vis-deselect" class="bouton bouton-fermer" type="button">Annuler</button>
+    </div>
   </div>
 </body>
 </html>

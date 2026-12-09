@@ -272,3 +272,42 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - F59 : téléphone seulement : rangée de boutons d'étapes en bas (groupés J.1, J.2… de couleurs différentes, étape
   affichée pleine, « R » orange = Récapitulatif), qui défile et garde l'étape affichée visible. iPad et PC inchangés.
 - Nouveau cache hors ligne.
+
+## v1.15 — 9 décembre 2026
+- F62 : pincement retrouvé dans la visionneuse (iPad et téléphone, tous les documents). Cause : le calque de texte
+  sélectionnable posé sur toute la page en v1.14 recevait les doigts ; Safari / Chrome les donnent alors à leurs gestes
+  de sélection de texte, ce qui avale le pincement. Le calque ne reçoit plus aucun toucher ; la sélection est faite par
+  l'appli : appui long sur un mot = mot sélectionné (glisser sans lever le doigt pour étendre), barre « Copier /
+  Annuler » ; un 2e doigt ou la touche retour retire la sélection.
+- F61 : nouvelle note au bord gauche de la zone blanche, sous la note la plus basse (écart d'une ligne) ; sans note :
+  en haut à gauche ; jamais sous le bas imprimable.
+- F63 : plus de fenêtre « Notes » ni de menu sur une note : appui long sur le blanc = nouvelle note en écriture ; sur
+  une note = elle s'ouvre en écriture. Barre : + « Coller » et « Coller sur toutes les fiches » (placés selon F61 ;
+  « Rien à coller » si vide). Note nouvelle laissée vide : disparaît à « Terminé ». Touche retour = Terminé.
+- F64 : pendant l'écriture d'une note, barre grise du haut (et sur téléphone les 2 rangées et les boutons d'étapes du
+  bas) cachées ; tout revient à « Terminé » ; la fiche ne bouge pas.
+- F65 : déplacement d'une note près d'un bord de l'écran (≈ 1 cm ; en haut sous la barre de la note) : la fiche
+  défile, plus vite près du bord ; arrêt loin du bord ou en bout de fiche ; la note reste sous le doigt.
+- F66 : nouveau type « W&B » (feuille de chargement / centrage DASH 8 Q400) et bouton après GENDEC ; rattachée à la
+  fiche de même date et même trajet (plusieurs le même jour : « Vol » = numéro d'étape du jour) ; une révision remplace
+  l'ancienne ; visionneuse avec Partager (rien n'est reporté sur la fiche). Téléphone : 8 boutons sur la 2e rangée à
+  360 px.
+- F67 : chiffres centrés sur leur encre réelle (contour du dessin) : POB, total PAX, n° d'étape, dixièmes, FL, Nm,
+  temps, ETD, ETA ; écran = PDF. POB « 4 » : 1,85 unité trop haut avant.
+- F68 : cases jaune pâle du modèle (cadres DATE, OACI, n° d'étape) teintées selon le jour : J.1 #DAF1CE, J.2 #CEEEEB,
+  J.3 #FCDECE, puis d'autres teintes pâles ; écran et PDF (sans perte de netteté). Téléphone : bouton J.1 vert.
+- F69 : arrivée prévue = départ prévu + temps prévu (dixièmes × 6 min, minuit compris), à l'import, à « Actualiser
+  Fiche » et quand le départ ou le temps prévu sont corrigés ; une arrivée tapée à la main est gardée jusqu'au prochain
+  changement du départ ou du temps.
+- F70 : temps prévu = temps du log arrondi au dixième supérieur + roulage (Réglages « Roulage ajouté », 0 à 0,5,
+  0,2 par défaut) ; nouvelles fiches et « Actualiser Fiche ». Heures bloc réelles et Carnet inchangés.
+- F71 : départ bloc tapé : estimation de l'arrivée bloc (départ bloc + temps prévu) dans la case jaune d'arrivée,
+  Helvetica fin bleu foncé ; jamais comptée (ni dixièmes, ni Δ, ni récapitulatif, ni Carnet, ni synchro) ; la saisie
+  s'ouvre vide ; imprimée comme à l'écran.
+- F72 : réimport d'un document déjà importé (nom quelconque, contenu un peu changé) : le nouveau remplace l'ancien de la
+  même journée / étape, sans doublon ni question, et un message dit ce qui a été remplacé. LOG : F16 inchangé. FDM :
+  valeurs automatiques mises à jour seulement là où rien n'a été corrigé à la main. FLYOPS : une version plus ancienne
+  est ignorée. FUEL : même escale et même ETA ou même ETD = remplacé. GENDEC, CREW, W&B : remplacés. DIVERS : même nom =
+  remplacé. Avant : questions de confirmation (FDM, FUEL, GENDEC, CREW), FDM qui pouvait écraser des valeurs tapées,
+  FLYOPS ancienne acceptée sur « Oui », FUEL à l'heure changée en double, DIVERS du même nom en double.
+- Nouveau cache hors ligne.

@@ -1,6 +1,6 @@
 // Service worker : met toute l'application en cache pour un fonctionnement hors ligne.
 // Changer VERSION à chaque livraison (même valeur que js/version.js).
-const VERSION = '1.14';
+const VERSION = '1.15';
 const CACHE = 'fiche-suivi-vol-v' + VERSION;
 const FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',

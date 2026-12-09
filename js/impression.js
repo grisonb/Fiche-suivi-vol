@@ -39,6 +39,12 @@ export async function genererPdf({ PDFLib, fontkit, modele, fiches, lireOctets }
         feuille.drawPage(fond, { x: x0, y: -o.dy * S * K, width: PAGE_L * K, height: PAGE_H * K });
         feuille.pushOperators(popGraphicsState());
       } else if (o.type === 'rect') feuille.drawRectangle({ x: X(o.x), y: Y(o.y + o.h), width: o.l * S * K, height: o.h * S * K, color: couleur(o.remplissage) });
+      // F68 : teinte du jour (mélange « produit » : les traits noirs du modèle restent nets)
+      else if (o.type === 'teinte') {
+        const r = { x: X(o.x), y: Y(o.y + o.h), width: o.l * S * K, height: o.h * S * K };
+        feuille.drawRectangle({ ...r, color: couleur(o.multiplier), blendMode: PDFLib.BlendMode.Multiply });
+        if (o.eclaircir) feuille.drawRectangle({ ...r, color: couleur(o.eclaircir), blendMode: PDFLib.BlendMode.ColorDodge });
+      }
       else if (o.type === 'ellipse') feuille.drawEllipse({ x: X(o.cx), y: Y(o.cy), xScale: o.rx * S * K, yScale: o.ry * S * K, borderColor: couleur(o.trait), borderWidth: o.epaisseur * K });
       else if (o.type === 'chemin') feuille.drawSvgPath(o.d, { x: X(0), y: Y(0), scale: S * K, color: couleur(o.remplissage) });
     }

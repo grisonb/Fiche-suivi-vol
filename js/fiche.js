@@ -2,7 +2,7 @@
 // Coordonnées en « unités 827 » depuis le coin HAUT-GAUCHE de la page A4 portrait du modèle.
 // En points PDF : X = x × S, Y = 841.92 − y × S, avec S = 595.32 / 827 (Y = ligne de base).
 
-import { largeur } from './polices.js';
+import { largeur, encre } from './polices.js';
 
 export const PAGE_L = 595.32;
 export const PAGE_H = 841.92;
@@ -26,7 +26,8 @@ const STYLE = {
   mainRouge: { police: 'ph', couleur: ROUGE, contour: 0.9 }, // v1.6 : SLOT manuscrit rouge
   prevuRouge: { police: 'bo', couleur: ROUGE }, // v1.6 : mini décollage (Black Ops One rouge)
   normal: { police: 'h', couleur: NOIR }, // libellé « Kg » de l'ovale redessiné
-  noirGras: { police: 'hb', couleur: NOIR }, // v1.10 : « FDM 034/2026 »
+  noirGras: { police: 'hb', couleur: NOIR },
+  estimation: { police: 'h', couleur: BLEU }, // v1.15 (F71) : estimation de l'arrivée bloc, trait fin // v1.10 : « FDM 034/2026 »
 };
 
 // ---------- v1.10 ----------
@@ -51,6 +52,24 @@ const dy = (y) => +(y + DY_PAX).toFixed(2);
 // v1.14 (F58) : centré horizontalement sur le cadre DATE (bords extérieurs mesurés sur le modèle : x 9,9 et 237,7 ;
 // milieu 123,8), même ligne de base.
 export const FDM = { x: 123.8, base: 40, taille: 20 };
+// v1.15 (F67) : centres des cases où un nombre est centré, mesurés sur le modèle (bords intérieurs, unités 827 ;
+// ovales mesurés hors de leur point / « H » imprimés). Le texte est placé pour que le centre de son ENCRE (contour
+// réel des chiffres) tombe sur ce centre. cx null : seule la hauteur est centrée (chiffres de part et d'autre d'un
+// point ou d'un « H » imprimés, alignement horizontal inchangé).
+export const CENTRES_ENCRE = {
+  etape: { cx: 402.6, cy: 70.85 },
+  pob: { cx: 726.33, cy: 337.2 }, // + DY_PAX (bloc remonté)
+  fl: { cx: null, cy: 285.25 },
+  nm: { cx: null, cy: 345.3 },
+  tempsVol: { cx: null, cy: 395.5 },
+  etd: { cx: null, cy: 451.6 },
+  eta: { cx: null, cy: 447.2 },
+};
+// Ligne de base pour centrer verticalement l'encre de « texte » sur cy.
+export const baseEncre = (texte, police, taille, cy) => { const e = encre(texte, police, taille); return +(cy + (e.y0 + e.y1) / 2 / S).toFixed(2); };
+// Début du texte pour centrer horizontalement son encre sur cx.
+export const debutEncre = (texte, police, taille, cx) => { const e = encre(texte, police, taille); return +(cx - (e.x0 + e.x1) / 2 / S).toFixed(2); };
+
 // F34 : total PAX en Helvetica-Bold 36 pt, centré dans le cadre bleu (réduit s'il ne tient pas).
 export const PAX_TOTAL = { taille: 36, largeurMax: 86, hauteurChiffres: 0.71 };
 
@@ -117,6 +136,34 @@ export function decouperDixieme(v) {
   return m ? [m[1], m[2]] : ['', ''];
 }
 
+// ---------- v1.15 : F70 roulage, F69 arrivée prévue, F71 estimation de l'arrivée bloc ----------
+// F70 : roulage ajouté au temps de vol prévu du log (réglable : 0 à 0,5 ; 0,2 par défaut ; gardé sur l'appareil).
+export const ROULAGE_DEFAUT = 0.2;
+const CLE_ROULAGE = 'fsv-roulage';
+export function lireRoulage() {
+  try { const v = localStorage.getItem(CLE_ROULAGE); if (v !== null && /^0(\.[0-5])?$/.test(v)) return +v; } catch (_) { /* défaut */ }
+  return ROULAGE_DEFAUT;
+}
+export function ecrireRoulage(v) { try { localStorage.setItem(CLE_ROULAGE, String(Math.max(0, Math.min(0.5, Math.round(+v * 10) / 10)))); } catch (_) { /* rien */ } }
+// « 0.5 » + 0,2 → « 0.7 » (en dixièmes entiers, sans erreur d'arrondi).
+export function plusRoulage(t, r) {
+  const m = /^(\d+)\.(\d)$/.exec(String(t || ''));
+  if (!m) return t;
+  const d = +m[1] * 10 + +m[2] + Math.round((+r || 0) * 10);
+  return `${Math.floor(d / 10)}.${d % 10}`;
+}
+// F69 : heure + temps en dixièmes (1 dixième = 6 min), passage de minuit compris : « 0830 » + « 0.7 » → « 0912 ».
+export function arriveePrevue(heure, t) {
+  const h = /^(\d{2})(\d{2})$/.exec(String(heure || ''));
+  const d = /^(\d+)\.(\d)$/.exec(String(t || ''));
+  if (!h || !d) return '';
+  const min = (+h[1] * 60 + +h[2] + (+d[1] * 10 + +d[2]) * 6) % 1440;
+  return deux(Math.floor(min / 60)) + deux(min % 60);
+}
+// F71 : estimation de l'arrivée bloc (case jaune de droite) : départ bloc + temps prévu, tant que l'arrivée réelle
+// n'est pas tapée. Jamais gardée dans la fiche : calculée pour l'affichage et l'impression seulement.
+export const estimationArrivee = (f) => (f && f.blocDep && !f.blocArr ? arriveePrevue(f.blocDep, f.tempsVol) : '');
+
 // Minutes → dixièmes d'heure, arrondi SUPÉRIEUR (1h18 → 1.3 ; 1h12 → 1.2).
 export function minutesEnDixiemes(minutes) {
   const d = Math.ceil(minutes / 6 - 1e-9);
@@ -167,6 +214,42 @@ function cheminDelta(x0, base, taille) {
 }
 
 // Formes dessinées par l'appli par-dessus le modèle : { type: 'rect' | 'ellipse' | 'chemin', ... } en unités 827.
+// v1.15 (F68) : couleur du jour des cases jaune pâle du modèle (#F6F9D4 : cadre DATE, cadre des OACI, cadre du
+// n° d'étape). Deux rectangles posés exactement sur l'intérieur de chaque case, en mode de fusion : « produit »
+// (multiply) pour les canaux à assombrir, « densité couleur − » (color-dodge) pour ceux à éclaircir. Le fond
+// #F6F9D4 devient exactement la couleur du jour ; le noir imprimé (« DATE: », trait) reste noir et net (écran :
+// mix-blend-mode ; PDF : BlendMode, en vectoriel). Mesures du modèle (intérieur jaune) :
+export const CASES_JOUR = [
+  { x: 10.7, y: 47.0, l: 226.0, h: 43.7 }, // cadre DATE
+  { x: 10.3, y: 103.0, l: 240.0, h: 44.7 }, // cadre des OACI
+  { x: 373.3, y: 44.0, l: 58.0, h: 53.4 }, // cadre du n° d'étape
+];
+export const FOND_JAUNE = '#f6f9d4';
+// J.1 (ou un seul jour), J.2, J.3, puis d'autres couleurs pâles distinctes (en boucle).
+export const COULEURS_JOUR = ['#daf1ce', '#ceeeeb', '#fcdece', '#e4dcf6', '#f6dceb', '#dbe6f6'];
+export const rangJour = (f) => { const m = /^J\.(\d+)$/.exec((f && f.jour) || ''); return m ? +m[1] : 1; };
+export const couleurJour = (f) => COULEURS_JOUR[(rangJour(f) - 1) % COULEURS_JOUR.length];
+// Couleurs des deux rectangles pour passer du jaune pâle à la couleur voulue, canal par canal :
+// produit m = cible / jaune (si la cible est plus sombre, sinon 1) ; dodge d = 1 − jaune / cible (si plus claire,
+// sinon 0). Le noir reste noir (0 × m = 0 ; 0 / (1 − d) = 0).
+export function filtreJour(cible) {
+  const v = (h, i) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
+  const hex = (t) => '#' + t.map((x) => Math.max(0, Math.min(255, Math.round(x * 255))).toString(16).padStart(2, '0')).join('');
+  const m = [], d = [];
+  for (let i = 0; i < 3; i++) {
+    const c = v(cible, i), y = v(FOND_JAUNE, i);
+    m.push(c <= y ? c / y : 1);
+    d.push(c > y ? 1 - y / c : 0);
+  }
+  return { multiplier: hex(m), eclaircir: d.some((x) => x > 0) ? hex(d) : null };
+}
+// Couleur obtenue (vérification) : jaune × m, puis / (1 − d).
+export function teinteObtenue(cible) {
+  const { multiplier, eclaircir } = filtreJour(cible);
+  const v = (h, i) => (h ? parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16) / 255 : 0);
+  return '#' + [0, 1, 2].map((i) => { const b = v(FOND_JAUNE, i) * v(multiplier, i); return Math.round(Math.min(1, b / (1 - v(eclaircir, i))) * 255).toString(16).padStart(2, '0'); }).join('');
+}
+
 export function formesFiche(f) {
   const o = OVALE_DELESTAGE;
   const [ex, ey, el, eh] = o.effacer;
@@ -175,6 +258,7 @@ export function formesFiche(f) {
     ...ZONES_DECALEES.map((z) => ({ type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: DY_PAX })),
     { type: 'rect', x: ex, y: ey, l: el, h: eh, remplissage: '#ffffff' },
     { type: 'ellipse', cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, trait: NOIR, epaisseur: o.trait },
+    ...(f ? CASES_JOUR.map((c) => ({ type: 'teinte', x: c.x, y: c.y, l: c.l, h: c.h, ...filtreJour(couleurJour(f)) })) : []),
   ];
   const d = f ? calculs(f).delta : null;
   if (d !== null) {
@@ -218,6 +302,7 @@ export function textesFiche(f) {
     if (t === '' || t == null) return;
     const texte = String(t);
     const l = largeur(texte, style.police, taille) / S;
+    // 'e' (F67) : x est déjà le début du texte calculé sur l'encre
     const x0 = align === 'd' ? x - l : align === 'c' ? x - l / 2 : x;
     out.push({ cle, t: texte, x: x0, y, taille, police: style.police, couleur: style.couleur, contour: style.contour || 0, largeur: l });
   };
@@ -227,22 +312,28 @@ export function textesFiche(f) {
   pose('dep', f.dep, 113, 138, 20, 'd');
   pose('arr', f.arr, 149, 138, 20, 'g');
   pose('jour', f.jour, 402, 38, 11, 'c'); // « J.2 » au-dessus de la case d'étape (non modifiable)
-  pose('etape', f.etape, 402, 85, 30, 'c');
+  // F67 : n° d'étape centré sur l'encre dans le cadre jaune
+  if (f.etape) { const ce = CENTRES_ENCRE.etape; pose('etape', f.etape, debutEncre(f.etape, 'hb', 30, ce.cx), baseEncre(f.etape, 'hb', 30, ce.cy), 30, 'g'); }
   pose('indicatif', f.indicatif, 414, 152, 24, 'c');
   pose('altCode', f.altCode, 133, 220, 20, 'c');
   pose('altDist', f.altDist, 231, 220, 20, 'c');
   pose('altFuel', f.altFuel, 386, 220, 20, 'c');
-  pose('fl', f.fl, 402, 297, 24, 'c');
-  pose('nm', f.nm, 396, 359, 24, 'c');
+  // F67 : hauteur centrée sur l'encre des chiffres (alignement horizontal inchangé)
+  const yE = (cle, t, ancienne) => (t ? baseEncre(t, 'hb', 24, CENTRES_ENCRE[cle].cy) : ancienne);
+  pose('fl', f.fl, 402, yE('fl', f.fl, 297), 24, 'c');
+  pose('nm', f.nm, 396, yE('nm', f.nm, 359), 24, 'c');
   const [ent, dix] = decouperDixieme(f.tempsVol);
-  pose('tempsVol', ent, 395, 408, 24, 'd');
-  pose('tempsVol', dix, 404, 408, 24, 'g');
+  const yTv = yE('tempsVol', ent + dix, 408);
+  pose('tempsVol', ent, 395, yTv, 24, 'd');
+  pose('tempsVol', dix, 404, yTv, 24, 'g');
   const [dh, dm] = decouperHeure(f.etd);
-  pose('etd', dh, 67, 463.7, 24, 'd');
-  pose('etd', dm, 84, 463.7, 24, 'g');
+  const yEtd = yE('etd', dh + dm, 463.7);
+  pose('etd', dh, 67, yEtd, 24, 'd');
+  pose('etd', dm, 84, yEtd, 24, 'g');
   const [ah, am] = decouperHeure(f.eta);
-  pose('eta', ah, 714, 459.4, 24, 'd');
-  pose('eta', am, 731, 459.4, 24, 'g');
+  const yEta = yE('eta', ah + am, 459.4);
+  pose('eta', ah, 714, yEta, 24, 'd');
+  pose('eta', am, 731, yEta, 24, 'g');
   // Carburant PRÉVU : violet, Black Ops One 22 pt
   pose('conso', f.conso, 431, 591.4, 22, 'd', STYLE.prevu); // ovale redessiné (v1.6), centré par mesure (596 → 591,4)
   out.push({ ...posee('Kg', 436, 592, 13, STYLE.normal), cle: 'consoKg', fixe: true });
@@ -262,9 +353,10 @@ export function textesFiche(f) {
     const lt = largeur(c.paxTotal, 'hb', PAX_TOTAL.taille) / S;
     const taille = lt <= PAX_TOTAL.largeurMax ? PAX_TOTAL.taille : Math.floor(PAX_TOTAL.taille * PAX_TOTAL.largeurMax / lt * 10) / 10;
     const cx = (CADRE_PAX.x0 + CADRE_PAX.x1) / 2, cy = dy((CADRE_PAX.y0 + CADRE_PAX.y1) / 2);
-    pose('paxTotal', c.paxTotal, cx, +(cy + (taille * PAX_TOTAL.hauteurChiffres) / 2 / S).toFixed(2), taille, 'c');
+    // F67 : centré sur l'encre
+    pose('paxTotal', c.paxTotal, debutEncre(c.paxTotal, 'hb', taille, cx), baseEncre(c.paxTotal, 'hb', taille, cy), taille, 'g');
   }
-  pose('pob', c.pob, 727, dy(359), 48, 'c', STYLE.rouge);
+  if (c.pob) pose('pob', c.pob, debutEncre(c.pob, 'hb', 48, CENTRES_ENCRE.pob.cx), baseEncre(c.pob, 'hb', 48, dy(CENTRES_ENCRE.pob.cy)), 48, 'g', STYLE.rouge);
   // FRET : rapetissé pour tenir dans 226 unités (minimum 10 pt)
   const tf = texteFret(f.fret);
   if (tf) {
@@ -290,6 +382,11 @@ export function textesFiche(f) {
   const [bah, bam] = decouperHeure(f.blocArr);
   pose('blocArr', bah, 547, 459.7, 30, 'd', STYLE.main);
   pose('blocArr', bam, 574, 459.7, 30, 'g', STYLE.main);
+  // F71 : estimation (Helvetica trait fin, bleu foncé, présentée comme l'arrivée prévue de l'ovale : « 09 H 12 »,
+  // de part et d'autre du « H » imprimé de la case)
+  const [eh, em] = decouperHeure(estimationArrivee(f));
+  pose('estimArr', eh, 551, 459.4, 24, 'd', STYLE.estimation);
+  pose('estimArr', em, 568, 459.4, 24, 'g', STYLE.estimation);
   // Cases vertes : carburant réel
   pose('fuelDep', f.fuelDep, 276, 514, 30, 'd', STYLE.main);
   pose('consoReelle', c.consoReelle, 432, 514, 30, 'd', STYLE.main);

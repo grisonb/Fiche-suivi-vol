@@ -6,6 +6,11 @@
 // v1.14 (F54) : calque de texte transparent au-dessus de chaque page (texte du PDF, aux mêmes places) : appui long
 // = sélectionner, puis Copier. Il est dessiné une fois en points PDF et suit le zoom par une mise à l'échelle CSS.
 // Un PDF scanné (image seulement) n'a pas de texte : rien à sélectionner.
+// v1.15 (F62) : le calque de texte ne reçoit JAMAIS les doigts (pointer-events: none) : sous les doigts il n'y a que
+// l'image de la page, comme en v1.13, et le pincement / défilement de Safari et de Chrome ne sont plus perturbés par
+// du texte sélectionnable. La sélection est faite par l'appli : appui long (≈ 0,5 s, sans bouger) = le mot touché est
+// sélectionné ; en gardant le doigt posé et en glissant, la sélection s'étend ; « Copier » en bas (presse-papiers du
+// système). Deux doigts, un toucher ailleurs ou « Annuler » : la sélection est retirée.
 const $ = (id) => document.getElementById(id);
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 5;
@@ -176,6 +181,7 @@ async function affiner() {
 }
 
 export async function fermerVisionneuse() {
+  finSelection();
   if (!ouverte && !doc) return;
   jeton++;
   ouverte = false;
@@ -191,13 +197,133 @@ export async function fermerVisionneuse() {
   if (d) { try { await d.destroy(); } catch (_) { /* déjà fermé */ } }
 }
 
+// ---------- F62 : sélection de texte par appui long ----------
+const APPUI_LONG_MS = 500;
+const BOUGE_PX = 10;
+let appuiSel = null; // { id, x, y, minuterie }
+let selection = null; // { noeud, decalage (ancre), pointeur (doigt encore posé) }
+
+// Point du texte sous (x, y) : le calque est rendu touchable le temps de la mesure.
+function caretA(x, y) {
+  const calques = [...defile().querySelectorAll('.vis-texte')];
+  calques.forEach((c) => { c.style.pointerEvents = 'auto'; });
+  let r = null;
+  try {
+    if (document.caretRangeFromPoint) r = document.caretRangeFromPoint(x, y);
+    else if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { r = document.createRange(); r.setStart(p.offsetNode, p.offset); } }
+  } finally { calques.forEach((c) => { c.style.pointerEvents = ''; }); }
+  if (!r || !r.startContainer || r.startContainer.nodeType !== 3 || !r.startContainer.parentElement.closest('.vis-texte')) return null;
+  return { noeud: r.startContainer, decalage: r.startOffset };
+}
+
+function motA(x, y) {
+  const c = caretA(x, y);
+  if (!c) return null;
+  const t = c.noeud.data;
+  let a = Math.min(c.decalage, t.length), b = a;
+  const lettre = (ch) => ch && !/\s/.test(ch);
+  if (!lettre(t[a]) && lettre(t[a - 1])) a--;
+  if (!lettre(t[a])) return null;
+  while (a > 0 && lettre(t[a - 1])) a--;
+  b = Math.max(b, a);
+  while (b < t.length && lettre(t[b])) b++;
+  return { noeud: c.noeud, a, b };
+}
+
+function debutSelection(x, y, pointeur) {
+  const m = motA(x, y);
+  if (!m) return false;
+  const s = window.getSelection();
+  s.removeAllRanges();
+  s.setBaseAndExtent(m.noeud, m.a, m.noeud, m.b);
+  selection = { noeud: m.noeud, a: m.a, b: m.b, pointeur, texte: s.toString() };
+  $('vis-selection').hidden = false;
+  $('visionneuse').classList.add('selection-texte');
+  if (navigator.vibrate) { try { navigator.vibrate(15); } catch (_) { /* rien */ } }
+  return true;
+}
+
+function etendreSelection(x, y) {
+  const c = caretA(x, y);
+  if (!c || !selection) return;
+  const s = window.getSelection();
+  // ancre : début ou fin du premier mot selon le sens
+  const avant = c.noeud === selection.noeud ? c.decalage < selection.a
+    : !!(selection.noeud.compareDocumentPosition(c.noeud) & Node.DOCUMENT_POSITION_PRECEDING);
+  if (avant) s.setBaseAndExtent(selection.noeud, selection.b, c.noeud, c.decalage);
+  else s.setBaseAndExtent(selection.noeud, selection.a, c.noeud, c.decalage);
+  selection.texte = s.toString();
+}
+
+export function finSelection() {
+  if (appuiSel) clearTimeout(appuiSel.minuterie);
+  appuiSel = null;
+  if (selection || !$('vis-selection').hidden) {
+    selection = null;
+    const s = window.getSelection();
+    if (s && s.rangeCount && defile().contains(s.anchorNode)) s.removeAllRanges();
+  }
+  $('vis-selection').hidden = true;
+  $('visionneuse').classList.remove('selection-texte');
+}
+
+// Texte choisi : sélection affichée, ou à défaut le dernier texte choisi (un toucher sur « Copier » peut l'effacer).
+export const texteSelectionne = () => { const s = window.getSelection(); const t = s && defile().contains(s.anchorNode) ? s.toString() : ''; return t || (selection && selection.texte) || ''; };
+
+async function copierSelection() {
+  const t = texteSelectionne();
+  if (t) {
+    let ok = false;
+    if (navigator.clipboard && navigator.clipboard.writeText) { try { await navigator.clipboard.writeText(t); ok = true; } catch (_) { ok = false; } }
+    if (!ok) { try { ok = document.execCommand('copy'); } catch (_) { ok = false; } }
+    $('visionneuse-info').textContent = ok ? 'Texte copié' : 'Copie impossible';
+    setTimeout(() => { if (ouverte && doc) $('visionneuse-info').textContent = `${doc.numPages} page${doc.numPages > 1 ? 's' : ''}`; }, 2000);
+  }
+  finSelection();
+}
+
+function installerSelection() {
+  const d = defile();
+  let doigts = 0;
+  d.addEventListener('pointerdown', (e) => {
+    doigts++;
+    if (!e.isPrimary || doigts > 1) { finSelection(); return; } // deux doigts : pincement
+    if (selection) finSelection(); // un toucher ailleurs retire la sélection
+    appuiSel = { id: e.pointerId, x: e.clientX, y: e.clientY, minuterie: 0 };
+    appuiSel.minuterie = setTimeout(() => {
+      const a = appuiSel;
+      appuiSel = null;
+      if (a && doigts === 1) debutSelection(a.x, a.y, a.id);
+    }, APPUI_LONG_MS);
+  });
+  d.addEventListener('pointermove', (e) => {
+    if (appuiSel && e.pointerId === appuiSel.id && Math.hypot(e.clientX - appuiSel.x, e.clientY - appuiSel.y) > BOUGE_PX) {
+      clearTimeout(appuiSel.minuterie); appuiSel = null; // défilement : pas d'appui long
+    }
+    if (selection && selection.pointeur === e.pointerId) etendreSelection(e.clientX, e.clientY);
+  });
+  const leve = (e) => {
+    doigts = Math.max(0, doigts - 1);
+    if (appuiSel && e.pointerId === appuiSel.id) { clearTimeout(appuiSel.minuterie); appuiSel = null; }
+    if (selection && selection.pointeur === e.pointerId) selection.pointeur = null;
+  };
+  d.addEventListener('pointerup', leve);
+  d.addEventListener('pointercancel', (e) => { leve(e); });
+  // Pendant qu'on étend la sélection, le doigt ne fait pas défiler la page.
+  d.addEventListener('touchmove', (e) => { if (selection && selection.pointeur != null && e.touches.length === 1) e.preventDefault(); }, { passive: false });
+  d.addEventListener('contextmenu', (e) => e.preventDefault());
+  $('vis-copier').addEventListener('click', copierSelection);
+  $('vis-deselect').addEventListener('click', finSelection);
+}
+
 export function installerVisionneuse({ apresFermeture } = {}) {
+  installerSelection();
   $('vis-fermer').addEventListener('click', async () => { await fermerVisionneuse(); if (apresFermeture) apresFermeture(); });
   $('vis-partager').addEventListener('click', () => { if (actions.partager) actions.partager(); });
   $('vis-actualiser').addEventListener('click', () => { if (actions.actualiser) actions.actualiser(); });
   const v = $('visionneuse');
   // Pincement à deux doigts : événements « gesture » de Safari (iPad). La page de l'appli, elle, ne zoome pas.
-  v.addEventListener('gesturestart', (e) => { e.preventDefault(); pinceDebut = zoom; });
+  v.addEventListener('gesturestart', (e) => { e.preventDefault(); finSelection(); pinceDebut = zoom; });
   v.addEventListener('gesturechange', (e) => { e.preventDefault(); if (pinceDebut != null) zoomer(pinceDebut * e.scale, e.clientX, e.clientY); });
   v.addEventListener('gestureend', (e) => { e.preventDefault(); pinceDebut = null; });
   // Autres navigateurs tactiles : deux doigts (événements touch avec distance entre les doigts).
@@ -215,7 +341,7 @@ export function installerVisionneuse({ apresFermeture } = {}) {
   v.addEventListener('touchend', (e) => { if (e.touches.length < 2) deux = null; });
   document.addEventListener('keydown', (e) => {
     if (!ouverte) return;
-    if (e.key === 'Escape') { e.preventDefault(); $('vis-fermer').click(); }
+    if (e.key === 'Escape') { e.preventDefault(); if (selection) finSelection(); else $('vis-fermer').click(); }
   });
   // Rotation de l'iPad : pages remises à la largeur de l'écran.
   window.addEventListener('resize', () => {

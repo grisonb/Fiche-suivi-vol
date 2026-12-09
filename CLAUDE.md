@@ -95,5 +95,8 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - `outils/nodew.sh tests/v114-synchro.test.cjs [dossier d'une autre version]` : F60 (appareil vide, suppressions de
   plus de 24 h, suppression volontaire, Nouvelle journée avec question Oui / Non, récupération).
 - `outils/nodew.sh tests/v114.test.cjs` : F52 à F59 + import, Carnet, PDF ; captures `v114-*` (téléphone 360, iPad).
+- `outils/nodew.sh tests/v115.test.cjs [dossier de la v1.14]` : F61 à F71 + import, Carnet, PDF ; mesure du centrage avant / après ;
+  vrai pincement dans Chromium ; captures `v115-*` (téléphone 360, iPad paysage).
+- `outils/nodew.sh tests/v115-reimport.test.cjs` : F72 (réimport par type : LOG, FDM, CREW, FLYOPS, FUEL, GENDEC, W&B, DIVERS).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.
