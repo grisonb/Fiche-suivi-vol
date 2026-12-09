@@ -48,7 +48,9 @@ const dy = (y) => +(y + DY_PAX).toFixed(2);
 // (bord extérieur x 9,9 ; le « F » commence 2,1 unités après son point d'origine). Ligne de base 40 (et non 36) :
 // le haut du texte reste à 3,6 mm du bord du papier en A4 paysage 2 par feuille (2,9 mm à 36 : trop près des marges
 // non imprimables courantes).
-export const FDM = { x: 7.8, base: 40, taille: 20 };
+// v1.14 (F58) : centré horizontalement sur le cadre DATE (bords extérieurs mesurés sur le modèle : x 9,9 et 237,7 ;
+// milieu 123,8), même ligne de base.
+export const FDM = { x: 123.8, base: 40, taille: 20 };
 // F34 : total PAX en Helvetica-Bold 36 pt, centré dans le cadre bleu (réduit s'il ne tient pas).
 export const PAX_TOTAL = { taille: 36, largeurMax: 86, hauteurChiffres: 0.71 };
 
@@ -220,7 +222,7 @@ export function textesFiche(f) {
     out.push({ cle, t: texte, x: x0, y, taille, police: style.police, couleur: style.couleur, contour: style.contour || 0, largeur: l });
   };
   const c = calculs(f);
-  if (f.fdm) pose('fdm', `FDM ${f.fdm}`, FDM.x, FDM.base, FDM.taille, 'g', STYLE.noirGras);
+  if (f.fdm) pose('fdm', `FDM ${f.fdm}`, FDM.x, FDM.base, FDM.taille, 'c', STYLE.noirGras);
   pose('date', f.date, 130, 82, 20, 'c');
   pose('dep', f.dep, 113, 138, 20, 'd');
   pose('arr', f.arr, 149, 138, 20, 'g');

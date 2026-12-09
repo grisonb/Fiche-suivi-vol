@@ -3,6 +3,10 @@
 // l'écran et le PDF posent exactement les mêmes mots aux mêmes endroits.
 //
 // Note : { id, x, y, l, h, runs: [{ t, taille (pt), couleur, gras, souligne }] }  (x, y, l, h en unités 827)
+// v1.14 (F52) : plus de cadre ; la taille est automatique (largeur = ligne la plus longue, hauteur = lignes) : l et h
+// sont recalculés (tailleAuto) et ne servent qu'à toucher / déplacer la note. Les lignes passent à la ligne au bord
+// droit imprimable de la fiche (ZONE_NOTES.droite). Les notes d'avant (taille choisie à la main) suivent ces règles :
+// tout leur texte est affiché (plus de lignes cachées sous un cadre trop petit), styles inchangés.
 
 import { S, ZONE_NOTES, BLEU } from './fiche.js';
 import { largeur } from './polices.js';
@@ -37,6 +41,22 @@ export function normaliserRuns(runs) {
 }
 
 export const texteNote = (n) => (n.runs || []).map((r) => r.t).join('');
+
+// v1.14 (F56) : espaces au bord d'une partie soulignée (avant le 1er / après le dernier caractère visible) : plus
+// soulignés dans les données (l'éditeur les montre alors justes aussi). Les espaces eux-mêmes sont gardés (F17).
+export function nettoyerSoulignement(runs) {
+  const ch = [];
+  for (const r of normaliserRuns(runs)) for (const c of r.t) ch.push({ c, st: style(r) });
+  for (let i = 0; i < ch.length; i++) {
+    if (ch[i].c !== ' ' || !ch[i].st.souligne) continue;
+    let g = i - 1; while (g >= 0 && ch[g].c === ' ' && ch[g].st.souligne) g--;
+    let d = i + 1; while (d < ch.length && ch[d].c === ' ' && ch[d].st.souligne) d++;
+    const avant = g >= 0 && ch[g].st.souligne && ch[g].c !== '\n';
+    const apres = d < ch.length && ch[d].st.souligne && ch[d].c !== '\n';
+    if (!(avant && apres)) ch[i] = { c: ' ', st: { ...ch[i].st, souligne: false } };
+  }
+  return normaliserRuns(ch.map((x) => ({ t: x.c, ...x.st })));
+}
 
 // Applique un changement de style aux caractères [a, b[ (les autres gardent leur style).
 export function appliquerStyle(runs, a, b, changement) {
@@ -99,7 +119,7 @@ const largeurU = (t, st) => largeur(t, st.gras ? 'hb' : 'h', st.taille) / S;
 // Coupe le texte en lignes dans la largeur de la note.
 // Renvoie { lignes: [{ haut, base, hauteur, segs: [{ t, x, l, ...style }] }], hauteur }.
 export function miseEnPage(note) {
-  const dispo = Math.max(10, note.l - 2 * MARGE);
+  const dispo = Math.max(10, ZONE_NOTES.droite - note.x - 2 * MARGE);
   const runs = normaliserRuns(note.runs);
   // Jetons : retour à la ligne, espaces, morceaux de mot (un mot peut avoir plusieurs styles).
   const elts = [];
@@ -164,19 +184,33 @@ export function miseEnPage(note) {
   return { lignes: res, hauteur: y - note.y + MARGE };
 }
 
-// Lignes visibles (celles qui tiennent dans la hauteur de la note) : mêmes à l'écran et au PDF.
+// Lignes visibles (celles qui tiennent au-dessus du bas de la zone des notes) : mêmes à l'écran et au PDF.
 export function lignesVisibles(note) {
   const { lignes } = miseEnPage(note);
-  return lignes.filter((li, i) => i === 0 || li.haut + li.hauteur <= note.y + note.h - MARGE + 0.5);
+  return lignes.filter((li, i) => i === 0 || li.haut + li.hauteur <= ZONE_NOTES.bas + 0.5);
 }
 
-// Hauteur nécessaire pour tout le texte, dans la limite basse de la zone des notes.
-export function ajusterHauteur(note) {
-  const { hauteur } = miseEnPage(note);
-  const max = ZONE_NOTES.bas - note.y;
-  if (hauteur > note.h) note.h = Math.min(max, Math.ceil(hauteur));
+// Largeur d'une ligne sans les espaces de la fin.
+function largeurVisible(li) {
+  const segs = li.segs;
+  for (let i = segs.length - 1; i >= 0; i--) {
+    const t = segs[i].t.replace(/ +$/, '');
+    if (t) return segs[i].x + largeurU(t, segs[i]) - segs[0].x;
+  }
+  return 0;
+}
+
+// F52 : taille automatique : largeur = ligne la plus longue, hauteur = toutes les lignes (+ marges) ; la note reste
+// dans la zone des notes (remontée si besoin). Renvoie la note.
+export function tailleAuto(note) {
+  const { lignes, hauteur } = miseEnPage(note);
+  const l = Math.max(0, ...lignes.map(largeurVisible));
+  note.l = Math.max(TAILLE_MIN.l, Math.ceil(l + 2 * MARGE));
+  note.h = Math.max(TAILLE_MIN.h, Math.ceil(hauteur));
+  if (note.y + note.h > ZONE_NOTES.bas) note.y = Math.max(ZONE_NOTES.haut, ZONE_NOTES.bas - note.h);
   return note;
 }
+export const ajusterHauteur = tailleAuto;
 
 // Garde la note dans la zone des notes (jamais sur la fiche, jamais sous la limite basse).
 export function contraindre(note) {
@@ -190,6 +224,40 @@ export function contraindre(note) {
 
 // Soulignement : rectangle sous la ligne de base (mêmes valeurs à l'écran et au PDF).
 export const soulignement = (seg, base) => ({ x: seg.x, y: base + (seg.taille * 0.11) / S, l: seg.l, h: (seg.taille * 0.065) / S });
+
+// v1.14 (F56) : soulignements d'une ligne : seuls les caractères visibles sont soulignés. Pour chaque suite de
+// morceaux soulignés qui se touchent, le trait va du premier au dernier caractère visible : les espaces du début et
+// de la fin (souvent pris dans la sélection au doigt, ou tapés juste après) ne le sont jamais ; ceux entre deux mots
+// soulignés le restent. Renvoie [{ x, y, l, h, couleur }] (écran et PDF).
+export function soulignements(li) {
+  const out = [];
+  const segs = li.segs;
+  for (let i = 0; i < segs.length;) {
+    if (!segs[i].souligne) { i++; continue; }
+    let j = i;
+    while (j + 1 < segs.length && segs[j + 1].souligne) j++;
+    const groupe = segs.slice(i, j + 1);
+    // bornes visibles du groupe
+    let x0 = null, x1 = null;
+    for (const g of groupe) {
+      const m = /^( *)(.*?)( *)$/s.exec(g.t);
+      if (!m[2]) continue;
+      const debut = g.x + largeurU(m[1], g);
+      if (x0 === null) x0 = debut;
+      x1 = debut + largeurU(m[2], g);
+    }
+    if (x0 !== null) {
+      for (const g of groupe) {
+        const a = Math.max(g.x, x0), b = Math.min(g.x + g.l, x1);
+        if (b - a <= 0.01) continue;
+        const u = soulignement(g, li.base);
+        out.push({ x: a, y: u.y, l: b - a, h: u.h, couleur: g.couleur });
+      }
+    }
+    i = j + 1;
+  }
+  return out;
+}
 
 // ---------- Alignement (aimantation) ----------
 // Renvoie { dx, dy, guides: [{ axe: 'v'|'h', pos }] } pour coller la boîte aux bords / milieux des autres.
@@ -231,13 +299,10 @@ export function dessinerNotesPdf(notes, d) {
   for (const n of notes || []) {
     for (const li of lignesVisibles(n)) {
       for (const s of li.segs) {
-        if (!s.t.trim() && !s.souligne) continue;
-        const coul = d.rgb(s.couleur);
-        if (s.t.trim()) d.page.drawText(s.t, { x: d.x(s.x), y: d.y(li.base), size: s.taille * d.k, font: s.gras ? d.polices.hb : d.polices.h, color: coul });
-        if (s.souligne) {
-          const u = soulignement(s, li.base);
-          d.page.drawRectangle({ x: d.x(u.x), y: d.y(u.y + u.h), width: u.l * S * d.k, height: u.h * S * d.k, color: coul });
-        }
+        if (s.t.trim()) d.page.drawText(s.t, { x: d.x(s.x), y: d.y(li.base), size: s.taille * d.k, font: s.gras ? d.polices.hb : d.polices.h, color: d.rgb(s.couleur) });
+      }
+      for (const u of soulignements(li)) {
+        d.page.drawRectangle({ x: d.x(u.x), y: d.y(u.y + u.h), width: u.l * S * d.k, height: u.h * S * d.k, color: d.rgb(u.couleur) });
       }
     }
   }

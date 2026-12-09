@@ -35,7 +35,8 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - `js/clavier.js` : partie visible de l'écran (visualViewport) quand le clavier est ouvert ; fenêtres et barre des notes
   s'y placent. Les tests simulent le clavier avec `window.__vueTest = { offsetTop, height }` + l'événement `fsv-vue`.
 - `js/impression.js` : PDF A4 paysage, 2 fiches par feuille (réduction 70,71 %).
-- `js/stockage.js` : IndexedDB, base version 2 : magasins `fiches` et `logs` (PDF d'origine des logs, clé = SHA-256,
+- `js/stockage.js` : IndexedDB, base version 3 (v1.14) : magasins `fiches`, `logs` et `sauvegardes` (copie 7 jours des
+  fiches effacées par la synchro, F60) (PDF d'origine des logs, clé = SHA-256,
   champ `log` de la fiche ; jamais envoyé ; supprimé avec sa fiche et à la nouvelle journée).
   `sw.js` : cache hors ligne (liste des fichiers à tenir à jour).
 - `js/synchro.js` : synchro des fiches par le NAS (`fiche-sync.php` v1, à côté de `carnet.php` qui n'est **jamais**
@@ -91,5 +92,8 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - `outils/nodew.sh tests/v113.test.cjs` : test ciblé de la v1.13 (menu, Order, GENDEC, CREW, DIVERS, remplacement,
   barre iPad paysage / portrait / téléphone 360 et 412, touche retour, synchro vers un 2e appareil, non-régression
   rapide) ; captures `v113-*`.
+- `outils/nodew.sh tests/v114-synchro.test.cjs [dossier d'une autre version]` : F60 (appareil vide, suppressions de
+  plus de 24 h, suppression volontaire, Nouvelle journée avec question Oui / Non, récupération).
+- `outils/nodew.sh tests/v114.test.cjs` : F52 à F59 + import, Carnet, PDF ; captures `v114-*` (téléphone 360, iPad).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

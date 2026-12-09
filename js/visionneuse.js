@@ -3,6 +3,9 @@
 // (F41), « Actualiser Fiche » (F38) et « Fermer ».
 // Mémoire : chaque page est rendue une fois en image à la largeur de l'écran (× densité de l'écran) ; après un zoom,
 // seules les pages visibles sont rendues plus finement (taille plafonnée) : quelques dizaines de Mo au plus.
+// v1.14 (F54) : calque de texte transparent au-dessus de chaque page (texte du PDF, aux mêmes places) : appui long
+// = sélectionner, puis Copier. Il est dessiné une fois en points PDF et suit le zoom par une mise à l'échelle CSS.
+// Un PDF scanné (image seulement) n'a pas de texte : rien à sélectionner.
 const $ = (id) => document.getElementById(id);
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 5;
@@ -56,8 +59,14 @@ export async function ouvrirVisionneuse(pdfjs, octets, titre, options = {}) {
     img.alt = `Page ${i}`;
     img.draggable = false;
     boite.appendChild(img);
+    const texte = document.createElement('div');
+    texte.className = 'vis-texte';
+    texte.style.width = `${vp.width}px`;
+    texte.style.height = `${vp.height}px`;
+    boite.appendChild(texte);
     defile().appendChild(boite);
-    pages.push({ boite, img, l: vp.width, h: vp.height, rendu: 0, num: i });
+    pages.push({ boite, img, texte, l: vp.width, h: vp.height, rendu: 0, num: i });
+    calqueTexte(p, vp, texte).catch(() => {});
   }
   disposer();
   for (const pg of pages) {
@@ -90,11 +99,45 @@ async function rendre(pg, largeurPx, j) {
   if (ancien && ancien.startsWith('blob:')) URL.revokeObjectURL(ancien);
 }
 
+// F54 : texte de la page, en morceaux transparents placés et étirés comme dans le PDF (en points, échelle 1).
+let mesure = null;
+async function calqueTexte(p, vp, div) {
+  const tc = await p.getTextContent();
+  if (!mesure) mesure = document.createElement('canvas').getContext('2d');
+  const frag = document.createDocumentFragment();
+  for (const it of tc.items) {
+    if (!it.str || !it.str.trim()) { if (it.hasEOL && frag.lastChild) frag.lastChild.textContent += '\n'; continue; }
+    const [a, b, c, d, e, f] = it.transform;
+    const m = vp.transform; // [sx, 0, 0, -sy, tx, ty] pour une page non tournée
+    const tx = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d, m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]];
+    const haut = Math.hypot(tx[2], tx[3]);
+    if (!haut) continue;
+    const angle = Math.atan2(tx[1], tx[0]);
+    const famille = (tc.styles[it.fontName] && tc.styles[it.fontName].fontFamily) || 'sans-serif';
+    const sp = document.createElement('span');
+    sp.textContent = it.str + (it.hasEOL ? '\n' : '');
+    sp.style.left = `${tx[4]}px`;
+    sp.style.top = `${tx[5] - haut}px`;
+    sp.style.fontSize = `${haut}px`;
+    sp.style.fontFamily = famille;
+    mesure.font = `${haut}px ${famille}`;
+    const larg = mesure.measureText(it.str).width;
+    const voulu = (it.width || 0) * vp.scale;
+    let tr = '';
+    if (angle) tr += `rotate(${angle}rad) `;
+    if (larg > 0 && voulu > 0) tr += `scaleX(${voulu / larg})`;
+    if (tr) sp.style.transform = tr;
+    frag.appendChild(sp);
+  }
+  div.replaceChildren(frag);
+}
+
 // Taille des pages à l'écran selon le zoom.
 function disposer() {
   for (const pg of pages) {
     pg.boite.style.width = `${Math.round(largeurBase * zoom)}px`;
     pg.boite.style.height = `${Math.round((largeurBase * zoom * pg.h) / pg.l)}px`;
+    if (pg.texte) pg.texte.style.transform = `scale(${(Math.round(largeurBase * zoom)) / pg.l})`;
   }
 }
 

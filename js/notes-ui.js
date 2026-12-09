@@ -7,11 +7,15 @@
 // - aimantation et traits d'alignement, limites haute et basse ;
 // - éditeur de texte riche (styles mot par mot), copier / coller ;
 // - barre de mise en forme toujours visible, collée au-dessus du clavier (visualViewport).
+// v1.14 : F52 notes sans cadre, taille automatique, une seule petite poignée (déplacer) pendant la saisie ou un
+// déplacement ; toucher une note = écrire dedans ; Entrée = nouvelle ligne. F53 : appui long = menu (sur une note :
+// Copier, Coller, Coller sur toutes les fiches, Supprimer la note ; sur le blanc : Nouvelle note, Coller ici, Coller
+// sur toutes les fiches). F55 : presse-papiers du système (collage natif pendant la saisie, Copier → texte brut).
 import { S, ZONE_NOTES } from './fiche.js';
 import {
   COULEURS_NOTE, TAILLES_NOTE, STYLE_DEFAUT, MARGE, INTERLIGNE, TAILLE_MIN,
-  normaliserRuns, appliquerStyle, stylesPlage, lignesVisibles, ajusterHauteur, contraindre, aimanter, guides, soulignement, texteNote,
-  styleA, insererTexte,
+  normaliserRuns, appliquerStyle, stylesPlage, lignesVisibles, ajusterHauteur, contraindre, aimanter, guides, texteNote,
+  styleA, insererTexte, tailleAuto, soulignements, nettoyerSoulignement,
 } from './notes.js';
 import { POLICES } from './polices.js';
 import { vue, hauteurClavier } from './clavier.js';
@@ -66,10 +70,12 @@ export function rendreNotes() {
   const g = $('calque-notes');
   g.replaceChildren();
   for (const n of notesFiche()) {
+    tailleAuto(n); // F52 : notes d'avant comprises (taille recalculée, rien n'est perdu)
     const gn = el('g', { class: 'note' + (n.id === choisie ? ' choisie' : ''), 'data-id': n.id }, g);
     el('rect', { class: 'note-fond', x: n.x, y: n.y, width: n.l, height: n.h, 'data-id': n.id }, gn);
     if (editeur && editeur.note.id === n.id) continue; // texte affiché par l'éditeur
     for (const li of lignesVisibles(n)) {
+      for (const u of soulignements(li)) el('rect', { x: u.x, y: u.y, width: u.l, height: u.h, fill: u.couleur, 'pointer-events': 'none' }, gn);
       for (const s of li.segs) {
         if (s.t.trim()) {
           const t = el('text', {
@@ -79,10 +85,6 @@ export function rendreNotes() {
           t.setAttributeNS(XML_NS, 'xml:space', 'preserve');
           t.textContent = s.t;
         }
-        if (s.souligne) {
-          const u = soulignement(s, li.base);
-          el('rect', { x: u.x, y: u.y, width: u.l, height: u.h, fill: s.couleur, 'pointer-events': 'none' }, gn);
-        }
       }
     }
   }
@@ -90,17 +92,15 @@ export function rendreNotes() {
   majBarre();
 }
 
-// Poignées (HTML, au-dessus de l'éditeur) : réutilisées pendant un geste (le doigt garde sa cible).
+// Poignée (HTML, au-dessus de l'éditeur) : réutilisée pendant un geste (le doigt garde sa cible). F52 : une seule,
+// pour déplacer, seulement pendant l'écriture ou un déplacement ; plus de poignées de taille (taille automatique).
 function rendrePoignees() {
   const c = $('calque-poignees');
   const n = choisie && noteParId(choisie);
-  if (!n) { c.replaceChildren(); return; }
+  const active = n && (mode === 'edition' || (geste && geste.type === 'deplace' && geste.id === n.id));
+  if (!active) { c.replaceChildren(); return; }
   const k = echelle();
-  const places = [
-    ['nw', n.x, n.y, 'Agrandir ou réduire (coin haut gauche)'], ['ne', n.x + n.l, n.y, 'Agrandir ou réduire (coin haut droit)'],
-    ['sw', n.x, n.y + n.h, 'Agrandir ou réduire (coin bas gauche)'], ['se', n.x + n.l, n.y + n.h, 'Agrandir ou réduire (coin bas droit)'],
-    ['deplacer', n.x + n.l / 2, n.y, 'Déplacer la note'],
-  ];
+  const places = [['deplacer', n.x, n.y, 'Déplacer la note']];
   for (const [coin, x, y, titre] of places) {
     let d = c.querySelector(`[data-coin="${coin}"]`);
     if (!d) {
@@ -112,15 +112,13 @@ function rendrePoignees() {
       c.appendChild(d);
     }
     d.dataset.id = n.id;
-    d.style.left = `${x * k - DEMI_POIGNEE}px`;
-    d.style.top = `${y * k - DEMI_POIGNEE}px`;
+    // à gauche, juste au-dessus de la 1re ligne (ne cache pas le texte)
+    d.style.left = `${Math.max(0, x * k - DEMI_POIGNEE - 6)}px`;
+    d.style.top = `${y * k - DEMI_POIGNEE - 10}px`;
   }
 }
 
 function majBarre() {
-  const pp = lirePressePapiers();
-  $('btn-coller').hidden = !pp || !ctx.fiche();
-  $('btn-coller-toutes').hidden = !pp || !ctx.fiche();
   const visible = mode === 'edition' || !!(choisie && noteParId(choisie));
   $('barre-note').hidden = !visible;
   $('barre-note-edition').hidden = mode !== 'edition';
@@ -238,16 +236,42 @@ function apercuTrace() {
   r.setAttribute('x', b.x); r.setAttribute('y', b.y); r.setAttribute('width', b.l); r.setAttribute('height', b.h);
 }
 
-function debutAppuiLong() {
+// F53 : appui long = menu (sur une note, ou sur le blanc de la zone des notes).
+async function debutAppuiLong() {
   if (!appui) return;
   appui.long = true;
-  if (mode === 'edition') fermerEditeur();
+  const { id, p } = appui;
+  absorbeJusqua = Date.now() + 1500; // le doigt levé n'ouvre pas la case de la fiche dessous
+  if (mode === 'edition') await fermerEditeur();
   choisie = null;
   rendreNotes();
-  const x = borner(appui.p.x, ZONE_NOTES.gauche, ZONE_NOTES.droite);
-  const y = borner(appui.p.y, ZONE_NOTES.haut, ZONE_NOTES.bas);
-  geste = { type: 'trace', x0: x, y0: y, x, y, pointer: appui.pointer };
-  apercuTrace();
+  const x = borner(p.x, ZONE_NOTES.gauche, ZONE_NOTES.droite - TAILLE_MIN.l);
+  const y = borner(p.y, ZONE_NOTES.haut, ZONE_NOTES.bas - TAILLE_MIN.h);
+  const rien = !aColler();
+  if (id && noteParId(id)) {
+    await ctx.choisir('Note', '', { boutons: [
+      { v: 'copier', libelle: 'Copier', action: () => copier(id) },
+      { v: 'coller', libelle: 'Coller', desactive: rien, action: () => collerDansNote(id) },
+      { v: 'toutes', libelle: 'Coller sur toutes les fiches', desactive: rien, action: () => coller(true, null) },
+      { v: 'supprimer', libelle: 'Supprimer la note', classe: 'danger', action: () => supprimer(id) },
+      { v: 'fermer', libelle: 'Fermer', classe: 'bouton-fermer' },
+    ] });
+  } else {
+    await ctx.choisir('Notes', '', { boutons: [
+      { v: 'nouvelle', libelle: 'Nouvelle note', classe: 'principal', action: () => nouvelleNote(x, y) },
+      { v: 'coller', libelle: 'Coller ici', desactive: rien, action: () => coller(false, { x, y }) },
+      { v: 'toutes', libelle: 'Coller sur toutes les fiches', desactive: rien, action: () => coller(true, { x, y }) },
+      { v: 'fermer', libelle: 'Fermer', classe: 'bouton-fermer' },
+    ] });
+  }
+}
+
+// Nouvelle note vide à l'endroit de l'appui long ; le clavier s'ouvre (appelé dans le toucher du bouton).
+function nouvelleNote(x, y) {
+  const n = { id: nouvelId(), x, y, l: TAILLE_MIN.l, h: TAILLE_MIN.h, runs: [] };
+  notesFiche().push(n);
+  choisie = n.id;
+  ouvrirEditeur(n);
 }
 
 function surPointerDown(e) {
@@ -258,7 +282,7 @@ function surPointerDown(e) {
   const cible = e.target.closest && e.target.closest('[data-id]');
   const id = cible && noteParId(cible.getAttribute('data-id')) ? cible.getAttribute('data-id') : null;
   appui = { id, cx: e.clientX, cy: e.clientY, p, pointer: e.pointerId, long: false, minuterie: null };
-  if (!id && p.y >= ZONE_NOTES.haut && p.y <= ZONE_NOTES.bas) appui.minuterie = setTimeout(debutAppuiLong, APPUI_LONG_MS);
+  if (id || (p.y >= ZONE_NOTES.haut && p.y <= ZONE_NOTES.bas)) appui.minuterie = setTimeout(debutAppuiLong, APPUI_LONG_MS);
 }
 
 // Poignées : pointerdown sans action par défaut (le texte en cours d'écriture garde le focus et le curseur).
@@ -327,9 +351,9 @@ function surPointerMove(e) {
 // Toucher court (sans bouger) : sur une note = sélectionner, puis écrire ; ailleurs = désélectionner.
 function toucherCourt(a, e) {
   if (a.id) {
+    // F52 : plus de cadre ni de sélection visible : toucher une note = écrire dedans, à l'endroit touché.
     if (editeur && editeur.note.id !== a.id) fermerEditeur();
-    if (choisie === a.id) ouvrirEditeur(noteParId(a.id), { x: e.clientX, y: e.clientY });
-    else choisir(a.id);
+    ouvrirEditeur(noteParId(a.id), { x: e.clientX, y: e.clientY });
     return;
   }
   if (mode === 'edition' || choisie) {
@@ -515,8 +539,10 @@ function placerEditeur() {
   if (!editeur) return;
   const n = editeur.note;
   const k = echelle();
+  // F52 : largeur = ligne la plus longue, retour à la ligne au bord droit imprimable de la fiche.
   Object.assign(editeur.el.style, {
-    left: `${n.x * k}px`, top: `${n.y * k}px`, width: `${n.l * k}px`, minHeight: `${n.h * k}px`,
+    left: `${n.x * k}px`, top: `${n.y * k}px`, width: 'max-content', maxWidth: `${(ZONE_NOTES.droite - n.x) * k}px`,
+    minWidth: `${TAILLE_MIN.l * k}px`, minHeight: '0px',
     maxHeight: `${(ZONE_NOTES.bas - n.y) * k}px`, padding: `${MARGE * k}px`, lineHeight: String(INTERLIGNE),
     fontSize: `${pxDeTaille(STYLE_DEFAUT.taille)}px`, color: STYLE_DEFAUT.couleur,
   });
@@ -533,6 +559,7 @@ export function ouvrirEditeur(n, point) {
   div.className = 'editeur-note';
   div.contentEditable = 'true';
   div.setAttribute('autocorrect', 'off');
+  div.setAttribute('enterkeyhint', 'enter'); // F52 : la touche Entrée du clavier = nouvelle ligne
   div.spellcheck = false;
   div.dataset.id = n.id;
   editeur = { el: div, note: n };
@@ -542,7 +569,17 @@ export function ouvrirEditeur(n, point) {
   frappe = null;
   div.addEventListener('beforeinput', surAvantSaisie);
   div.addEventListener('input', surSaisie);
-  div.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); deselectionner(); } });
+  div.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); deselectionner(); return; }
+    // F52 : Entrée = nouvelle ligne dans la même note (même si le clavier n'annonce pas « insertParagraph »)
+    if (e.key === 'Enter' && !e.isComposing && !e.altKey && !e.metaKey && !e.ctrlKey) { e.preventDefault(); insererIci('\n'); }
+  });
+  // F55 : collage natif (Coller de l'iPad / du téléphone / Ctrl+V) : texte brut seulement, au style du curseur.
+  div.addEventListener('paste', (e) => {
+    const t = e.clipboardData && e.clipboardData.getData('text/plain');
+    e.preventDefault();
+    if (t) insererIci(t.replace(/\r\n?/g, '\n'));
+  });
   rendreNotes();
   // focus dans le même geste (clavier de l'iPad)
   div.focus();
@@ -630,8 +667,28 @@ function remplacerSaisie(a, b, texte, st) {
   return p;
 }
 
+// Insère du texte au curseur (ou à la place de la sélection), au style du curseur.
+function insererIci(texte) {
+  if (!editeur) return;
+  const sel = lireSelection() || selectionSauvee;
+  if (!sel) return;
+  const runs = lireEditeur(editeur.el);
+  const st = sel.b > sel.a ? styleA(runs, sel.a + 1) : styleCurseur(sel.a, runs);
+  const p = remplacerSaisie(sel.a, sel.b, texte, st);
+  frappe = { pos: p, style: st };
+  surSaisie();
+  majBoutonsStyle();
+}
+
 function surAvantSaisie(e) {
   if (!editeur || e.isComposing) return;
+  // F55 : collage annoncé seulement par « beforeinput » (sans événement « paste ») : même traitement.
+  if ((e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') && e.dataTransfer) {
+    const t = e.dataTransfer.getData('text/plain');
+    e.preventDefault();
+    if (t) insererIci(t.replace(/\r\n?/g, '\n'));
+    return;
+  }
   const sel = lireSelection();
   if (!sel) return;
   const tout = texteNote({ runs: lireEditeur(editeur.el) });
@@ -686,7 +743,7 @@ function corrigerPointIOS() {
 export async function fermerEditeur() {
   if (!editeur) return;
   const { el: div, note: n } = editeur;
-  n.runs = lireEditeur(div);
+  n.runs = nettoyerSoulignement(lireEditeur(div)); // F56
   // lignes vides finales retirées
   while (n.runs.length && /\n$/.test(n.runs[n.runs.length - 1].t)) {
     const r = n.runs[n.runs.length - 1];
@@ -704,9 +761,9 @@ export async function fermerEditeur() {
     f.notes = f.notes.filter((x) => x.id !== n.id);
     choisie = null;
   } else {
-    ajusterHauteur(n);
-    choisie = n.id;
+    tailleAuto(n);
   }
+  choisie = null; // F52 : rien ne reste affiché autour de la note
   rendreNotes();
   await ctx.enregistrer(f);
 }
@@ -763,38 +820,75 @@ function changerTaille(sens) {
 
 
 // ---------- Presse-papiers ----------
+// Copie interne (avec les styles, pour « Coller sur toutes les fiches ») + F55 : texte brut dans le presse-papiers
+// du système. Au collage : si le presse-papiers du système contient autre chose que la copie interne (texte copié
+// dans une autre appli, ou la visionneuse), c'est ce texte qui est collé (style standard).
 function lirePressePapiers() { try { return JSON.parse(localStorage.getItem(CLE_PRESSE_PAPIERS) || 'null'); } catch (_) { return null; } }
+const lectureSysteme = () => !!(navigator.clipboard && navigator.clipboard.readText);
+const aColler = () => !!lirePressePapiers() || lectureSysteme();
 
-function copier() {
-  const n = noteParId(choisie);
+function copier(id = choisie) {
+  const n = noteParId(id);
   if (!n) return;
   if (editeur && editeur.note.id === n.id) n.runs = lireEditeur(editeur.el);
   const { x, y, l, h, runs } = n;
   try { localStorage.setItem(CLE_PRESSE_PAPIERS, JSON.stringify({ x, y, l, h, runs })); } catch (_) {}
-  ctx.message('Note copiée. Allez sur une autre fiche et touchez « Coller ».', 'info', 3000);
+  const texte = texteNote(n);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texte).catch(() => {});
+  ctx.message('Note copiée (aussi pour les autres applis).', 'info', 3000);
   majBarre();
 }
 
-async function coller(surToutes) {
+// Ce qu'il y a à coller : { runs, x, y } (copie interne) ou { runs } (texte du système), ou null. À appeler pendant
+// le toucher (lecture du presse-papiers du système permise seulement sur un geste).
+function contenuACollerPromesse() {
   const pp = lirePressePapiers();
-  if (!pp) return;
-  if (editeur) await fermerEditeur();
-  const cibles = surToutes ? ctx.toutesLesFiches() : [ctx.fiche()].filter(Boolean);
-  let derniere = null;
-  for (const f of cibles) {
-    if (!f.notes) f.notes = [];
-    const n = contraindre({ id: nouvelId(), x: pp.x, y: pp.y, l: pp.l, h: pp.h, runs: JSON.parse(JSON.stringify(pp.runs)) });
-    f.notes.push(n);
-    if (f === ctx.fiche()) derniere = n;
-  }
-  if (derniere) choisie = derniere.id;
-  rendreNotes();
-  ctx.message(surToutes ? `Note collée sur les ${cibles.length} fiches.` : 'Note collée.', 'info', 3000);
-  for (const f of cibles) await ctx.enregistrer(f);
+  const sys = lectureSysteme() ? navigator.clipboard.readText().catch(() => null) : Promise.resolve(null);
+  return sys.then((t) => {
+    const interne = pp ? texteNote(pp) : null;
+    if (t && t.trim() && t.replace(/\r\n?/g, '\n') !== interne) {
+      return { runs: [{ t: t.replace(/\r\n?/g, '\n'), ...STYLE_DEFAUT }] };
+    }
+    return pp ? { runs: JSON.parse(JSON.stringify(pp.runs)), x: pp.x, y: pp.y } : null;
+  });
 }
 
-async function supprimer() {
-  const n = noteParId(choisie);
+// Coller : une nouvelle note (à « ou » = { x, y }, sinon à la place de la copie) sur cette fiche ou sur toutes.
+function coller(surToutes, ou) {
+  const promesse = contenuACollerPromesse();
+  return (async () => {
+    const c = await promesse;
+    if (!c) { ctx.message('Rien à coller.', 'alerte', 3000); return; }
+    if (editeur) await fermerEditeur();
+    const pos = ou || (c.x !== undefined ? { x: c.x, y: c.y } : { x: ZONE_NOTES.gauche + 20, y: ZONE_NOTES.haut + 20 });
+    const cibles = surToutes ? ctx.toutesLesFiches() : [ctx.fiche()].filter(Boolean);
+    for (const f of cibles) {
+      if (!f.notes) f.notes = [];
+      f.notes.push(tailleAuto(contraindre({ id: nouvelId(), x: pos.x, y: pos.y, l: TAILLE_MIN.l, h: TAILLE_MIN.h, runs: JSON.parse(JSON.stringify(c.runs)) })));
+    }
+    rendreNotes();
+    ctx.message(surToutes ? `Note collée sur les ${cibles.length} fiches.` : 'Note collée.', 'info', 3000);
+    for (const f of cibles) await ctx.enregistrer(f);
+  })();
+}
+
+// Coller dans une note : le texte est ajouté à la fin de la note.
+function collerDansNote(id) {
+  const promesse = contenuACollerPromesse();
+  return (async () => {
+    const c = await promesse;
+    const n = noteParId(id);
+    if (!c || !n) { ctx.message('Rien à coller.', 'alerte', 3000); return; }
+    const fin = texteNote(n).length;
+    n.runs = normaliserRuns([...n.runs.map((r) => ({ ...r })), ...c.runs.map((r, i) => (i === 0 && fin && !/\s$/.test(texteNote(n)) ? { ...r, t: ' ' + r.t } : { ...r }))]);
+    tailleAuto(n);
+    rendreNotes();
+    await ctx.enregistrer(ctx.fiche());
+  })();
+}
+
+async function supprimer(id = choisie) {
+  const n = noteParId(id);
   if (!n) return;
   if (!await ctx.confirmer('Supprimer la note', 'Supprimer cette note ?', 'Supprimer')) {
     if (editeur) editeur.el.focus();
@@ -836,11 +930,9 @@ export function installerNotes(contexte) {
   // Pendant un geste (tracé après l'appui long, déplacement, taille), la page ne défile pas.
   $('scene').addEventListener('touchmove', (e) => { if (geste) e.preventDefault(); }, { passive: false });
 
-  $('note-copier').addEventListener('click', copier);
-  $('note-supprimer').addEventListener('click', supprimer);
+  $('note-copier').addEventListener('click', () => copier());
+  $('note-supprimer').addEventListener('click', () => supprimer());
   $('note-termine').addEventListener('click', deselectionner);
-  $('btn-coller').addEventListener('click', () => coller(false));
-  $('btn-coller-toutes').addEventListener('click', () => coller(true));
 
   // Boutons de style (et Copier) : ne prennent pas le focus (la sélection reste dans le texte, le clavier reste ouvert).
   const garderSelection = (b) => {

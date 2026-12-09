@@ -7,6 +7,15 @@
 // - Suppressions et « Nouvelle journée » envoyées aussi ; le NAS garde les marques de suppression 30 jours.
 // - PDF des logs : envoyés (en morceaux de 256 Ko) et téléchargés une seule fois (clé = empreinte SHA-256).
 // File d'attente et curseur : localStorage (petits) ; fiches et PDF : IndexedDB (stockage.js).
+// v1.14 (F60) — règles de sécurité (le 09/12, un PC vide sur lequel « Nouvelle journée » avait été touchée AVANT de le
+// brancher a effacé toutes les fiches des autres appareils à sa première synchro) :
+// - Première synchro d'un appareil (ou après un changement d'adresse du NAS) : il REÇOIT seulement ; il n'envoie ni
+//   fiche, ni suppression, ni Nouvelle journée. Ses propres fiches partent au tour suivant.
+// - Suppressions et Nouvelle journée ne sont notées que sur un appareil déjà synchronisé (geste volontaire) ;
+//   restées en attente plus de 24 h, elles sont abandonnées.
+// - L'absence d'une fiche sur le NAS ne veut jamais dire « à effacer » : elle est renvoyée.
+// - Plus d'une fiche à effacer d'un coup : question « Effacer N fiches venant d'un autre appareil ? » ; « Non » =
+//   gardées et renvoyées au NAS. Tout ce que la synchro efface est copié 7 jours (stockage.js, Réglages).
 import * as stock from './stockage.js';
 import { lireReglages, messageErreur, DELAI_MS, etatAcces, noterCleRefusee, surChangementAcces, MESSAGE_CLE_REFUSEE, MESSAGE_A_TESTER } from './carnet.js';
 
@@ -17,8 +26,16 @@ const REESSAI_MS = 60000;
 const MORCEAU = 256 * 1024;
 const PAR_ENVOI = 150;
 const ENVOI_MAX = 700 * 1024;
+const SUPPRESSION_MAX_MS = 24 * 3600 * 1000; // suppressions / Nouvelle journée plus vieilles : plus envoyées
 
-const etatVide = () => ({ curseur: 0, attente: {}, supprimes: {}, journee: 0, pdfEnvoyes: {}, init: false, derniere: '' });
+const etatVide = () => ({ curseur: 0, attente: {}, supprimes: {}, journee: 0, pdfEnvoyes: {}, init: false, derniere: '', nas: '' });
+// Empreinte courte de l'adresse du NAS (pas l'adresse elle-même) : un autre NAS = nouvelle première synchro.
+function empreinteNas() {
+  const a = String(lireReglages().adresse || '');
+  let h = 5381;
+  for (let i = 0; i < a.length; i++) h = (Math.imul(h, 33) ^ a.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
 function lireEtat() {
   try { return { ...etatVide(), ...JSON.parse(localStorage.getItem(CLE_ETAT) || '{}') }; } catch (_) { return etatVide(); }
 }
@@ -83,18 +100,21 @@ export function noterModif(f) {
   ecrireEtat(e);
   planifier(APRES_MODIF_MS);
 }
+// Suppression volontaire (corbeille « Supprimer la fiche », DIVERS…) : envoyée seulement si cet appareil est déjà
+// synchronisé avec ce NAS ; sinon elle reste locale (un appareil jamais branché n'efface rien ailleurs).
 export function noterSuppression(id) {
   const e = lireEtat();
   delete e.attente[id];
-  e.supprimes[id] = Date.now();
+  if (e.init && e.nas === empreinteNas()) e.supprimes[id] = Date.now();
   ecrireEtat(e);
   planifier(APRES_MODIF_MS);
 }
-// Nouvelle journée : tout ce qui a été modifié avant est effacé partout.
+// Nouvelle journée : tout ce qui a été modifié avant est effacé partout — seulement depuis un appareil déjà
+// synchronisé avec ce NAS (sur un appareil pas encore branché, elle ne vide que lui-même).
 export function noterJournee() {
   const e = lireEtat();
   e.attente = {}; e.supprimes = {};
-  e.journee = Date.now();
+  e.journee = e.init && e.nas === empreinteNas() ? Date.now() : 0;
   ecrireEtat(e);
   planifier(500);
 }
@@ -183,16 +203,40 @@ async function unTour() {
   let e = lireEtat();
   if (document.visibilityState === 'hidden' && !enAttente(e)) { planifier(PERIODE_MS); return; }
   if (navigator.onLine === false) { voyant('injoignable'); planifier(REESSAI_MS); return; }
-  // Première synchro de cet appareil : toutes ses fiches sont à envoyer (le NAS garde la plus récente).
-  if (!e.init) {
-    const toutes = await stock.toutesLesFiches();
-    for (const f of toutes) if (!f.maj) { f.maj = f.cree || 1; await stock.enregistrerFiche(f); }
-    e = modifierEtat((x) => { for (const f of toutes) if (!x.attente[f.id]) x.attente[f.id] = f.maj; x.init = true; });
+  // F60 : première synchro avec ce NAS (appareil neuf, vide, ou autre adresse) : on repart d'un état propre ; les
+  // suppressions et Nouvelle journée notées avant sont oubliées (elles ne concernaient que cet appareil).
+  // Appareil déjà synchronisé avant la v1.14 (sans empreinte) : il garde son état et sa file d'attente.
+  if (e.init && !e.nas) e = modifierEtat((x) => { x.nas = empreinteNas(); });
+  if (!e.init || e.nas !== empreinteNas()) {
+    e = { ...etatVide(), pdfEnvoyes: {}, nas: empreinteNas() };
+    ecrireEtat(e);
   }
+  const premiere = !e.init; // ce tour-ci : réception seulement
+  // Suppressions et Nouvelle journée en attente depuis plus de 24 h : abandonnées (jamais envoyées).
+  e = modifierEtat((x) => {
+    for (const [id, t] of Object.entries(x.supprimes)) if (Date.now() - t > SUPPRESSION_MAX_MS) delete x.supprimes[id];
+    if (x.journee && Date.now() - x.journee > SUPPRESSION_MAX_MS) x.journee = 0;
+  });
   voyant(enAttente(e) ? 'attente' : voyantActuel || 'attente');
-  const bilan = { remplacees: [], supprimees: 0, recues: 0 };
+  const bilan = { remplacees: [], supprimees: 0, recues: 0, aEffacer: [] };
+  const recus = new Map(); // première synchro : id → date de la version du NAS
   for (let tour = 0; tour < 20; tour++) {
     e = lireEtat();
+    if (premiere) { // F60 : rien n'est envoyé pendant la première synchro
+      const r = await appeler('synchro', { corps: JSON.stringify({ depuis: e.curseur, modifs: [], journee: 0 }), entetes: { 'Content-Type': 'application/json' } });
+      if (!r.d) return echec(r);
+      derniereErreur = '';
+      await appliquer(r.d.elements, r.d, bilan);
+      for (const x of r.d.elements) recus.set(x.id, x.maj);
+      e = modifierEtat((x) => { x.curseur = r.d.curseur; x.derniere = new Date().toISOString(); });
+      if (r.d.suite) continue;
+      // Tout est reçu : les fiches propres à cet appareil partiront au tour suivant (le NAS garde la plus récente).
+      const toutes = await stock.toutesLesFiches();
+      for (const f of toutes) if (!f.maj) { f.maj = f.cree || 1; await stock.enregistrerFiche(f); }
+      // (une fiche locale plus récente que celle du NAS part aussi ; une identique ou plus ancienne, non)
+      e = modifierEtat((x) => { for (const f of toutes) if (!x.attente[f.id] && !(recus.get(f.id) >= f.maj)) x.attente[f.id] = f.maj; x.init = true; });
+      break;
+    }
     // 1. PDF des fiches à envoyer : une seule fois chacun
     const fiches = [];
     const absentes = [];
@@ -243,6 +287,8 @@ async function unTour() {
     e = modifierEtat((x) => { x.curseur = r.d.curseur; x.derniere = new Date().toISOString(); });
     if (!r.d.suite && !enAttente(e)) break;
   }
+  // F60 : effacements demandés par les autres appareils (question au-delà d'une fiche, copie de sécurité)
+  await effacerVenusDAilleurs(bilan);
   // 5. PDF des fiches reçues, pas encore sur cet appareil
   const manque = new Set();
   const garde = new Set(await stock.clesLogs().catch(() => []));
@@ -279,8 +325,8 @@ async function appliquer(elements, rep, bilan) {
     const pendant = e.attente[el.id] || e.supprimes[el.id] || 0;
     if (pendant && pendant > el.maj) continue; // modification locale plus récente : c'est elle qui part
     if (el.supprime) {
-      modifierEtat((x) => { delete x.supprimes[el.id]; if (local) delete x.attente[el.id]; });
-      if (local) { await stock.supprimerFiche(el.id); bilan.supprimees++; }
+      modifierEtat((x) => { delete x.supprimes[el.id]; });
+      if (local && !bilan.aEffacer.some((y) => y.id === el.id)) bilan.aEffacer.push({ id: el.id, maj: el.maj, local });
       continue;
     }
     // version plus récente venue d'ailleurs : la suppression locale, plus ancienne, est abandonnée
@@ -304,17 +350,36 @@ async function appliquer(elements, rep, bilan) {
     bilan.recues++;
     if (local) bilan.remplacees.push({ id: el.id, conflit: !!avant, fiche: f });
   }
-  // Curseur trop ancien (ou NAS remis à zéro) : liste complète ; les fiches que le NAS n'a plus sont effacées ici,
-  // sauf celles qui attendent d'être envoyées (plus récentes que la dernière nouvelle journée).
+  // Curseur trop ancien (ou NAS remis à zéro) : liste complète. F60 : une fiche que le NAS n'a pas n'est JAMAIS
+  // effacée ici (l'absence ne veut pas dire « supprimée ») : elle est renvoyée au NAS.
   if (rep.complet && Array.isArray(rep.ids)) {
     const vivants = new Set(rep.ids);
-    for (const f of await stock.toutesLesFiches()) {
-      if (vivants.has(f.id)) continue;
-      const e = lireEtat();
-      if (e.attente[f.id] && e.attente[f.id] > (rep.videLe || 0)) continue;
-      modifierEtat((x) => { delete x.attente[f.id]; });
-      await stock.supprimerFiche(f.id);
+    const aRenvoyer = (await stock.toutesLesFiches()).filter((f) => !vivants.has(f.id) && !bilan.aEffacer.some((y) => y.id === f.id));
+    if (aRenvoyer.length) modifierEtat((x) => { for (const f of aRenvoyer) if (!x.attente[f.id]) x.attente[f.id] = f.maj || f.cree || 1; });
+  }
+}
+
+// F60 : applique les effacements reçus. Plus d'UNE fiche d'un coup : on demande d'abord (« Non » : gardées, renvoyées
+// au NAS avec une date plus récente, donc elles reviennent aussi sur les autres appareils). Chaque enregistrement
+// effacé est copié 7 jours (récupérable dans Réglages).
+async function effacerVenusDAilleurs(bilan) {
+  const liste = bilan.aEffacer.splice(0);
+  if (!liste.length) return;
+  const nFiches = liste.filter((x) => !x.local.type).length;
+  let oui = true;
+  if (nFiches > 1) oui = ctx && ctx.demanderEffacement ? await ctx.demanderEffacement(nFiches) : false;
+  for (const x of liste) {
+    const local = await stock.lireFiche(x.id).catch(() => null);
+    if (!local) continue;
+    if (oui) {
+      await stock.sauvegarder(local);
+      await stock.supprimerFiche(x.id);
+      modifierEtat((e) => { delete e.attente[x.id]; });
       bilan.supprimees++;
+    } else {
+      local.maj = Math.max(Date.now(), (x.maj || 0) + 1, (local.maj || 0) + 1);
+      await stock.enregistrerFiche(local);
+      modifierEtat((e) => { e.attente[x.id] = local.maj; delete e.supprimes[x.id]; });
     }
   }
 }

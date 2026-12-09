@@ -5,14 +5,19 @@
 const BASE = 'fiche-suivi-vol';
 const MAGASIN = 'fiches';
 const LOGS = 'logs';
+// v1.14 (F60) : version 3 = magasin « sauvegardes » : copie (avec notes ; le PDF reste dans « logs ») de chaque
+// enregistrement effacé par la synchro, gardée 7 jours pour pouvoir le récupérer (Réglages).
+const SAUVEGARDES = 'sauvegardes';
+export const SAUVEGARDE_JOURS = 7;
 
 function ouvrir() {
   return new Promise((ok, ko) => {
-    const r = indexedDB.open(BASE, 2);
+    const r = indexedDB.open(BASE, 3);
     r.onupgradeneeded = () => {
       const db = r.result;
       if (!db.objectStoreNames.contains(MAGASIN)) db.createObjectStore(MAGASIN, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(LOGS)) db.createObjectStore(LOGS, { keyPath: 'cle' });
+      if (!db.objectStoreNames.contains(SAUVEGARDES)) db.createObjectStore(SAUVEGARDES, { keyPath: 'id' });
     };
     r.onsuccess = () => ok(r.result);
     r.onerror = () => ko(r.error);
@@ -33,8 +38,25 @@ export const toutesLesFiches = () => transaction('readonly', (s) => s.getAll());
 export const lireFiche = (id) => transaction('readonly', (s) => s.get(id));
 export const enregistrerFiche = (f) => transaction('readwrite', (s) => s.put(f));
 export const supprimerFiche = (id) => transaction('readwrite', (s) => s.delete(id));
-// Nouvelle journée : fiches, FDM (même magasin, type « fdm ») ET PDF gardés effacés.
-export const toutEffacer = () => transaction('readwrite', ([f, l]) => { f.clear(); l.clear(); }, [MAGASIN, LOGS]);
+// Nouvelle journée : fiches, FDM (même magasin, type « fdm ») ET PDF gardés effacés ; v1.14 : sauf les PDF des
+// copies de sécurité (fiches effacées par la synchro, encore récupérables).
+export async function toutEffacer() {
+  await transaction('readwrite', (f) => { f.clear(); });
+  await nettoyerLogs();
+}
+
+// ---------- v1.14 (F60) : copies des enregistrements effacés par la synchro ----------
+export const sauvegarder = (fiche) => transaction('readwrite', (s) => s.put({ id: fiche.id, fiche, effaceLe: Date.now() }), SAUVEGARDES);
+export const sauvegardes = () => transaction('readonly', (s) => s.getAll(), SAUVEGARDES);
+export const lireSauvegarde = (id) => transaction('readonly', (s) => s.get(id), SAUVEGARDES);
+export const retirerSauvegarde = (id) => transaction('readwrite', (s) => s.delete(id), SAUVEGARDES);
+// Copies de plus de 7 jours : retirées (puis leurs PDF, s'ils ne servent plus).
+export async function purgerSauvegardes(maintenant = Date.now()) {
+  const vieilles = (await sauvegardes()).filter((x) => maintenant - (x.effaceLe || 0) > SAUVEGARDE_JOURS * 86400000);
+  for (const x of vieilles) await retirerSauvegarde(x.id);
+  if (vieilles.length) await nettoyerLogs();
+  return vieilles.length;
+}
 
 // ---------- Logs PDF d'origine ----------
 // Empreinte du PDF (SHA-256 ; repli simple si crypto.subtle manque).
@@ -64,6 +86,6 @@ export const supprimerLog = (cle) => transaction('readwrite', (s) => s.delete(cl
 // Retire les PDF qu'aucun enregistrement n'utilise plus (fiche supprimée, FDM remplacée). v1.10 : la liste est relue
 // dans la base (fiches ET FDM, magasin « fiches ») ; l'argument n'est plus utilisé.
 export async function nettoyerLogs() {
-  const utiles = new Set((await toutesLesFiches()).map((f) => f.log).filter(Boolean));
+  const utiles = new Set([...(await toutesLesFiches()), ...(await sauvegardes()).map((x) => x.fiche)].map((f) => f && f.log).filter(Boolean));
   for (const c of await clesLogs()) if (!utiles.has(c)) await supprimerLog(c);
 }

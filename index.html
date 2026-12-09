@@ -35,8 +35,6 @@
     <button id="btn-fuel" class="bouton bouton-fuel" type="button" aria-label="Voir les ordres de carburant FUEL (départ ou arrivée)">FUEL</button>
     <button id="btn-gendec" class="bouton bouton-gendec" type="button" aria-label="Voir la General Declaration de l’étape">GENDEC</button>
     <button id="btn-divers" class="bouton bouton-divers" type="button" aria-label="Voir les documents divers">DIVERS</button>
-    <button id="btn-coller" class="bouton" type="button" hidden>Coller</button>
-    <button id="btn-coller-toutes" class="bouton" type="button" hidden>Coller sur toutes les fiches</button>
     <!-- Message dans la barre (2 lignes au plus ; toucher = texte complet) : la fiche ne change pas de taille. -->
     <div id="message" class="message" role="status" hidden></div>
     <button id="btn-supprimer" class="bouton icone-bouton corbeille" type="button" aria-label="Supprimer ou effacer" title="Supprimer ou effacer">
@@ -77,11 +75,19 @@
       <div id="calque-poignees" class="calque-poignees"></div>
     </div>
     <div id="espace-clavier" class="espace-clavier"></div>
+    <!-- v1.14 (F57) : Récapitulatif des étapes (écran seulement) -->
+    <section id="recap" class="recap" hidden aria-label="Récapitulatif">
+      <div id="recap-liste" class="recap-liste"></div>
+    </section>
     <div id="vide" class="vide" hidden>
       <p>Aucune fiche pour l’instant.</p>
       <p>Touchez ☰ puis « Import. PDF » et choisissez un ou plusieurs PDF : logs de nav, FDM, CREW, FLYOPS, FUEL, GENDEC ou tout autre PDF (DIVERS).</p>
     </div>
   </main>
+  <!-- v1.14 (F59) : boutons d'étapes en bas (téléphone seulement) -->
+  <nav id="etapes-bas" class="etapes-bas" hidden aria-label="Étapes">
+    <div id="etapes-bas-liste" class="etapes-bas-liste"></div>
+  </nav>
 
   <!-- Barre d'une note sélectionnée ou en cours d'écriture : collée en bas de la partie visible (au-dessus du clavier) -->
   <div id="barre-note" class="barre-note" hidden>
@@ -195,6 +201,7 @@
         <p id="reglages-test" class="resultat-test" role="status" aria-live="polite"></p>
       </div>
       <p id="reglages-etat" class="aide"></p>
+      <button type="button" id="reglages-recuperer" class="bouton bouton-recuperer">Fiches effacées par la synchro</button>
       <div class="boutons">
         <button type="button" id="reglages-oublier" class="bouton danger">Oublier</button>
         <button type="button" id="reglages-fermer" class="bouton bouton-fermer">Fermer</button>
@@ -205,6 +212,17 @@
 
   <!-- Corbeille (F35, F39) : trois choix, sans texte -->
   <!-- v1.13 (F50) : documents DIVERS de l'étape affichée -->
+  <!-- v1.14 (F60) : fiches effacées par la synchro (copies gardées 7 jours), à récupérer -->
+  <div id="dlg-recuperer" class="fond-dialogue" hidden>
+    <div class="dialogue dialogue-divers" role="dialog" aria-modal="true" aria-labelledby="recuperer-h">
+      <h2 id="recuperer-h">Fiches effacées par la synchro</h2>
+      <p id="recuperer-vide" class="aide" hidden>Aucune fiche effacée par la synchro ces 7 derniers jours.</p>
+      <ul id="recuperer-liste" class="divers-liste"></ul>
+      <div class="boutons">
+        <button type="button" id="recuperer-fermer" class="bouton bouton-fermer">Fermer</button>
+      </div>
+    </div>
+  </div>
   <div id="dlg-divers" class="fond-dialogue" hidden>
     <div class="dialogue dialogue-divers" role="dialog" aria-modal="true" aria-labelledby="divers-titre">
       <h2 id="divers-titre">DIVERS</h2>

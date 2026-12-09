@@ -26,6 +26,7 @@ let fuels = []; // v1.10 (F42) : ordres de carburant FUEL (type « fuel »), un 
 let pagesVol = []; // v1.13 (F49, F51) : pages de GENDEC (type « gendec ») et de CREW MANIFEST (type « crew »), une par étape
 let divers = []; // v1.13 (F50) : autres PDF (type « divers »), visibles sur toutes les étapes sauf celles masquées
 let index = 0;
+let recap = false; // v1.14 (F57) : page « Récapitulatif » affichée (après la dernière étape)
 const fdmDuJour = (date) => fdms.find((x) => x.date === date) || null;
 const flyopsDuJour = (date) => flyops.find((x) => (x.dates || []).includes(date)) || null;
 // F42 : FUEL du départ et de l'arrivée d'une fiche (le plus proche à moins de 3 h ; un seul en principe).
@@ -92,7 +93,7 @@ function message(texte, genre = 'info', duree = 0) {
 // Message permanent : champs manquants de la fiche affichée.
 function afficherMessageFiche() {
   const f = ficheCourante();
-  if (!f) { message(''); return; }
+  if (!f || recap) { message(''); return; }
   const m = manquants(f);
   const parties = [];
   if (m.length) parties.push(`Champs non trouvés dans le log, à taper (cases orange) : ${m.map((k) => champ(k).libelle).join(', ')}.`);
@@ -106,6 +107,59 @@ async function enregistrer(f) {
   if (!f) return;
   synchro.noterModif(f);
   await stock.enregistrerFiche(f);
+}
+
+// ---------- v1.14 (F60) : effacements venus d'un autre appareil ----------
+// Question posée par la synchro avant d'effacer plus d'une fiche ; attend qu'aucune autre question ne soit ouverte.
+async function demanderEffacement(n) {
+  while (!$('dlg-confirmer').hidden || !$('dlg-choix').hidden) await new Promise((r) => setTimeout(r, 300));
+  return confirmer(`Effacer ${n} fiches venant d’un autre appareil ?`, '« Non » : elles restent sur cet appareil et sont renvoyées au NAS. Une copie de ce qui est effacé est gardée 7 jours (☰ Réglages).', 'Oui', 'Non');
+}
+const texteSauvegarde = (x) => {
+  const f = x.fiche || {};
+  const quand = new Date(x.effaceLe);
+  const le = `effacée le ${String(quand.getDate()).padStart(2, '0')}/${String(quand.getMonth() + 1).padStart(2, '0')} à ${String(quand.getHours()).padStart(2, '0')}h${String(quand.getMinutes()).padStart(2, '0')}`;
+  const quoi = f.type ? `${f.type.toUpperCase()} ${f.nom || f.date || ''}`.trim() : `${etiquette(f)}${f.date ? ` du ${f.date}` : ''}${f.etd ? ` (ETD ${f.etd.slice(0, 2)}:${f.etd.slice(2)})` : ''}`;
+  return [quoi, le];
+};
+async function rendreRecuperer() {
+  let liste = [];
+  try { liste = (await stock.sauvegardes()).sort((a, b) => (a.fiche.type ? 1 : 0) - (b.fiche.type ? 1 : 0) || cleTri(a.fiche).localeCompare(cleTri(b.fiche))); } catch (_) { liste = []; }
+  const ul = $('recuperer-liste');
+  ul.replaceChildren();
+  for (const x of liste) {
+    const [quoi, le] = texteSauvegarde(x);
+    const li = document.createElement('li');
+    const t = document.createElement('div');
+    t.className = 'recuperer-texte';
+    t.innerHTML = '<span class="recuperer-titre"></span><span class="recuperer-date"></span>';
+    t.firstChild.textContent = quoi; t.lastChild.textContent = le;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'bouton principal recuperer-bouton'; b.textContent = 'Récupérer';
+    b.addEventListener('click', () => recuperer(x.id));
+    li.append(t, b);
+    ul.appendChild(li);
+  }
+  $('recuperer-vide').hidden = liste.length > 0;
+}
+async function ouvrirRecuperer() {
+  await rendreRecuperer();
+  $('dlg-recuperer').hidden = false;
+}
+// La copie revient comme une modification de cet appareil : elle repart vers le NAS et les autres appareils.
+async function recuperer(id) {
+  const x = await stock.lireSauvegarde(id).catch(() => null);
+  if (!x) return;
+  const f = { ...x.fiche };
+  await enregistrer(f);
+  await stock.retirerSauvegarde(id);
+  separer(await stock.toutesLesFiches());
+  await trierEtNumeroter();
+  notesUI.changementDeFiche();
+  if (!f.type) index = Math.max(0, fiches.findIndex((y) => y.id === f.id));
+  afficher();
+  await rendreRecuperer();
+  message(`Récupérée : ${texteSauvegarde(x)[0]}.`, 'info', 5000);
 }
 
 // Changements venus d'un autre appareil (synchro) : fiches relues, la fiche affichée reste la même.
@@ -160,12 +214,17 @@ function construireZones() {
 function afficher() {
   const n = fiches.length;
   if (index >= n) index = Math.max(0, n - 1);
+  if (!n) recap = false;
   const f = ficheCourante();
   $('vide').hidden = n > 0;
-  $('page').hidden = n === 0;
-  $('indication').textContent = n ? `Étape ${index + 1} / ${n}` : 'Aucune fiche';
-  $('btn-prec').disabled = index <= 0;
-  $('btn-suiv').disabled = index >= n - 1;
+  $('page').hidden = n === 0 || recap;
+  $('recap').hidden = !recap;
+  document.body.classList.toggle('en-recap', recap);
+  $('indication').textContent = recap ? 'Récapitulatif' : n ? `Étape ${index + 1} / ${n}` : 'Aucune fiche';
+  $('btn-prec').disabled = !recap && index <= 0;
+  $('btn-suiv').disabled = recap || !n; // F57 : « › » après la dernière étape = Récapitulatif
+  rendreBoutonsBas();
+  if (recap) { rendreRecap(); griserDocuments(); afficherMessageFiche(); return; }
   $('btn-supprimer').disabled = !n;
   // LOG : grisé si la fiche n'a pas de PDF gardé (importée avant la v1.5) ; touchable quand même (message).
   $('btn-log').disabled = !n;
@@ -277,12 +336,160 @@ function installerMenu() {
 }
 
 function aller(delta) {
+  if (recap) { if (delta < 0) allerA(fiches.length - 1); return; }
+  if (delta > 0 && index === fiches.length - 1 && fiches.length) { ouvrirRecap(); return; }
   const i = index + delta;
+  if (i < 0 || i >= fiches.length) return;
+  allerA(i);
+}
+
+function allerA(i) {
   if (i < 0 || i >= fiches.length) return;
   notesUI.changementDeFiche();
   index = i;
+  recap = false;
   afficher();
   $('scene').scrollTop = 0;
+}
+
+// ---------- v1.14 (F57) : page « Récapitulatif » (écran seulement, jamais dans le PDF) ----------
+const JOURS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+function jourEnLettres(date) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(date || '');
+  if (!m) return date || 'Date inconnue';
+  return `${JOURS[new Date(+m[3], +m[2] - 1, +m[1]).getDay()]} ${m[1]}/${m[2]}`;
+}
+const heureRecap = (v) => (/^\d{4}$/.test(v || '') ? `${v.slice(0, 2)}h${v.slice(2)}` : '');
+// Dixièmes → nombre entier de dixièmes (somme exacte).
+const enDixiemes = (t) => { const m = /^(\d+)\.(\d)$/.exec(t || ''); return m ? +m[1] * 10 + +m[2] : null; };
+const texteDixiemes = (d) => `${Math.floor(d / 10)}.${d % 10}`;
+
+function ouvrirRecap() {
+  if (!fiches.length) return;
+  notesUI.changementDeFiche();
+  recap = true;
+  afficher();
+  $('scene').scrollTop = 0;
+}
+
+function rendreRecap() {
+  const zone = $('recap-liste');
+  zone.replaceChildren();
+  const mk = (tag, cls, txt, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; };
+  let total = 0;
+  let jour = null, pastilleJour = null, totalJour = 0, saisiJour = false;
+  const finirJour = () => { if (pastilleJour) pastilleJour.textContent = saisiJour ? texteDixiemes(totalJour) : '—'; };
+  fiches.forEach((f, i) => {
+    if (f.date !== jour) {
+      finirJour();
+      jour = f.date; totalJour = 0; saisiJour = false;
+      const t = mk('div', 'recap-jour', null, zone);
+      mk('span', 'recap-jour-nom', jourEnLettres(f.date), t);
+      pastilleJour = mk('span', 'recap-jour-total', '', t);
+    }
+    const c = calculs(f).tempsBloc; // dixièmes, arrondi supérieur, minuit compris (comme sur la fiche)
+    const d = enDixiemes(c);
+    if (d !== null) { total += d; totalJour += d; saisiJour = true; }
+    const carte = mk('button', 'recap-carte', null, zone);
+    carte.type = 'button';
+    carte.dataset.index = String(i);
+    mk('span', 'recap-num', f.etape || String(i + 1), carte);
+    const milieu = mk('span', 'recap-milieu', null, carte);
+    mk('span', 'recap-route', `${f.dep || '????'} → ${f.arr || '????'}`, milieu);
+    const hd = heureRecap(f.blocDep), ha = heureRecap(f.blocArr);
+    if (hd || ha) mk('span', 'recap-heures', `${hd || '—'}  –  ${ha || '—'}`, milieu);
+    else mk('span', 'recap-heures non-saisi', 'heures non saisies', milieu);
+    mk('span', 'recap-dixiemes' + (d === null ? ' non-saisi' : ''), d === null ? '—' : c, carte);
+    carte.addEventListener('click', () => allerA(i));
+  });
+  finirJour();
+  const tot = mk('div', 'recap-total', null, zone);
+  mk('span', '', 'TOTAL', tot);
+  mk('span', 'recap-total-valeur', texteDixiemes(total), tot);
+}
+
+function griserDocuments() {
+  for (const id of ['btn-log', 'btn-fdm', 'btn-crew', 'btn-flyops', 'btn-fuel', 'btn-gendec', 'btn-divers']) {
+    $(id).disabled = true;
+    $(id).classList.remove('grise');
+  }
+  $('btn-supprimer').disabled = true;
+  $('btn-carnet').disabled = true;
+  $('btn-pdf').disabled = !fiches.length;
+  $('marque-carnet').hidden = true;
+}
+
+// ---------- v1.14 (F59) : boutons d'étapes en bas (téléphone seulement, masqués ailleurs par le CSS) ----------
+function rendreBoutonsBas() {
+  const zone = $('etapes-bas-liste');
+  if (!zone) return;
+  zone.replaceChildren();
+  const avant = $('etapes-bas').hidden;
+  $('etapes-bas').hidden = !fiches.length;
+  if (avant !== $('etapes-bas').hidden) requestAnimationFrame(ajusterPage); // la fiche garde toute sa place
+  if (!fiches.length) return;
+  const dates = [...new Set(fiches.map((f) => f.date))];
+  let groupe = null, jour = null, actif = null;
+  fiches.forEach((f, i) => {
+    if (f.date !== jour) {
+      jour = f.date;
+      const rang = dates.indexOf(f.date);
+      groupe = document.createElement('div');
+      groupe.className = `etapes-jour jour-${Math.min(rang, 5) + 1}`;
+      const t = document.createElement('div');
+      t.className = 'etapes-jour-titre';
+      t.textContent = `J.${rang + 1}`;
+      groupe.appendChild(t);
+      const b = document.createElement('div');
+      b.className = 'etapes-jour-boutons';
+      groupe.appendChild(b);
+      zone.appendChild(groupe);
+    }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'etape-bas' + (!recap && i === index ? ' courante' : '');
+    b.textContent = f.etape || String(i + 1);
+    b.setAttribute('aria-label', `Étape ${f.etape || i + 1} du ${f.date || '?'}`);
+    b.addEventListener('click', () => allerA(i));
+    groupe.lastChild.appendChild(b);
+    if (!recap && i === index) actif = b;
+  });
+  const g = document.createElement('div');
+  g.className = 'etapes-jour jour-recap';
+  const t = document.createElement('div');
+  t.className = 'etapes-jour-titre';
+  t.textContent = 'Récap.';
+  g.appendChild(t);
+  const r = document.createElement('button');
+  r.type = 'button';
+  r.id = 'etape-bas-recap';
+  r.className = 'etape-bas recap' + (recap ? ' courante' : '');
+  r.textContent = 'R';
+  r.setAttribute('aria-label', 'Récapitulatif');
+  r.addEventListener('click', ouvrirRecap);
+  const bb = document.createElement('div');
+  bb.className = 'etapes-jour-boutons';
+  bb.appendChild(r);
+  g.appendChild(bb);
+  zone.appendChild(g);
+  if (recap) actif = r;
+  // l'étape affichée reste visible dans la rangée
+  if (actif) {
+    const z = zone.getBoundingClientRect(), a = actif.getBoundingClientRect();
+    if (a.left < z.left || a.right > z.right) zone.scrollLeft += a.left - z.left - (z.width - a.width) / 2;
+  }
+}
+
+// F57 : appui long sur « › » = Récapitulatif ; sur « ‹ » = étape 1.
+function appuiLong(id, action) {
+  const b = $(id);
+  let minuterie = 0, fait = false;
+  const annuler = () => clearTimeout(minuterie);
+  b.addEventListener('pointerdown', () => { fait = false; annuler(); minuterie = setTimeout(() => { fait = true; action(); }, 550); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((t) => b.addEventListener(t, annuler));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  // le clic qui suit un appui long ne compte pas
+  b.addEventListener('click', (e) => { if (fait) { fait = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 }
 
 // ---------- Saisie d'une case ----------
@@ -483,7 +690,8 @@ function choisir(titre, texte, { liste = [], avis = '', boutons }) {
       e.textContent = b.libelle;
       e.dataset.v = b.v;
       if (b.desactive) e.disabled = true;
-      e.addEventListener('click', () => fin(b.v));
+      // action : exécutée PENDANT le toucher (ouvrir le clavier, lire le presse-papiers demandent un geste)
+      e.addEventListener('click', () => { if (b.action) { try { b.action(); } catch (_) { /* rien */ } } fin(b.v); });
       zone.appendChild(e);
     }
     $('dlg-choix').hidden = false;
@@ -648,7 +856,7 @@ async function importer(fichiers) {
   if (misesAJour.length || fdmsImportees.length || docsImportes.length || diversImportes.length) { try { await stock.nettoyerLogs(); } catch (_) { /* rien à nettoyer */ } }
   notesUI.changementDeFiche();
   const montree = ajoutees[0] || misesAJour[0];
-  if (montree) index = fiches.indexOf(montree);
+  if (montree) { index = fiches.indexOf(montree); recap = false; }
   afficher();
   const parties = [];
   if (ajoutees.length) parties.push(`${ajoutees.length} log(s) importé(s).`);
@@ -1240,6 +1448,8 @@ function installerCarnet() {
     await carnet.actualiserMissions();
   });
   $('reglages-fermer').addEventListener('click', () => { $('dlg-reglages').hidden = true; });
+  $('reglages-recuperer').addEventListener('click', ouvrirRecuperer);
+  $('recuperer-fermer').addEventListener('click', () => { $('dlg-recuperer').hidden = true; });
   $('reglages-oublier').addEventListener('click', async () => {
     if (!await confirmer('Oublier les réglages', 'Effacer l’adresse du NAS et la clé de cet appareil ?', 'Oublier')) return;
     carnet.oublierReglages();
@@ -1288,6 +1498,7 @@ async function demarrer() {
     toutesLesFiches: () => fiches,
     enregistrer,
     confirmer,
+    choisir,
     message,
   });
 
@@ -1298,6 +1509,8 @@ async function demarrer() {
   });
   $('btn-prec').addEventListener('click', () => aller(-1));
   $('btn-suiv').addEventListener('click', () => aller(1));
+  appuiLong('btn-suiv', ouvrirRecap);
+  appuiLong('btn-prec', () => allerA(0));
   $('form-saisie').addEventListener('submit', validerSaisie);
   $('saisie-annuler').addEventListener('click', fermerSaisie);
   $('saisie-effacer').addEventListener('click', () => { $('saisie-valeur').value = ''; $('saisie-valeur').focus(); });
@@ -1391,7 +1604,7 @@ async function demarrer() {
     message('Toutes les fiches ont été effacées.', 'info', 4000);
   });
   document.addEventListener('keydown', (e) => {
-    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'fuel-split-modal'].some((id) => !$(id).hidden);
+    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => !$(id).hidden);
     if (ouverts || notesUI.enEdition()) {
       if (e.key === 'Escape') { fermerSaisie(); $('dlg-pdf').hidden = true; $('dlg-corbeille').hidden = true; $('dlg-divers').hidden = true; }
       return;
@@ -1416,6 +1629,7 @@ async function demarrer() {
   try { separer(await stock.toutesLesFiches()); } catch (e) { fiches = []; fdms = []; flyops = []; fuels = []; pagesVol = []; divers = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
   // PDF gardés qu'aucune fiche ni FDM n'utilise plus (par exemple appli fermée pendant une suppression) : retirés.
   stock.nettoyerLogs().catch(() => {});
+  stock.purgerSauvegardes().catch(() => {}); // F60 : copies de plus de 7 jours
   installerVisionneuse({ apresFermeture: () => { $('btn-log').focus(); } });
   // F44 : touche / geste retour = « Fermer » de la fenêtre du dessus (une fenêtre par appui).
   const toucher = (id) => () => { const b = $(id); if (b && !b.disabled) b.click(); };
@@ -1428,6 +1642,7 @@ async function demarrer() {
     { id: 'dlg-reglages', fermer: toucher('reglages-fermer') },
     { id: 'dlg-corbeille', fermer: toucher('corbeille-fermer') },
     { id: 'dlg-divers', fermer: toucher('divers-fermer') },
+    { id: 'dlg-recuperer', fermer: toucher('recuperer-fermer') },
     { id: 'dlg-pdf', fermer: toucher('pdf-fermer') },
     { id: 'dlg-confirmer', fermer: toucher('confirmer-non') },
     // Choix : son bouton rouge (Fermer / Annuler) ; un choix sans bouton Fermer reste ouvert (il attend une réponse).
@@ -1443,7 +1658,7 @@ async function demarrer() {
   // Synchro entre les appareils par le NAS (seulement si l'adresse du NAS et la clé sont réglées).
   $('voyant-synchro').addEventListener('click', () => { const v = $('voyant-synchro'); if (v.title) message(v.title, ['erreur', 'refusee'].includes(v.dataset.etat) ? 'erreur' : v.dataset.etat === 'a-tester' ? 'alerte' : 'info', 6000); });
   carnet.migrerAcces(); // v1.9 : appareils déjà synchronisés = déjà testés
-  synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro });
+  synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro, demanderEffacement });
   // Liste des missions (si réseau et réglages) : gardée pour le hors ligne. Lue APRÈS le premier tour de synchro :
   // une clé refusée par la synchro coupe aussi cette lecture (un seul appel refusé, F29).
   setTimeout(() => synchro.attendreTour().then(() => carnet.actualiserMissions()).then((r) => {

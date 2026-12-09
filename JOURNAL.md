@@ -235,3 +235,40 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - Synchro : l'état de la file d'attente est relu et écrit d'un seul tenant ; une modification ou une suppression faite
   pendant qu'un tour de synchro attend le NAS n'est plus perdue (vue en test : suppression DIVERS « toutes les étapes »).
 - Nouveau cache hors ligne.
+
+## v1.14 — 9 décembre 2026
+- F60 (grave) : un appareil vide branché sur le NAS a effacé les fiches des autres. Cause : sa « Nouvelle journée »
+  (faite avant sa toute première synchro) partait au NAS au branchement et marquait effacées toutes les fiches plus
+  anciennes. Corrigé sans rien changer au NAS ni à fiche-sync.php :
+  - première synchro d'un appareil (ou après changement d'adresse de NAS) : il reçoit seulement, n'envoie aucune
+    suppression ni Nouvelle journée, n'efface rien ; ses propres fiches sont envoyées ensuite comme nouvelles ;
+  - une fiche n'est effacée ailleurs que si elle a été supprimée (corbeille) ou effacée par Nouvelle journée ; une
+    fiche absente du NAS n'est jamais effacée, elle est renvoyée ;
+  - suppressions et Nouvelle journée en attente depuis plus de 24 h : abandonnées ;
+  - plus d'une fiche à effacer d'un coup : question « Effacer N fiches venant d'un autre appareil ? » Oui / Non ;
+    « Non » les garde et les renvoie au NAS ;
+  - filet : copie 7 jours (avec PDF et notes) de chaque fiche effacée par la synchro ; ☰ Réglages → « Fiches effacées
+    par la synchro » pour les récupérer (magasin IndexedDB `sauvegardes`, base version 3).
+- F52 : notes sans contour (écran et PDF), taille automatique (largeur = ligne la plus longue, hauteur = lignes), retour
+  à la ligne au bord droit imprimable, Entrée = nouvelle ligne, une petite poignée de déplacement seulement pendant
+  l'écriture ou un déplacement, plus de poignées de taille ; guides d'alignement pendant le déplacement. Toucher une
+  note = écrire dedans. Les notes d'avant (avec cadre) s'affichent entières, styles gardés.
+- F53 : boutons « Coller » du haut retirés. Appui long sur une note : Copier, Coller, Coller sur toutes les fiches,
+  Supprimer la note, Fermer. Appui long sur le blanc : Nouvelle note, Coller ici, Coller sur toutes les fiches,
+  Fermer. Touche retour d'Android : ferme ces menus.
+- F54 : texte des PDF sélectionnable et copiable dans la visionneuse (LOG, FDM, CREW, FLYOPS, FUEL, GENDEC, DIVERS) ;
+  pincement et défilement inchangés ; un PDF scanné n'a pas de texte.
+- F55 : presse-papiers du système : Coller (natif pendant l'écriture, ou « Coller » des menus) prend le texte copié
+  dans une autre appli ; « Copier » une note met aussi son texte brut dans le presse-papiers ; la copie avec styles
+  reste pour « Coller sur toutes les fiches ».
+- F56 : soulignement limité aux caractères visibles (écran et PDF) : les espaces au début et à la fin d'une partie
+  soulignée ne le sont plus (cause : une sélection au doigt sur iPad / téléphone prend les espaces qui suivent le mot ;
+  ils recevaient le soulignement et le trait était tracé sous toute la largeur, espaces compris). Espaces multiples
+  gardés (F17).
+- F57 : page « Récapitulatif » (« › » après la dernière étape, appui long sur « › » ; appui long sur « ‹ » = étape 1) :
+  jours en toutes lettres avec leur total, une carte par étape (n°, route, heures bloc, dixièmes), « heures non
+  saisies », TOTAL. Toucher une carte ouvre l'étape. Écran seulement (jamais dans le PDF).
+- F58 : « FDM nnn/aaaa » centré sur le cadre DATE (milieu mesuré sur le modèle : 123,8), même hauteur, écran = PDF.
+- F59 : téléphone seulement : rangée de boutons d'étapes en bas (groupés J.1, J.2… de couleurs différentes, étape
+  affichée pleine, « R » orange = Récapitulatif), qui défile et garde l'étape affichée visible. iPad et PC inchangés.
+- Nouveau cache hors ligne.
