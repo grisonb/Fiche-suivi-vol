@@ -63,6 +63,10 @@ const noteParId = (id) => notesFiche().find((n) => n.id === id);
 
 export const notesOccupees = () => mode !== 'normal' || !!geste || !!(appui && appui.long);
 export const enEdition = () => mode === 'edition';
+// F74 : une note est déplacée / redimensionnée / tracée, ou un appui long est en cours : la fiche ne défile pas.
+export const noteEnMouvement = () => !!geste || !!(appui && appui.long);
+// F74 : un deuxième doigt (zoom) annule l'appui long en cours (rien n'est créé).
+export function annulerAppuiLong() { if (appui) { annulerAppui(); $('trace')?.remove(); } }
 export const clicAbsorbe = () => Date.now() < absorbeJusqua;
 
 // ---------- Rendu SVG des notes (identique au PDF) ----------
@@ -178,7 +182,7 @@ function rectCurseur() {
     if (rect && rect.height) return rect;
   }
   const e = editeur.el.getBoundingClientRect();
-  return { top: e.top, bottom: Math.min(e.bottom, e.top + 40) };
+  return { top: e.top, bottom: Math.min(e.bottom, e.top + 40), left: e.left, right: Math.min(e.right, e.left + 40) };
 }
 
 // La note en cours d'écriture reste visible entre la barre de navigation et la barre de mise en forme.
@@ -194,6 +198,12 @@ function garderVisible() {
   const r = e.height <= bas - haut ? e : rectCurseur();
   if (r.bottom > bas) sc.scrollTop += r.bottom - bas;
   else if (r.top < haut) sc.scrollTop -= haut - r.top;
+  // F74 : fiche zoomée : la note (ou au moins le curseur) reste aussi visible en largeur.
+  const s = sc.getBoundingClientRect();
+  const g = s.left + 8, d = s.right - 8;
+  const rh = e.width <= d - g ? e : rectCurseur();
+  if (rh.right > d) sc.scrollLeft += rh.right - d;
+  else if (rh.left < g) sc.scrollLeft -= g - rh.left;
 }
 
 // Clavier ouvert / fermé, défilement de la partie visible.

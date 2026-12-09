@@ -241,12 +241,14 @@ async function affiner() {
     if (!visible) { retirerTuile(pg); continue; }
     const voulu = largeurBase * z * densite();
     const plein = voulu * ((voulu * pg.h) / pg.l) <= PIXELS_MAX;
-    if (plein || voulu <= pg.rendu + 8) {
-      retirerTuile(pg);
-      await rendre(pg, voulu, j);
-    } else {
-      await rendreTuile(pg, j, a);
-    }
+    try {
+      if (plein || voulu <= pg.rendu + 8) {
+        retirerTuile(pg);
+        await rendre(pg, voulu, j);
+      } else {
+        await rendreTuile(pg, j, a);
+      }
+    } catch (_) { return; } // v1.17 : visionneuse fermée pendant le dessin (rendu annulé) : rien à faire
     if (j !== jeton || a !== affinage) return;
   }
   if (j === jeton && a === affinage) defile().dataset.net = String(Math.round(z * 100));

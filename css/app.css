@@ -585,3 +585,12 @@ body.ecriture-note #navigation, body.ecriture-note #etapes-bas { display: none !
 /* Réglages : ligne discrète « Test gestes ». */
 .ligne-test-gestes { margin: 4px 0 0; }
 .lien-discret { font-family: inherit; background: none; border: 0; padding: 6px 0; color: #5b6378; font-size: 14px; text-decoration: underline; cursor: pointer; }
+
+/* ---------- v1.17 ---------- */
+/* F74 : zoom de la fiche géré par l'appli (js/zoom-fiche.js) : la zone de la fiche ne laisse aucun geste au navigateur
+   (ni défilement natif, ni zoom de toute la page, ni double-tap). Le Récapitulatif garde le défilement habituel. */
+body:not(.en-recap) .scene { touch-action: none; }
+.zoom-fiche-info {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none;
+  background: rgba(20, 23, 31, .78); color: #fff; font-size: 14px; font-weight: 700; padding: 4px 10px; border-radius: 12px;
+}

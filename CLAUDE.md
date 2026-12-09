@@ -100,5 +100,8 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - `outils/nodew.sh tests/v115-reimport.test.cjs` : F72 (réimport par type : LOG, FDM, CREW, FLYOPS, FUEL, GENDEC, W&B, DIVERS).
 - `outils/nodew.sh tests/v116.test.cjs` : F62 bis (gestes de la visionneuse : vrais gestes tactiles dans Chromium mobile,
   événements pointer à deux doigts dans WebKit), F61 bis, F73 + import, Carnet, PDF ; captures `v116-*`.
+- `outils/nodew.sh tests/v117.test.cjs` : F74 (zoom de la fiche : vrais gestes tactiles Chromium mobile, pointer à
+  deux doigts WebKit ; case, note, déplacement de note à 250 %), F75, F76 (mesure des H écran et PDF), visionneuse,
+  Carnet, PDF ; captures `v117-*`.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

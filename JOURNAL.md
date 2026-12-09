@@ -331,3 +331,23 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   gauche d'une note placée à droite compte. Page pleine : au plus bas imprimable.
 - F73 : bouton « Coller sur toutes les fiches » retiré (Copier et Coller restent).
 - Nouveau cache hors ligne.
+
+## v1.17 — 9 décembre 2026
+- F74 : le zoom à deux doigts de la FICHE revient, géré par l'appli (comme la visionneuse) sur iPad et téléphone.
+  Cause : la page interdit le zoom du navigateur depuis la v1.0 (« user-scalable=no », respecté par Chrome Android) ;
+  Safari passait outre, mais ce zoom de toute la page était contré par la logique du clavier des notes (page remise en
+  place et fiche défilée à chaque mouvement de la partie visible), devenue quasi permanente avec « toucher une note =
+  écrire dedans » (v1.14) et les notes ouvertes directement (v1.15).
+  Deux doigts : zoom fluide centré entre les doigts, 100 % → 400 % ; un doigt : défilement / déplacement avec élan ;
+  la fiche est redessinée nette (SVG) et le fond du modèle redessiné depuis modele.pdf au-delà de la finesse de
+  l'image ; pas de double-tap ; changer d'étape revient à 100 % ; balayage d'étape seulement à 100 % ; un glissé
+  n'ouvre jamais une case. Cases, appui long, notes (déplacement + défilement automatique, écriture) inchangés à tout
+  zoom. PC : Ctrl + molette.
+- F75 : l'estimation de l'arrivée bloc est écrite comme l'heure réelle (Patrick Hand, même taille, mêmes places),
+  sans faux gras et amincie par un liseré jaune de 0,6 pt, bleu foncé ; écran = PDF.
+- F76 : le petit « H » des 6 cases d'heure (2 SLOT, ovales ETD / ETA, cases jaunes bloc départ / arrivée) est remonté
+  en exposant : haut du H = haut des chiffres (mesuré : écart ≤ 0,4 unité, écran et PDF), même place horizontale,
+  ancien H effacé (blanc ou jaune) ; chiffres inchangés.
+- Visionneuse : plus d'erreur si on la ferme pendant qu'elle redessine une page nette.
+- Nouveau cache hors ligne.
+

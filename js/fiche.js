@@ -27,7 +27,9 @@ const STYLE = {
   prevuRouge: { police: 'bo', couleur: ROUGE }, // v1.6 : mini décollage (Black Ops One rouge)
   normal: { police: 'h', couleur: NOIR }, // libellé « Kg » de l'ovale redessiné
   noirGras: { police: 'hb', couleur: NOIR },
-  estimation: { police: 'h', couleur: BLEU }, // v1.15 (F71) : estimation de l'arrivée bloc, trait fin // v1.10 : « FDM 034/2026 »
+  // v1.17 (F75) : estimation de l'arrivée bloc : même écriture que l'heure réelle (Patrick Hand), sans faux gras, et
+  // amincie par un liseré couleur du fond (jaune) de 0,6 pt posé par-dessus le contour des chiffres.
+  estimation: { police: 'ph', couleur: BLEU, aminci: 0.6, fond: '#ffff00' },
 };
 
 // ---------- v1.10 ----------
@@ -40,6 +42,23 @@ export const DY_PAX = +(((CADRE_ETAPE.y0 + CADRE_ETAPE.y1) - (CADRE_PAX.y0 + CAD
 // Zones du modèle effacées en blanc puis redessinées DY_PAX plus haut (écran : même image de fond découpée ;
 // PDF : page du modèle incorporée et découpée, en vectoriel). Rien d'autre dedans (profil, « Kg » pointillé, ovale
 // de l'ETA restent à leur place) : PAX + FRET (x ≥ 474, le pointillé de l'ALT s'arrête à 467) et POB (x ≥ 651).
+// v1.17 (F76) : petit « H » imprimé des 6 cases d'heure, remonté : le haut de son encre au haut de l'encre des chiffres
+// de la case (comme un exposant), à la même place horizontale. Encre des H mesurée sur modele.pdf (unités 827) ;
+// haut des chiffres calculé avec les mesures des polices (chiffres 0 à 9 : haut moyen ; faux gras : + 0,45 pt).
+const HAUT_PH = (taille, base, contour) => +(base - (663 * taille) / 1000 / S - contour / 2 / S).toFixed(2);
+const HAUT_HB = (cy) => +(cy - (729 * 24) / 1000 / S / 2).toFixed(2); // Helvetica-Bold 24 pt centré sur l'encre (F67)
+export const H_MODELE = {
+  slot1: { encre: [70.92, 78.5, 344, 353.58], haut: HAUT_PH(28, 352, 0.9), fond: '#ffffff' },
+  slot2: { encre: [70.42, 78, 392.33, 401.92], haut: HAUT_PH(28, 400, 0.9), fond: '#ffffff' },
+  etd: { encre: [71.08, 78.67, 456.83, 467.5], haut: HAUT_HB(451.6), fond: '#ffffff' },
+  blocDep: { encre: [239.75, 247.42, 455.7, 465.28], haut: HAUT_PH(30, 459.7, 0.9), fond: '#ffff00' },
+  blocArr: { encre: [555.5, 563.08, 455, 465.67], haut: HAUT_PH(30, 459.7, 0.9), fond: '#ffff00' },
+  eta: { encre: [719.17, 726.83, 452.5, 463.17], haut: HAUT_HB(447.2), fond: '#ffffff' },
+};
+const H_DECALES = Object.values(H_MODELE).map(({ encre: [x0, x1, y0, y1], haut, fond }) => {
+  const m = 0.7; // marge autour de l'encre (lissage de l'image de fond)
+  return { x: +(x0 - m).toFixed(2), y: +(y0 - m).toFixed(2), l: +(x1 - x0 + 2 * m).toFixed(2), h: +(y1 - y0 + 2 * m).toFixed(2), dy: +(haut - y0).toFixed(2), fond };
+});
 export const ZONES_DECALEES = [
   { x: 474, y: 66, l: 332, h: 144 }, // PAX (libellé, ligne, cadre bleu du total) et FRET (libellé et cadre)
   { x: 651, y: 231, l: 155, h: 171 }, // POB (libellé rouge et ovale rouge)
@@ -256,6 +275,8 @@ export function formesFiche(f) {
   const out = [
     // F33 : zones du modèle remontées (effacées en blanc, puis redessinées plus haut).
     ...ZONES_DECALEES.map((z) => ({ type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: DY_PAX })),
+    // F76 : « H » du modèle remontés en exposant (effacés dans la couleur de la case, recopiés plus haut).
+    ...H_DECALES.map((z) => ({ type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: z.dy, fond: z.fond })),
     { type: 'rect', x: ex, y: ey, l: el, h: eh, remplissage: '#ffffff' },
     { type: 'ellipse', cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, trait: NOIR, epaisseur: o.trait },
     ...(f ? CASES_JOUR.map((c) => ({ type: 'teinte', x: c.x, y: c.y, l: c.l, h: c.h, ...filtreJour(couleurJour(f)) })) : []),
@@ -304,7 +325,7 @@ export function textesFiche(f) {
     const l = largeur(texte, style.police, taille) / S;
     // 'e' (F67) : x est déjà le début du texte calculé sur l'encre
     const x0 = align === 'd' ? x - l : align === 'c' ? x - l / 2 : x;
-    out.push({ cle, t: texte, x: x0, y, taille, police: style.police, couleur: style.couleur, contour: style.contour || 0, largeur: l });
+    out.push({ cle, t: texte, x: x0, y, taille, police: style.police, couleur: style.couleur, contour: style.contour || 0, largeur: l, ...(style.aminci ? { aminci: style.aminci, fond: style.fond } : {}) });
   };
   const c = calculs(f);
   if (f.fdm) pose('fdm', `FDM ${f.fdm}`, FDM.x, FDM.base, FDM.taille, 'c', STYLE.noirGras);
@@ -384,9 +405,10 @@ export function textesFiche(f) {
   pose('blocArr', bam, 574, 459.7, 30, 'g', STYLE.main);
   // F71 : estimation (Helvetica trait fin, bleu foncé, présentée comme l'arrivée prévue de l'ovale : « 09 H 12 »,
   // de part et d'autre du « H » imprimé de la case)
+  // F75 : mêmes taille et places que l'heure réelle, écriture amincie.
   const [eh, em] = decouperHeure(estimationArrivee(f));
-  pose('estimArr', eh, 551, 459.4, 24, 'd', STYLE.estimation);
-  pose('estimArr', em, 568, 459.4, 24, 'g', STYLE.estimation);
+  pose('estimArr', eh, 547, 459.7, 30, 'd', STYLE.estimation);
+  pose('estimArr', em, 574, 459.7, 30, 'g', STYLE.estimation);
   // Cases vertes : carburant réel
   pose('fuelDep', f.fuelDep, 276, 514, 30, 'd', STYLE.main);
   pose('consoReelle', c.consoReelle, 432, 514, 30, 'd', STYLE.main);

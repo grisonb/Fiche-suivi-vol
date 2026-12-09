@@ -14,6 +14,7 @@ import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini } f
 import { ouvrirVisionneuse, installerVisionneuse, fermerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
 import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm } from './fdm.js';
 import { installerRetour } from './retour.js';
+import * as zoomFiche from './zoom-fiche.js';
 import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure, lirePagesVol, idPageVol, lireWb, idWb } from './documents.js';
 
 const $ = (id) => document.getElementById(id);
@@ -223,6 +224,7 @@ function construireZones() {
   }
 }
 
+let vueAffichee = null; // F74 : fiche affichée (son changement remet le zoom à 100 %)
 function afficher() {
   const n = fiches.length;
   if (index >= n) index = Math.max(0, n - 1);
@@ -236,6 +238,9 @@ function afficher() {
   $('btn-prec').disabled = !recap && index <= 0;
   $('btn-suiv').disabled = recap || !n; // F57 : « › » après la dernière étape = Récapitulatif
   rendreBoutonsBas();
+  // F74 : autre étape (ou Récapitulatif) affichée : retour à 100 %.
+  const vue = recap ? 'recap' : f ? f.id : '';
+  if (vue !== vueAffichee) { vueAffichee = vue; zoomFiche.remettre(); }
   if (recap) { rendreRecap(); griserDocuments(); afficherMessageFiche(); return; }
   $('btn-supprimer').disabled = !n;
   // LOG : grisé si la fiche n'a pas de PDF gardé (importée avant la v1.5) ; touchable quand même (message).
@@ -268,7 +273,7 @@ function afficher() {
   for (const o of formesFiche(f)) {
     if (o.type === 'decalage') {
       // F33 : zone du modèle effacée, puis le même morceau de l'image de fond posé dy plus haut (découpé).
-      el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: '#ffffff' }, gf);
+      el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.fond || '#ffffff' }, gf);
       const v = el('svg', { x: o.x, y: o.y + o.dy, width: o.l, height: o.h, viewBox: `${o.x} ${o.y} ${o.l} ${o.h}`, overflow: 'hidden', class: 'decalage' }, gf);
       el('image', { href: 'img/fond-fiche.png', x: 0, y: 0, width: 827, height: 630 }, v);
     } else if (o.type === 'rect') el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.remplissage }, gf);
@@ -279,12 +284,15 @@ function afficher() {
     else if (o.type === 'ellipse') el('ellipse', { cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, fill: 'none', stroke: o.trait, 'stroke-width': (o.epaisseur / S).toFixed(3) }, gf);
     else if (o.type === 'chemin') el('path', { d: o.d, fill: o.remplissage, 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
   }
+  zoomFiche.apresDessin(); // F74 : fond net (fiche zoomée) remis dans les morceaux recopiés du modèle
   for (const t of textesFiche(f)) {
     const attrs = {
       x: t.x.toFixed(3), y: t.y, 'font-size': (t.taille / S).toFixed(3), class: 'texte', 'data-cle': t.cle,
       'font-family': POLICES[t.police].css, 'font-weight': POLICES[t.police].poids, fill: t.couleur,
     };
     if (t.contour) Object.assign(attrs, { stroke: t.couleur, 'stroke-width': (t.contour / S).toFixed(3), 'stroke-linejoin': 'miter' });
+    // F75 : écriture amincie : liseré couleur du fond posé sur le contour (dessiné après le remplissage)
+    if (t.aminci) Object.assign(attrs, { stroke: t.fond, 'stroke-width': (t.aminci / S).toFixed(3), 'stroke-linejoin': 'round', 'paint-order': 'normal' });
     const e = el('text', attrs, gt);
     e.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
     e.textContent = t.t;
@@ -326,10 +334,8 @@ function ajusterPage() {
   const h = sc.clientHeight - parseFloat(cs.paddingTop);
   const w = sc.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const l = Math.floor(Math.max(240, Math.min(w, (h * 827) / HAUT_FICHE, 1400)));
-  if ($('page').style.width !== `${l}px`) {
-    $('page').style.width = `${l}px`;
-    notesUI.apresRedimension();
-  }
+  // F74 : largeur à 100 % ; la fiche zoomée (zoom-fiche.js) en garde le multiple.
+  zoomFiche.definirBase(l);
 }
 
 // Clavier ouvert / fermé (visualViewport) : fenêtres et barre des notes dans la partie visible.
@@ -683,6 +689,22 @@ function confirmer(titre, texte, libelleOui, libelleNon = 'Annuler') {
 }
 
 // ---------- Import des logs ----------
+// F74 : partie (x0, y0) → (x1, y1) du modèle (unités 827) redessinée depuis modele.pdf à e px par unité :
+// le fond reste net quand la fiche est zoomée au-delà de la finesse de img/fond-fiche.png.
+let pageModele = null;
+async function rendreFondNet(x0, y0, x1, y1, e) {
+  const pj = await pdfjs();
+  if (!pageModele) pageModele = await (await pj.getDocument({ data: await lireOctets('modele/modele.pdf'), isEvalSupported: false }).promise).getPage(1);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round((x1 - x0) * e));
+  c.height = Math.max(1, Math.round((y1 - y0) * e));
+  const vp = pageModele.getViewport({ scale: e / S, offsetX: -x0 * e, offsetY: -y0 * e });
+  await pageModele.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+  c.width = c.height = 0;
+  return blob ? URL.createObjectURL(blob) : null;
+}
+
 let pdfjsModule = null;
 async function pdfjs() {
   if (!pdfjsModule) {
@@ -1551,7 +1573,8 @@ function installerBalayage() {
   let x0 = null, y0 = null, t0 = 0, id = null;
   const scene = $('scene');
   scene.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary || notesUI.notesOccupees() || (e.target.closest && e.target.closest('.note, .poignee-note, .editeur-note'))) { x0 = null; return; }
+    // F74 : fiche zoomée : un doigt la déplace, il ne change pas d'étape.
+    if (!e.isPrimary || zoomFiche.zoom() > 1.001 || notesUI.notesOccupees() || (e.target.closest && e.target.closest('.note, .poignee-note, .editeur-note'))) { x0 = null; return; }
     x0 = e.clientX; y0 = e.clientY; t0 = Date.now(); id = e.pointerId;
   });
   scene.addEventListener('pointercancel', () => { x0 = null; });
@@ -1559,6 +1582,7 @@ function installerBalayage() {
     if (x0 === null || e.pointerId !== id) return;
     const dx = e.clientX - x0, dy = e.clientY - y0;
     x0 = null;
+    if (zoomFiche.zoom() > 1.001 || zoomFiche.pinceRecente()) return;
     if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy) && Date.now() - t0 < 800) aller(dx < 0 ? 1 : -1);
   });
 }
@@ -1573,6 +1597,12 @@ async function demarrer() {
   installerMenu();
   clavier.surChangement(majVue);
   majVue();
+  zoomFiche.installerZoomFiche({
+    occupe: notesUI.noteEnMouvement,
+    annulerAppui: notesUI.annulerAppuiLong,
+    apresRedimension: () => notesUI.apresRedimension(),
+    rendreFond: rendreFondNet,
+  });
   new ResizeObserver(ajusterPage).observe($('scene'));
   ajusterPage();
   installerBalayage();
