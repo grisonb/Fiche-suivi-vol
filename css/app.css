@@ -942,3 +942,15 @@ body.fiche-pleine-largeur .page { max-width: none; }
    propre fond blanc (SVG), les côtés du modèle laissent voir le fond de l'écran (bandes comme avant). */
 body.notes-etendues .page { background: transparent; box-shadow: none; max-width: none; }
 body.sombre.notes-etendues .page { background: transparent; box-shadow: none; }
+
+/* ---------- v1.26 ---------- */
+/* F100 : frais d'escale du panneau Carnet : cases carrées, libellés en gras majuscules (comme le Carnet de vol). */
+.cases-frais { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.cases-frais button { font: inherit; font-size: 15px; font-weight: 800; letter-spacing: .02em; display: inline-flex; align-items: center; gap: 8px;
+  min-height: 40px; padding: 0 2px; border: 0; background: none; color: #1c2333; cursor: pointer; }
+.case-frais { width: 22px; height: 22px; border: 2px solid #8a93a8; border-radius: 4px; background: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.cases-frais button[aria-checked="true"] .case-frais { background: #1d4ed8; border-color: #1d4ed8; }
+.cases-frais button[aria-checked="true"] .case-frais::after { content: ''; width: 6px; height: 11px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }
+body.sombre .cases-frais button { color: #e3e6ee; }
+body.sombre .case-frais { background: #1c1f27; border-color: #6b7180; }
+body.sombre .cases-frais button[aria-checked="true"] .case-frais { background: #2f5be0; border-color: #2f5be0; }

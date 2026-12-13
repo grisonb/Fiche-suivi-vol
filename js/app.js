@@ -1931,6 +1931,7 @@ function majVoletCarnet() {
   if (document.activeElement !== $('carnet-approches')) $('carnet-approches').value = c.approches;
   if (document.activeElement !== $('carnet-atterrissages')) $('carnet-atterrissages').value = c.atterrissages;
   if (document.activeElement !== $('carnet-mission')) $('carnet-mission').value = c.mission || '';
+  document.querySelectorAll('#carnet-frais button').forEach((b) => b.setAttribute('aria-checked', String(c.frais === b.dataset.v))); // F100
   const manque = carnet.manquesCarnet(f);
   const acces = carnet.etatAcces();
   const sansReglages = acces !== 'ok';
@@ -1990,6 +1991,7 @@ async function ouvrirCarnet() {
   if (!f) return;
   await notesUI.fermerEditeur();
   carnetDe(f);
+  carnet.proposerJ2(fiches, f); // F100 : lendemain d'un J.1 : J.2 proposé (modifiable)
   delete $('carnet-etat').dataset.garde;
   $('carnet-reessayer').hidden = true;
   $('dlg-carnet').hidden = false;
@@ -2017,6 +2019,18 @@ async function champCarnetModifie(cle, valeur) {
   await enregistrer(f);
   // Recopié sur les étapes suivantes (déjà ouvertes, pas encore envoyées) ; jamais sur les précédentes.
   for (const g of carnet.propagerCarnet(fiches, fiches.indexOf(f), recopie)) await enregistrer(g);
+}
+
+// F100 : case de frais d'escale touchée : une seule case ; recopiée aux étapes du même jour pas encore envoyées ; J.2 proposé le lendemain.
+async function fraisCarnetModifie(t) {
+  const f = ficheCourante();
+  if (!f) return;
+  carnetDe(f);
+  const autres = carnet.choisirFrais(fiches, fiches.indexOf(f), t, carnetDe);
+  delete $('carnet-etat').dataset.garde;
+  majVoletCarnet();
+  await enregistrer(f);
+  for (const g of autres) await enregistrer(g);
 }
 
 function fermerCarnet() {
@@ -2068,6 +2082,7 @@ function installerCarnet() {
   $('carnet-mission').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('carnet-mission')) $('carnet-missions-liste').replaceChildren(); }, 200));
   $('carnet-fonction').addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) champCarnetModifie('fonction', v); });
   $('carnet-regles').addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) champCarnetModifie('regles', v); });
+  $('carnet-frais').addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button[data-v]'); if (b) fraisCarnetModifie(b.dataset.v); });
 
   // Réglages
   const resultatTest = (texte, genre = '') => { const p = $('reglages-test'); p.textContent = texte; p.className = `resultat-test ${genre}`.trim(); p.dataset.etat = genre; };

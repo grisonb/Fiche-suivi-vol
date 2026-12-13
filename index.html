@@ -198,6 +198,9 @@
           <div id="carnet-missions-liste" class="missions-liste" role="listbox"></div>
           <div id="carnet-missions-etat" class="missions-etat"></div>
         </div>
+        <!-- v1.26 (F100) : frais d'escale (une seule case ; pas de Détachement) -->
+        <span class="etiquette">Frais d'escale</span>
+        <span class="cases-frais" id="carnet-frais" role="group" aria-label="Frais d'escale"><button type="button" role="checkbox" aria-checked="false" data-v="journee"><span class="case-frais" aria-hidden="true"></span>VOL JOURNÉE</button><button type="button" role="checkbox" aria-checked="false" data-v="j1"><span class="case-frais" aria-hidden="true"></span>J.1</button><button type="button" role="checkbox" aria-checked="false" data-v="j2"><span class="case-frais" aria-hidden="true"></span>J.2</button></span>
       </div>
       <p id="carnet-etat" class="carnet-etat" aria-live="polite"></p>
       <div class="boutons">

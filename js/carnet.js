@@ -155,6 +155,59 @@ export function propagerCarnet(fiches, i, valeurs) {
   return out;
 }
 
+// v1.26 (F100) : frais d'escale de l'étape (panneau Carnet) : c.frais = 'journee' | 'j1' | 'j2' | '' (une seule case),
+// c.fraisAuto (J.2 proposé tout seul le lendemain d'un J.1), c.fraisDecoche (case retirée à la main : plus proposée).
+// Pas de « Détachement » (période gérée dans le Carnet). Envoyé au Carnet : { type } seulement, si une case est cochée.
+export const FRAIS = ['journee', 'j1', 'j2'];
+export const LIBELLES_FRAIS = { journee: 'VOL JOURNÉE', j1: 'J.1', j2: 'J.2' };
+const jourSuivant = (d) => { // « JJ/MM/AAAA » → lendemain, même format
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(d || '');
+  if (!m) return '';
+  const x = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1] + 1));
+  return `${String(x.getUTCDate()).padStart(2, '0')}/${String(x.getUTCMonth() + 1).padStart(2, '0')}/${x.getUTCFullYear()}`;
+};
+const libre = (g) => !!g.carnet && !g.carnet.envoyeLe; // étape modifiable par recopie (volet créé, pas encore envoyée)
+// Case t touchée à l'étape i (fiches triées ; init(g) crée le volet d'une étape qui n'en a pas encore). Renvoie les AUTRES fiches
+// modifiées (à enregistrer). Cocher : cette étape + les autres étapes du même jour pas encore envoyées ; J.1 : J.2 proposé aux
+// étapes du lendemain sans choix (ni retirées à la main). Retoucher la case cochée : aucune case, sur cette étape seulement ;
+// plus de J.1 ce jour-là : les J.2 proposés tout seuls le lendemain sont retirés.
+export function choisirFrais(fiches, i, t, init = (g) => g.carnet) {
+  const f = fiches[i], c = f.carnet;
+  if (!c || !FRAIS.includes(t)) return [];
+  const avant = c.frais || '', nouveau = avant === t ? '' : t;
+  c.frais = nouveau; c.fraisAuto = false; c.fraisDecoche = nouveau === '';
+  const out = new Set();
+  const lendemain = jourSuivant(f.date);
+  if (nouveau) {
+    for (const g of fiches) {
+      if (g === f || g.date !== f.date) continue;
+      if (!g.carnet && init) init(g);
+      if (!libre(g) || (g.carnet.frais === nouveau && !g.carnet.fraisAuto)) continue;
+      g.carnet.frais = nouveau; g.carnet.fraisAuto = false; g.carnet.fraisDecoche = false; out.add(g);
+    }
+  }
+  if (nouveau === 'j1') {
+    for (const g of fiches) {
+      if (!lendemain || g.date !== lendemain) continue;
+      if (!g.carnet && init) init(g);
+      if (!libre(g) || g.carnet.frais || g.carnet.fraisDecoche) continue;
+      g.carnet.frais = 'j2'; g.carnet.fraisAuto = true; out.add(g);
+    }
+  }
+  if (avant === 'j1' && !fiches.some((g) => g.date === f.date && g.carnet && g.carnet.frais === 'j1')) {
+    for (const g of fiches) if (g.date === lendemain && libre(g) && g.carnet.frais === 'j2' && g.carnet.fraisAuto) { g.carnet.frais = ''; g.carnet.fraisAuto = false; out.add(g); }
+  }
+  return [...out];
+}
+// Étape du lendemain d'un jour en J.1, sans choix (ni retiré à la main), pas encore envoyée : J.2 proposé. true si posé.
+export function proposerJ2(fiches, f) {
+  const c = f.carnet;
+  if (!c || c.envoyeLe || c.frais || c.fraisDecoche) return false;
+  if (!fiches.some((g) => g.carnet && g.carnet.frais === 'j1' && jourSuivant(g.date) === f.date)) return false;
+  c.frais = 'j2'; c.fraisAuto = true;
+  return true;
+}
+
 // « M » + numéro : « 073 » → « 73 » (le « M » est fixe).
 export const normaliserAvion = (v) => String(v || '').toUpperCase().replace(/^M/, '').replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 4);
 export const normaliserCopi = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
@@ -209,6 +262,7 @@ export function construireVol(f, maintenant = new Date()) {
   vol.fonction = c.fonction === 'TRI' ? 'INST' : 'CDB';
   vol.approches = Math.max(0, parseInt(c.approches, 10) || 0);
   vol.mission = String(c.mission || '').trim();
+  if (FRAIS.includes(c.frais)) vol.frais = { type: c.frais }; // F100 : seulement si une case est cochée (jamais pays, le, auto…)
   return { vol };
 }
 

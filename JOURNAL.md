@@ -475,3 +475,13 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - F99 : « Partager » de la visionneuse : sur PC (Windows, Mac, Linux) ou si le partage échoue, le PDF est téléchargé
   directement sous son nom ; iPad et téléphone : feuille de partage comme avant.
 - Nouveau cache hors ligne.
+
+## v1.26 — 13 décembre 2026
+- F100 : bloc « FRAIS D'ESCALE » dans la fenêtre « Carnet de vol » : trois cases carrées « VOL JOURNÉE », « J.1 », « J.2 »
+  (pas de Détachement), une seule cochée à la fois ; retoucher la case cochée = aucune.
+- Cocher sur une étape recopie le choix sur les autres étapes du même jour pas encore envoyées au Carnet. Le lendemain d'un
+  jour en J.1, les étapes sans choix reçoivent « J.2 » proposé (coché, modifiable, décochable ; retiré si plus aucun J.1).
+- Valeur par étape, synchronisée et archivée avec le reste du panneau ; « Supprimer la saisie » ne l'efface pas.
+- Envoi au Carnet : `"frais": { "type": … }` ajouté au vol seulement si une case est cochée (jamais de pays ni d'autre
+  champ). Étape déjà envoyée : pas de renvoi automatique, comme pour les autres champs du panneau. Mode sombre.
+- Nouveau cache hors ligne.
