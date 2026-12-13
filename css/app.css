@@ -899,3 +899,41 @@ body.sombre .menu .menu-choix.menu-nouvelle .menu-libelle { color: #ff7b7b; }
   .navigation:has(> .annuler-fiche:not([hidden])) { gap: 5px; }
   .navigation:has(> .annuler-fiche:not([hidden])) > .bouton:not(.icone-bouton):not(.fleche) { padding-left: 7px; padding-right: 7px; }
 }
+
+/* ---------- v1.21 ---------- */
+/* F92 : choix du chiffre imprimé de « PAX : 2 + » : trois gros boutons, pas de clavier */
+.dialogue-pax-base { width: min(92vw, 380px); }
+.pax-base-choix { display: flex; gap: 14px; justify-content: center; margin: 6px 0 18px; }
+.pax-base-choix .bouton { width: 92px; height: 92px; font-size: 44px; font-weight: 800; border-radius: 16px; }
+.pax-base-choix .bouton.actif { background: var(--bleu); border-color: var(--bleu); color: #fff; }
+body.sombre .pax-base-choix .bouton.actif { background: #4d6fe0; border-color: #7f9cff; color: #fff; }
+/* F93 : bulle nuit sur téléphone et iPad portrait : texte gras le plus grand possible (réglé par l'appli, 15 px au
+   moins), lune plus petite collée à gauche ; iPad paysage inchangé. */
+@media not all and (orientation: landscape) and (min-width: 900px) {
+  .recap-nuit { justify-content: flex-start; gap: 3px; padding: 0 5px 0 4px; font-weight: 800; }
+  .recap-nuit .picto { width: 13px; height: 13px; }
+  .recap-nuit-texte { flex: 1 1 auto; text-align: center; white-space: nowrap; }
+  .recap-nuit-chiffres, .recap-nuit-att { font-weight: 800; }
+}
+/* F94 : bulle des messages, par-dessus la fiche (sur la case du n° d'étape, ou en haut de la partie visible) */
+.bulle-message {
+  position: fixed; z-index: 2400; box-sizing: border-box; max-width: min(720px, calc(100vw - 16px)); width: max-content;
+  padding: 11px 16px 11px 40px; border-radius: 14px; border: 2px solid #3fb76b; background: rgba(22, 27, 38, .95);
+  color: #fff; font-size: 18px; font-weight: 700; line-height: 1.3; text-align: left; white-space: normal;
+  overflow-wrap: anywhere; box-shadow: 0 10px 28px rgba(0,0,0,.35); cursor: pointer;
+}
+.bulle-message[hidden] { display: none; }
+.bulle-message::before {
+  content: ""; position: absolute; left: 14px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%;
+  background: #3fb76b; box-shadow: 0 0 0 3px rgba(63, 183, 107, .3);
+}
+.bulle-message.alerte { border-color: #f0a030; }
+.bulle-message.alerte::before { background: #f0a030; box-shadow: 0 0 0 3px rgba(240, 160, 48, .3); }
+.bulle-message.erreur { border-color: #f0524a; }
+.bulle-message.erreur::before { background: #f0524a; box-shadow: 0 0 0 3px rgba(240, 82, 74, .3); }
+body.sombre .bulle-message { background: rgba(44, 50, 66, .97); }
+@media (max-width: 620px) { .bulle-message { font-size: 17px; padding: 10px 13px 10px 36px; } .bulle-message::before { left: 12px; } }
+/* F94 : la barre grise n'affiche plus aucun message */
+.navigation .message { display: none !important; }
+/* F95 : fiche en pleine largeur : plus de largeur maximale à 100 % */
+body.fiche-pleine-largeur .page { max-width: none; }

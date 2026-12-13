@@ -1,7 +1,7 @@
 // Fiche Suivi Vol — application principale. Tout se passe dans le navigateur.
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
-import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -89,8 +89,8 @@ async function trierEtNumeroter() {
 }
 
 const manquants = (f) => CHAMPS_LOG.filter((k) => !f[k]);
-// F35 : ce que « Supprimer la saisie » efface (PAX → total et POB vides ; cases jaunes et vertes → Δ disparaît).
-const SAISIE_EFFACABLE = ['pax', 'fret', 'slot1', 'slot2', 'blocDep', 'blocArr', 'fuelDep', 'fuelArr'];
+// F35 : ce que « Supprimer la saisie » efface (PAX → total et POB vides ; F92 : chiffre imprimé du PAX remis à 2 ; cases jaunes et vertes → Δ disparaît).
+const SAISIE_EFFACABLE = ['pax', 'paxBase', 'fret', 'slot1', 'slot2', 'blocDep', 'blocArr', 'fuelDep', 'fuelArr'];
 const etiquette = (f) => `${f.dep || '????'} – ${f.arr || '????'}`;
 const ficheCourante = () => fiches[index] || null;
 // Volet Carnet de vol d'une fiche (à la première ouverture : valeurs de l'étape précédente).
@@ -99,27 +99,92 @@ const carnetDe = (f) => carnet.carnetDeFiche(f, carnet.etapePrecedente(fiches, f
 const lirePdf = (cle) => (consultation ? stock.lirePdfArchive(cle) : stock.lireLog(cle));
 const lireOctets = async (chemin) => new Uint8Array(await (await fetch(chemin)).arrayBuffer());
 
+// ---------- v1.21 (F94) : messages dans une bulle flottante, par-dessus la fiche ----------
+// Plus aucun message dans la barre grise : TOUS les messages (import, réimport, synchro, Carnet…) s'affichent dans une
+// bulle centrée sur la case du n° d'étape (en haut de la fiche) ; si cette case n'est pas visible (fiche défilée ou
+// zoomée, Récapitulatif) : en haut au centre de la partie visible, sous la barre. Fond foncé, texte blanc gras, pastille
+// verte (fait), orange (à voir) ou rouge (erreur) ; ~5 s (plus si le texte est long ou si c'est une erreur) ; un toucher
+// la ferme ; les touchers à côté passent (elle ne couvre rien d'autre). Les messages F88 (toast) ne changent pas.
+// Le texte est aussi gardé dans l'élément #message (masqué, jamais affiché) pour les anciens tests.
 let minuterieMessage = null;
+const CASE_ETAPE = { cx: 402.6, cy: 70.85, x0: 372.6, x1: 432.6, y0: 43.5, y1: 98.2 }; // unités 827 (fiche.js)
+function bulleMessage() {
+  let b = $('bulle-message');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'bulle-message'; b.className = 'bulle-message'; b.hidden = true;
+    b.setAttribute('role', 'status'); b.setAttribute('aria-live', 'polite');
+    b.addEventListener('click', (e) => { e.stopPropagation(); fermerBulle(); });
+    document.body.appendChild(b);
+  }
+  return b;
+}
+function fermerBulle() { clearTimeout(minuterieMessage); const b = $('bulle-message'); if (b) b.hidden = true; }
+function placerBulle() {
+  const b = $('bulle-message');
+  if (!b || b.hidden) return;
+  const sc = $('scene').getBoundingClientRect();
+  const fi = $('fiche');
+  const r = !recap && fi && !$('page').hidden ? fi.getBoundingClientRect() : null;
+  const bw = b.offsetWidth, bh = b.offsetHeight;
+  const vw = document.documentElement.clientWidth;
+  let cx, top, place = 'haut';
+  if (r && r.width > 0) {
+    const k = r.width / 827;
+    const x0 = r.left + CASE_ETAPE.x0 * k, x1 = r.left + CASE_ETAPE.x1 * k;
+    const y0 = r.top + CASE_ETAPE.y0 * k, y1 = r.top + CASE_ETAPE.y1 * k;
+    // case visible en entier dans la zone de la fiche (sous la barre)
+    if (x0 >= sc.left && x1 <= sc.right && y0 >= sc.top && y1 <= sc.bottom) {
+      cx = r.left + CASE_ETAPE.cx * k;
+      top = r.top + CASE_ETAPE.cy * k - bh / 2;
+      place = 'case';
+    }
+  }
+  if (cx === undefined) { cx = sc.left + sc.width / 2; top = sc.top + 8; }
+  top = Math.max(sc.top + 4, top);
+  const left = Math.max(8, Math.min(vw - bw - 8, cx - bw / 2));
+  b.style.left = `${Math.round(left)}px`;
+  b.style.top = `${Math.round(top)}px`;
+  b.dataset.place = place;
+}
 function message(texte, genre = 'info', duree = 0) {
   const m = $('message');
-  clearTimeout(minuterieMessage);
   m.textContent = texte;
-  m.title = texte;
-  m.className = 'message' + (genre !== 'info' ? ' ' + genre : '');
-  m.hidden = !texte;
-  if (duree) minuterieMessage = setTimeout(afficherMessageFiche, duree);
+  m.hidden = true; // F94 : jamais dans la barre grise
+  if (!texte) return; // (rien à effacer : la bulle se ferme seule ou au toucher)
+  const b = bulleMessage();
+  clearTimeout(minuterieMessage);
+  b.textContent = texte;
+  delete b.dataset.fiche;
+  b.className = `bulle-message ${genre === 'erreur' ? 'erreur' : genre === 'alerte' ? 'alerte' : 'ok'}`;
+  b.hidden = false;
+  placerBulle();
+  // ~5 s ; un texte long ou une erreur restent plus longtemps (jusqu'à 15 s) ; un toucher ferme avant.
+  const lecture = Math.min(15000, Math.max(duree || 0, genre === 'erreur' || genre === 'alerte' ? 8000 : 5000, 2500 + texte.length * 45));
+  minuterieMessage = setTimeout(fermerBulle, lecture);
 }
 
-// Message permanent : champs manquants de la fiche affichée.
+// Champs manquants de la fiche affichée : dits UNE fois par fiche (et par liste de champs) tant que l'appli est ouverte ;
+// les cases orange restent. Un autre message déjà affiché (import…) n'est pas recouvert ; la bulle se ferme quand on
+// quitte la fiche.
+const manquantsDits = new Set();
 function afficherMessageFiche() {
   const f = ficheCourante();
-  if (!f || recap) { message(''); return; }
+  const b0 = $('bulle-message');
+  if (b0 && !b0.hidden && b0.dataset.fiche && (!f || recap || b0.dataset.fiche !== f.id)) fermerBulle();
+  if (!f || recap) return;
   const m = manquants(f);
   const parties = [];
   if (m.length) parties.push(`Champs non trouvés dans le log, à taper (cases orange) : ${m.map((k) => champ(k).libelle).join(', ')}.`);
   if (calculs(f).consoReelleInvalide) parties.push('Carburant réel : l’arrivée est plus grande que le départ (case orange).');
-  if (parties.length) message(parties.join(' '), 'alerte');
-  else message('');
+  if (!parties.length) return;
+  const cle = `${f.id}|${parties.join(' ')}`;
+  if (manquantsDits.has(cle)) return;
+  manquantsDits.add(cle);
+  const b = $('bulle-message');
+  if (b && !b.hidden) return;
+  message(parties.join(' '), 'alerte');
+  $('bulle-message').dataset.fiche = f.id;
 }
 
 // Toute modification d'une fiche passe ici : date de modification + file d'attente de la synchro (synchro.js).
@@ -231,6 +296,37 @@ function construireZones() {
     const r = el('rect', { x, y, width: l, height: h, rx: 10, class: 'zone', 'data-cle': c.cle }, g);
     r.addEventListener('click', () => { if (!notesUI.enEdition() && !notesUI.clicAbsorbe()) ouvrirSaisie(c.cle); });
   }
+  // F92 : « PAX : 2 + » (à gauche du « + ») : choix 0, 1 ou 2
+  const [x, y, l, h] = ZONE_PAX_BASE;
+  const r = el('rect', { x, y, width: l, height: h, rx: 10, class: 'zone', 'data-cle': 'paxBase' }, g);
+  r.addEventListener('click', () => { if (!notesUI.enEdition() && !notesUI.clicAbsorbe()) ouvrirPaxBase(); });
+}
+
+// ---------- v1.21 (F92) : chiffre imprimé de « PAX : 2 + » (2, 1 ou 0) ----------
+function ouvrirPaxBase() {
+  if (consultation) { message('Mission archivée : lecture seule (touche « Reprendre » pour la modifier).', 'info', 3500); return; }
+  const f = ficheCourante();
+  if (!f) return;
+  const v = String(paxBase(f));
+  for (const b of document.querySelectorAll('#pax-base-choix button')) b.classList.toggle('actif', b.dataset.v === v);
+  $('dlg-pax-base').hidden = false;
+}
+// Choisi sur une étape : recopié sur les étapes suivantes (jamais sur les précédentes), comme les infos Carnet (F21).
+async function choisirPaxBase(v) {
+  $('dlg-pax-base').hidden = true;
+  const f = ficheCourante();
+  if (!f || consultation) return;
+  const val = v === '2' ? '' : v; // 2 = valeur par défaut (rien de gardé)
+  const changees = [];
+  const i = fiches.indexOf(f);
+  for (const g of [f, ...fiches.slice(i + 1)]) if ((g.paxBase || '') !== val) { g.paxBase = val; changees.push(g); }
+  afficher();
+  for (const g of changees) await enregistrer(g);
+}
+function installerPaxBase() {
+  for (const b of document.querySelectorAll('#pax-base-choix button')) b.addEventListener('click', () => choisirPaxBase(b.dataset.v));
+  $('pax-base-fermer').addEventListener('click', () => { $('dlg-pax-base').hidden = true; });
+  $('dlg-pax-base').addEventListener('click', (e) => { if (e.target === $('dlg-pax-base')) $('dlg-pax-base').hidden = true; });
 }
 
 const ec = (c) => sombre.ecran(c); // F84 : couleur à l'écran (identique en clair)
@@ -346,9 +442,25 @@ function ajusterPage() {
   const cs = getComputedStyle(sc);
   const h = sc.clientHeight - parseFloat(cs.paddingTop);
   const w = sc.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  const l = Math.floor(Math.max(240, Math.min(w, (h * 827) / HAUT_FICHE, 1400)));
+  const entiere = Math.floor(Math.max(240, Math.min(w, (h * 827) / HAUT_FICHE, 1400)));
+  // v1.21 (F95) : « Pleine largeur » (par défaut) : la fiche prend toute la largeur, avec une bande fine d'environ 12 px
+  // de chaque côté (8 px de marge de la zone + 4) ; le bas de la fiche puis les notes se voient en faisant défiler.
+  // Téléphone, iPad portrait : la fiche entière tient déjà en largeur → rien ne change.
+  const pleine = affichageFiche() === 'largeur' && entiere < w - 8;
+  const l = pleine ? Math.floor(Math.max(entiere, Math.min(w - 8, 2400))) : entiere;
+  document.body.classList.toggle('fiche-pleine-largeur', pleine);
   // F74 : largeur à 100 % ; la fiche zoomée (zoom-fiche.js) en garde le multiple.
   zoomFiche.definirBase(l);
+}
+// F95 : « Affichage de la fiche » (Réglages) : 'largeur' (pleine largeur, par défaut) ou 'entiere' (fiche entière en
+// hauteur, comme avant la v1.21). Gardé sur cet appareil.
+const CLE_AFFICHAGE = 'fsv-affichage-fiche';
+function affichageFiche() { try { return localStorage.getItem(CLE_AFFICHAGE) === 'entiere' ? 'entiere' : 'largeur'; } catch (_) { return 'largeur'; } }
+function choisirAffichageFiche(v) {
+  try { localStorage.setItem(CLE_AFFICHAGE, v === 'entiere' ? 'entiere' : 'largeur'); } catch (_) { /* rien */ }
+  zoomFiche.remettre();
+  ajusterPage();
+  $('scene').scrollTop = 0;
 }
 
 // Clavier ouvert / fermé (visualViewport) : fenêtres et barre des notes dans la partie visible.
@@ -363,8 +475,9 @@ function ouvrirMenu(ouvert) {
   $('btn-menu').setAttribute('aria-expanded', ouvert ? 'true' : 'false');
 }
 function installerMenu() {
-  // Message de la barre : un toucher l'ouvre en entier (sous la barre), un autre le referme.
-  $('message').addEventListener('click', () => $('message').classList.toggle('ouvert'));
+  // F94 : bulle des messages gardée sur la case du n° d'étape (défilement, zoom, rotation)
+  $('scene').addEventListener('scroll', placerBulle, { passive: true });
+  window.addEventListener('resize', () => requestAnimationFrame(placerBulle));
   $('btn-menu').addEventListener('click', () => ouvrirMenu($('menu').hidden));
   document.addEventListener('pointerdown', (e) => {
     if (!$('menu').hidden && !$('menu-conteneur').contains(e.target)) ouvrirMenu(false);
@@ -777,7 +890,10 @@ function rendreRecap() {
         if (n.nuit > 0 || n.attNuit) {
           caseNuit = mk('span', 'recap-bulle recap-nuit', null, carte);
           caseNuit.innerHTML = SVG_LUNE;
-          mk('span', 'recap-nuit-texte', texteNuit(n.nuit) + (n.attNuit ? ' / 1 att.' : ''), caseNuit);
+          // F93 : chiffres et « / 1 att. » séparés (« att. » peut être un peu plus petit si la place manque)
+          const tx = mk('span', 'recap-nuit-texte', null, caseNuit);
+          mk('span', 'recap-nuit-chiffres', texteNuit(n.nuit), tx);
+          if (n.attNuit) mk('span', 'recap-nuit-att', ' / 1 att.', tx);
         }
       }
     }
@@ -795,12 +911,38 @@ function rendreRecap() {
 }
 // F83 / F89 : rien ne chevauche ni n'est coupé : texte d'une bulle réduit juste assez si la place manque (360 px).
 function ajusterHeuresRecap() {
+  const paysage = matchMedia('(orientation: landscape) and (min-width: 900px)').matches;
   for (const [sel, mini] of [['#recap-liste .recap-heures:not(.non-saisi)', 12], ['#recap-liste .recap-route', 12], ['#recap-liste .recap-nuit', 9], ['#recap-liste .recap-dixiemes', 12]]) {
     for (const e of document.querySelectorAll(sel)) {
       e.style.fontSize = '';
+      if (!paysage && e.classList.contains('recap-nuit')) { ajusterNuitTelephone(e); continue; }
       let t = parseFloat(getComputedStyle(e).fontSize);
       while (e.scrollWidth > e.clientWidth + 0.5 && t > mini) { t -= 0.5; e.style.fontSize = `${t}px`; }
     }
+  }
+}
+// v1.21 (F93) : téléphone et iPad portrait : texte de la bulle nuit en gras, le plus grand possible jusqu'à la taille des
+// heures bloc (jamais moins de 15 px) ; s'il ne tient pas, « att. » descend d'abord jusqu'à 80 % des chiffres.
+const NUIT_MIN = 15;
+function ajusterNuitTelephone(e) {
+  const ch = e.querySelector('.recap-nuit-chiffres'), at = e.querySelector('.recap-nuit-att');
+  const h = document.querySelector('#recap-liste .recap-heures:not(.non-saisi)') || document.querySelector('#recap-liste .recap-route');
+  const max = Math.max(NUIT_MIN, h ? parseFloat(getComputedStyle(h).fontSize) : 19);
+  const lune = e.querySelector('.picto');
+  // place du texte = intérieur de la bulle − lune − écart, avec 3 px de sécurité (jamais collé au bord)
+  const deborde = () => {
+    const cs = getComputedStyle(e);
+    const dispo = e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (lune ? lune.getBoundingClientRect().width + parseFloat(cs.columnGap || cs.gap || 0) : 0);
+    const larg = (ch ? ch.getBoundingClientRect().width : 0) + (at ? at.getBoundingClientRect().width : 0);
+    return e.scrollWidth > e.clientWidth + 0.5 || larg > dispo - 3;
+  };
+  const poser = (tc, ta) => { e.style.fontSize = `${tc}px`; if (ch) ch.style.fontSize = ''; if (at) at.style.fontSize = `${ta}px`; };
+  let tc = max, ta = max;
+  poser(tc, ta);
+  while (deborde() && (tc > NUIT_MIN || (at && ta > tc * 0.8))) {
+    if (at && ta > tc * 0.8 + 0.01) ta = Math.max(tc * 0.8, ta - 0.5);
+    else { tc = Math.max(NUIT_MIN, tc - 0.5); ta = Math.min(ta, tc); }
+    poser(tc, ta);
   }
 }
 window.addEventListener('resize', () => { if (recap) ajusterHeuresRecap(); });
@@ -1894,6 +2036,7 @@ function installerCarnet() {
     $('reglage-adresse').value = r.adresse || '';
     $('reglage-cle').value = r.cle || '';
     $('reglage-roulage').value = lireRoulage().toFixed(1);
+    $('reglage-affichage').value = affichageFiche();
     resultatTest('');
     etatReglages();
     $('dlg-reglages').hidden = false;
@@ -1930,6 +2073,7 @@ function installerCarnet() {
     await carnet.actualiserMissions();
   });
   $('reglages-fermer').addEventListener('click', () => { $('dlg-reglages').hidden = true; });
+  $('reglage-affichage').addEventListener('change', (e) => choisirAffichageFiche(e.target.value));
   $('reglage-roulage').addEventListener('change', (e) => { ecrireRoulage(e.target.value); message(`Roulage ajouté : ${lireRoulage().toFixed(1)} (nouvelles fiches et « Actualiser Fiche »).`, 'info', 4000); });
   $('reglages-recuperer').addEventListener('click', ouvrirRecuperer);
   // v1.16 (F62 bis) : PDF de test fictif dans la visionneuse (gestes à vérifier sur l'appareil).
@@ -1980,6 +2124,7 @@ async function demarrer() {
   window.addEventListener('resize', majMargeHaut);
   window.addEventListener('orientationchange', () => setTimeout(majMargeHaut, 300));
   construireZones();
+  installerPaxBase();
   installerMenu();
   clavier.surChangement(majVue);
   majVue();
@@ -1999,7 +2144,7 @@ async function demarrer() {
   zoomFiche.installerZoomFiche({
     occupe: notesUI.noteEnMouvement,
     annulerAppui: notesUI.annulerAppuiLong,
-    apresRedimension: () => notesUI.apresRedimension(),
+    apresRedimension: () => { notesUI.apresRedimension(); placerBulle(); },
     rendreFond: rendreFondNet,
   });
   new ResizeObserver(ajusterPage).observe($('scene'));

@@ -96,6 +96,19 @@ export const debutEncre = (texte, police, taille, cx) => { const e = encre(texte
 // F34 : total PAX en Helvetica-Bold 36 pt, centré dans le cadre bleu (réduit s'il ne tient pas).
 export const PAX_TOTAL = { taille: 36, largeurMax: 86, hauteurChiffres: 0.71 };
 
+// ---------- v1.21 (F92) : le « 2 » imprimé de « PAX : 2 + … = » vaut 2, 1 ou 0 ----------
+// Encre du « 2 » du modèle (unités 827, avant la remontée DY_PAX), mesurée sur l'image de fond : x 547,33 → 557,33,
+// y 112,33 → 128,33 (même hauteur que les capitales « PAX »). Si 1 ou 0 : ce « 2 » est masqué en blanc et le nouveau
+// chiffre est posé à sa place, centré sur la même encre, en noir, Helvetica normal (comme le « Kg » redessiné de
+// l'ovale), à la taille qui donne la même hauteur de chiffre.
+export const PAX_BASE = { x0: 547.33, x1: 557.33, y0: 112.33, y1: 128.33, marge: 1.2, hauteurChiffre: 0.703 };
+export const PAX_BASE_DEFAUT = 2;
+export const paxBase = (f) => (f && /^[012]$/.test(String(f.paxBase ?? '')) ? +f.paxBase : PAX_BASE_DEFAUT);
+// Zone de tap : libellé « PAX : » et le chiffre, à gauche du « + » (le « + » commence à x 565,3) ; même hauteur que la
+// zone du nombre de passagers (à droite du « + », inchangée).
+export const ZONE_PAX_BASE = [484, +(96 + DY_PAX).toFixed(2), 80, 40];
+export const taillePaxBase = () => +(((PAX_BASE.y1 - PAX_BASE.y0) * S) / PAX_BASE.hauteurChiffre).toFixed(2);
+
 // Champs remplissables.
 //  source : 'log' (lu dans le log de nav) ou 'saisie' (tapé dans l'appli).
 //  type   : 'nombre', 'carburant', 'oaci', 'indicatif', 'date', 'heure', 'dixieme', 'fret'.
@@ -207,8 +220,10 @@ const minutesHeure = (v) => { const m = /^(\d{2})(\d{2})$/.exec(String(v || ''))
 export function calculs(f) {
   const c = {};
   const n = /^\d+$/.test(f.pax || '') ? +f.pax : null;
-  c.paxTotal = n === null ? '' : String(2 + n);
-  c.pob = n === null ? '' : String(4 + n);
+  // F92 : total PAX = chiffre imprimé (2, 1 ou 0) + passagers tapés ; POB = total + 2 pilotes
+  const b = paxBase(f);
+  c.paxTotal = n === null ? '' : String(b + n);
+  c.pob = n === null ? '' : String(b + n + 2);
   const d = minutesHeure(f.blocDep), a = minutesHeure(f.blocArr);
   c.tempsBloc = d === null || a === null ? '' : minutesEnDixiemes((a - d + 1440) % 1440);
   const fd = /^\d+$/.test(f.fuelDep || '') ? +f.fuelDep : null;
@@ -293,6 +308,11 @@ export function formesFiche(f) {
     { type: 'ellipse', cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, trait: NOIR, epaisseur: o.trait },
     ...(f ? CASES_JOUR.map((c) => ({ type: 'teinte', x: c.x, y: c.y, l: c.l, h: c.h, ...filtreJour(couleurJour(f)) })) : []),
   ];
+  // F92 : « 2 » imprimé masqué en blanc (dans le bloc PAX remonté) quand le chiffre choisi est 1 ou 0
+  if (f && paxBase(f) !== PAX_BASE_DEFAUT) {
+    const p = PAX_BASE, m = p.marge;
+    out.push({ type: 'rect', x: p.x0 - m, y: dy(p.y0 - m), l: p.x1 - p.x0 + 2 * m, h: p.y1 - p.y0 + 2 * m, remplissage: '#ffffff', cle: 'paxBaseMasque' });
+  }
   const d = f ? calculs(f).delta : null;
   if (d !== null) {
     const g = placementDelta(d);
@@ -381,6 +401,12 @@ export function textesFiche(f) {
   pose('miniKg', f.miniKg, 111, 518, 22, 'd', STYLE.prevuRouge);
   pose('miniCode', f.miniCode, 78, 597.4, 22, 'c', STYLE.prevuRouge);
   // PAX, cadre bleu (2 + n), POB (cadre + 2)
+  // F92 : chiffre imprimé remplacé (1 ou 0), noir, centré sur l'encre du « 2 » du modèle
+  const pb = paxBase(f);
+  if (pb !== PAX_BASE_DEFAUT) {
+    const t = String(pb), tl = taillePaxBase(), p = PAX_BASE;
+    pose('paxBase', t, debutEncre(t, 'h', tl, (p.x0 + p.x1) / 2), baseEncre(t, 'h', tl, dy((p.y0 + p.y1) / 2)), tl, 'g', STYLE.normal);
+  }
   pose('pax', f.pax, 608, dy(127), 20, 'c');
   if (c.paxTotal) {
     // F34 : 36 pt, centré horizontalement et verticalement dans le cadre bleu (remonté).

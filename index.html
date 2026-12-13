@@ -227,6 +227,14 @@
         </select>
         <span class="aide">au temps de vol prévu du log (nouvelles fiches et « Actualiser Fiche »)</span>
       </div>
+      <!-- v1.21 (F95) -->
+      <div class="ligne-roulage">
+        <label class="ligne-reglage" for="reglage-affichage">Affichage de la fiche</label>
+        <select id="reglage-affichage" class="champ">
+          <option value="largeur">Pleine largeur</option><option value="entiere">Fiche entière</option>
+        </select>
+        <span class="aide">sur cet appareil (iPad paysage, PC)</span>
+      </div>
       <button type="button" id="reglages-recuperer" class="bouton bouton-recuperer">Fiches effacées par la synchro</button>
       <!-- v1.16 (F62 bis) : PDF de test fictif pour vérifier les gestes de la visionneuse -->
       <p class="ligne-test-gestes"><button type="button" id="reglages-test-gestes" class="lien-discret">Test gestes</button></p>
@@ -284,6 +292,21 @@
       </div>
       <div class="boutons">
         <button type="button" id="corbeille-fermer" class="bouton bouton-fermer">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v1.21 (F92) : chiffre imprimé de « PAX : 2 + » -->
+  <div id="dlg-pax-base" class="fond-dialogue" hidden>
+    <div class="dialogue dialogue-pax-base" role="dialog" aria-modal="true" aria-labelledby="pax-base-h">
+      <h2 id="pax-base-h">PAX : chiffre avant le « + »</h2>
+      <div id="pax-base-choix" class="pax-base-choix">
+        <button type="button" class="bouton" data-v="0">0</button>
+        <button type="button" class="bouton" data-v="1">1</button>
+        <button type="button" class="bouton" data-v="2">2</button>
+      </div>
+      <div class="boutons">
+        <button type="button" id="pax-base-fermer" class="bouton bouton-fermer">Fermer</button>
       </div>
     </div>
   </div>

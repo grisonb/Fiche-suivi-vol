@@ -411,3 +411,24 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - F91 : menu ☰ : « Archiver la mission » bleu canard (icône boîte + flèche), « Missions archivées » ambre (icône pile de
   dossiers) ; ordre inchangé ; en sombre, « Nouvelle journée » redevient lisible.
 - Nouveau cache hors ligne.
+
+## v1.21 — 13 décembre 2026
+- F92 : toucher « PAX : 2 + » (libellé et chiffre, à gauche du « + ») ouvre une petite fenêtre à trois gros boutons
+  0, 1, 2 (pas de clavier) ; un toucher choisit et ferme. À 1 ou 0, le « 2 » imprimé est masqué en blanc et le nouveau
+  chiffre est posé à sa place, en noir, à la même hauteur que le texte imprimé (Helvetica, comme le « Kg » redessiné),
+  à l'écran, dans le PDF et en mode sombre. Total PAX = ce chiffre + passagers tapés ; POB = total + 2. Sans passager
+  tapé : total et POB vides comme avant. Valeur par étape, recopiée sur les étapes suivantes (jamais les précédentes),
+  synchronisée, archivée ; « Supprimer la saisie » la remet à 2. La case du nombre de passagers ne change pas.
+- F93 : téléphone et iPad portrait : texte de la bulle nuit du Récapitulatif en gras, le plus grand possible jusqu'à la
+  taille des heures bloc (15 px au moins), « att. » un peu plus petit si la place manque, lune plus petite collée à
+  gauche. iPad paysage inchangé.
+- F94 : plus aucun message dans la barre grise : tous les messages (import, réimport, synchro, Carnet…) s'affichent dans
+  une bulle foncée, texte blanc gras, pastille verte / orange / rouge, centrée sur la case du n° d'étape ; si la case
+  n'est pas visible (fiche défilée ou zoomée, Récapitulatif) : en haut au centre, sous la barre. ~5 s (plus si long ou
+  erreur), fermée au toucher, ne bloque pas la fiche. « Champs à taper » : dit une fois par fiche (les cases orange
+  restent). Messages au centre de l'écran (F88) inchangés.
+- F95 : iPad paysage et PC : fiche en PLEINE LARGEUR par défaut (bande fine de 12 px de chaque côté) ; le bas de la fiche
+  puis les notes se voient en faisant défiler. Réglages : « Affichage de la fiche : Pleine largeur / Fiche entière »
+  (gardé sur l'appareil). Ce 100 % est la base du zoom aux doigts ; changer d'étape revient à 100 % et en haut. Taps,
+  notes, positions et PDF inchangés. Téléphone et iPad portrait : rien ne change.
+- Nouveau cache hors ligne.
