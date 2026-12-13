@@ -73,12 +73,12 @@
     <div id="page" class="page">
       <svg id="fiche" class="fiche" viewBox="0 0 827 1169.6" xmlns="http://www.w3.org/2000/svg">
         <rect id="fond-page" x="0" y="0" width="827" height="1169.6" fill="#ffffff"/>
-        <rect id="fond-notes" x="0" y="631" width="827" height="538.6" fill="#ffffff"/>
+        <rect id="fond-notes" x="0" y="629.8" width="827" height="539.8" fill="#ffffff"/>
         <image href="img/fond-fiche.png" x="0" y="0" width="827" height="630"/>
-        <line class="limite-notes" x1="0" y1="1150" x2="827" y2="1150"/>
-        <!-- v1.22 (F96) : bords imprimables (largeur du modèle) dans la zone des notes élargie -->
-        <line id="limite-g" class="limite-notes limite-cote" x1="0" y1="632" x2="0" y2="1150"/>
-        <line id="limite-d" class="limite-notes limite-cote" x1="827" y1="632" x2="827" y2="1150"/>
+        <!-- v1.23 (F97) : écran seulement : trait noir du bas du modèle masqué en blanc et redessiné plus bas, au haut
+             de la zone des notes, sur toute sa largeur (plus aucun pointillé d'impression). Le PDF ne change pas. -->
+        <rect id="masque-trait" x="0" y="615.5" width="827" height="14.5" fill="#ffffff"/>
+        <rect id="trait-bas" x="0" y="629.8" width="827" height="1.67" fill="#000000"/>
         <g id="calque-formes"></g>
         <g id="calque-manquants"></g>
         <g id="calque-textes"></g>

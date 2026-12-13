@@ -547,6 +547,8 @@ async function appliquerTheme() {
   $('fiche').querySelector(':scope > image').setAttribute('href', sombre.fondFiche());
   $('fond-page').setAttribute('fill', ec('#ffffff'));
   $('fond-notes').setAttribute('fill', ec('#ffffff'));
+  $('masque-trait').setAttribute('fill', ec('#ffffff')); // F97
+  $('trait-bas').setAttribute('fill', ec('#000000'));
   notesUI.apresTheme();
   zoomFiche.rafraichirNet();
   afficher();

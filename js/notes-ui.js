@@ -140,7 +140,10 @@ export function majHauteurPage() {
     if (fond) fond.setAttribute('height', h);
     // F96 : fond blanc de la zone des notes élargie (sous le modèle, sur toute la largeur)
     const fn = $('fond-notes');
-    if (fn) { fn.setAttribute('x', -e); fn.setAttribute('width', 827 + 2 * e); fn.setAttribute('height', Math.max(0, h - 631)); }
+    if (fn) { fn.setAttribute('x', -e); fn.setAttribute('width', 827 + 2 * e); fn.setAttribute('height', Math.max(0, h - 629.8)); }
+    // v1.23 (F97) : trait noir du bas du modèle, au haut de la zone des notes, sur toute sa largeur
+    const tb = $('trait-bas');
+    if (tb) { tb.setAttribute('x', -e); tb.setAttribute('width', 827 + 2 * e); }
     document.body.classList.toggle('notes-etendues', e > 0);
   }
 }

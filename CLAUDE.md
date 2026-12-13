@@ -120,5 +120,7 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - `outils/nodew.sh tests/v122.test.cjs` : F96 (bascule unique vers Fiche entière, modèle à sa taille d'avant, zone des
   notes pleine largeur 1080 / 1024 / PC, nouvelle note à gauche, déplacement à droite puis en bas, zoom, sombre, PDF,
   synchro iPad → téléphone 412 / 360 / iPad portrait, note atteignable, archive rouverte) ; captures `v122-*`.
+- `outils/nodew.sh tests/v123.test.cjs` : F97 (aucun pointillé, trait noir au haut de la zone des notes et pleine
+  largeur, 1080 clair / sombre, téléphone 412, une note créée puis déplacée) ; captures `v123-*`.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

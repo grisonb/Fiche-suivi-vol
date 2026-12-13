@@ -448,3 +448,12 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - PDF inchangé : une note hors de la largeur du modèle n'est pas imprimée. Zoom, retour en haut, changement d'étape,
   bulles des messages et mode sombre suivent la zone élargie.
 - Nouveau cache hors ligne.
+
+## v1.23 — 13 décembre 2026
+- F97 (écran seulement) : plus aucune démarcation d'impression dans la zone des notes (ni les pointillés verticaux
+  des bords du modèle, ni le pointillé horizontal du bas d'impression).
+- Le trait noir du bas du modèle descend au haut de la zone des notes élargie et en fait toute la largeur (même
+  épaisseur, même noir ; éclairci en mode sombre). Le trait d'origine est masqué en blanc : le blanc du modèle
+  rejoint celui de la zone des notes, sans bande grise.
+- Notes, positions, zoom, synchro inchangés. PDF inchangé (trait d'origine à sa place).
+- Nouveau cache hors ligne.

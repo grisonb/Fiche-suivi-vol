@@ -79,7 +79,6 @@ body {
 .fiche .zone { fill: transparent; cursor: pointer; }
 .fiche .zone:active { fill: rgba(29, 78, 216, .12); }
 .fiche .manquant { fill: rgba(255, 140, 0, .10); stroke: var(--orange); stroke-width: 4; }
-.fiche .limite-notes { stroke: #c9cfdd; stroke-width: 1; stroke-dasharray: 6 6; }
 .fiche .note-fond { fill: transparent; stroke: #9aa6c2; stroke-width: 1; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; cursor: pointer; }
 .fiche .note.choisie .note-fond { stroke: #1d4ed8; stroke-width: 2.5; stroke-dasharray: none; }
 .fiche .appui-long { fill: rgba(29, 78, 216, .06); stroke: #1d4ed8; stroke-width: 1.5; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; pointer-events: none; }
@@ -943,4 +942,3 @@ body.fiche-pleine-largeur .page { max-width: none; }
    propre fond blanc (SVG), les côtés du modèle laissent voir le fond de l'écran (bandes comme avant). */
 body.notes-etendues .page { background: transparent; box-shadow: none; max-width: none; }
 body.sombre.notes-etendues .page { background: transparent; box-shadow: none; }
-body:not(.notes-etendues) .fiche .limite-cote { display: none; }
