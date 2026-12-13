@@ -152,12 +152,95 @@ function fauxSync(req, res, url) {
   });
 }
 
+
+// v1.19 (F87) : faux espace ARCHIVES (jamais le vrai) : /faux-nas/fiche-archives.php, même protocole que
+// fiche-archives.php v1 (morceaux de 256 Ko, reprise, SHA-256 de l'archive complète, marques « supprimée »).
+// Modes : 'ok' | 'absent' (script pas installé : 404 comme le serveur web) | 'eteint' (connexion coupée).
+// Avec VRAI_ARCHIVES=http://127.0.0.1:port, les demandes sont RELAYÉES au vrai fiche-archives.php lancé en local.
+const FAUX_ARCHIVES = { mode: 'ok', requetes: [] };
+let ARC = { archives: {}, supprimees: {}, envois: {} };
+FAUX_ARCHIVES.remettre = () => { ARC = { archives: {}, supprimees: {}, envois: {} }; FAUX_ARCHIVES.requetes = []; FAUX_ARCHIVES.mode = 'ok'; };
+FAUX_ARCHIVES.donnees = () => ARC;
+function fauxArchives(req, res, url) {
+  const morceaux = [];
+  req.on('data', (c) => morceaux.push(c));
+  req.on('end', () => {
+    const corps = Buffer.concat(morceaux);
+    const action = url.searchParams.get('action');
+    FAUX_ARCHIVES.requetes.push({ action, taille: corps.length, url: url.search });
+    if (FAUX_ARCHIVES.mode === 'eteint') { req.socket.destroy(); return; }
+    if (FAUX_ARCHIVES.mode === 'absent') { res.writeHead(404, { 'Content-Type': 'text/html' }); res.end('<html>404 Not Found</html>'); return; }
+    if (process.env.VRAI_ARCHIVES) {
+      const h = { Origin: 'https://grisonb.github.io' };
+      for (const k of ['x-carnet-cle', 'x-carnet-empreinte', 'content-type']) if (req.headers[k]) h[k] = req.headers[k];
+      const p = http.request(process.env.VRAI_ARCHIVES + '/carnet-api/fiche-archives.php' + url.search, { method: req.method, headers: { ...h, 'Content-Length': corps.length } }, (r) => {
+        res.writeHead(r.statusCode, { 'Content-Type': r.headers['content-type'] || 'application/octet-stream' });
+        r.pipe(res);
+      });
+      p.on('error', () => req.socket.destroy());
+      p.end(corps);
+      return;
+    }
+    const rep = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (url.searchParams.get('v') !== '2') { res.writeHead(401, { 'Content-Type': 'text/html' }); res.end('<html>401</html>'); return; }
+    if (action === 'etat') return rep({ pret: true, version: 1, service: 'fiche-archives' });
+    if (req.method !== 'POST') return rep({ erreur: 'methode', code: 405 });
+    if ((req.headers['x-carnet-cle'] || '') !== FAUX_NAS.cle) return rep({ erreur: 'mot-de-passe', code: 401 });
+    const json = () => { try { return JSON.parse(corps.toString('utf8')); } catch (_) { return null; } };
+    const M = 262144;
+    if (action === 'lister') return rep({ ok: true, version: 1, archives: Object.values(ARC.archives).map((a) => a.meta), supprimees: ARC.supprimees });
+    if (action === 'envoi-debut') {
+      const b = json();
+      if (!b || !/^arch-[0-9a-f]{8,56}$/.test(b.id || '') || !/^[0-9a-f]{64}$/.test(b.sha || '') || !(b.taille > 0)) return rep({ erreur: 'envoi-invalide', code: 400 });
+      const deja = ARC.archives[b.id];
+      if (deja && deja.meta.sha === b.sha) return rep({ ok: true, deja: true, complet: true });
+      if (deja && deja.meta.archiveLe > (b.meta.archiveLe || 0)) return rep({ ok: true, deja: true, complet: true, plusRecente: true });
+      const cle = `${b.id}-${b.sha}`;
+      const total = Math.ceil(b.taille / M);
+      ARC.envois[cle] = ARC.envois[cle] || { meta: { ...b.meta, id: b.id, sha: b.sha, taille: b.taille, recuLe: 0 }, morceaux: {} };
+      return rep({ ok: true, total, morceau: M, recus: Object.keys(ARC.envois[cle].morceaux).map(Number) });
+    }
+    if (action === 'envoi-morceau') {
+      const id = url.searchParams.get('id'); const s = url.searchParams.get('sha'); const n = +url.searchParams.get('morceau');
+      const e = ARC.envois[`${id}-${s}`];
+      if (!e) return rep({ erreur: 'envoi-inconnu', code: 409 });
+      if ((req.headers['x-carnet-empreinte'] || '') !== sha(corps)) return rep({ erreur: 'morceau-abime', code: 400 });
+      e.morceaux[n] = corps;
+      const total = Math.ceil(e.meta.taille / M);
+      if (FAUX_ARCHIVES.couperApres && Object.keys(e.morceaux).length >= FAUX_ARCHIVES.couperApres) { FAUX_ARCHIVES.couperApres = 0; req.socket.destroy(); return; }
+      if (Object.keys(e.morceaux).length < total) return rep({ ok: true, complet: false, recus: Object.keys(e.morceaux).length });
+      const tout = Buffer.concat([...Array(total).keys()].map((i) => e.morceaux[i]));
+      delete ARC.envois[`${id}-${s}`];
+      if (sha(tout) !== s || !/^\{"format":"fiche-suivi-vol-mission"/.test(tout.slice(0, 40).toString())) return rep({ erreur: 'archive-abimee', code: 400 });
+      ARC.archives[id] = { meta: { ...e.meta, recuLe: Date.now() }, octets: tout };
+      delete ARC.supprimees[id];
+      return rep({ ok: true, complet: true });
+    }
+    if (action === 'telecharger') {
+      const a = ARC.archives[url.searchParams.get('id')];
+      if (!a) return rep({ erreur: 'introuvable', code: 404 });
+      const n = +url.searchParams.get('morceau');
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' }); res.end(a.octets.slice(n * M, (n + 1) * M)); return;
+    }
+    if (action === 'supprimer') {
+      const b = json();
+      if (!b || !b.id) return rep({ erreur: 'id', code: 400 });
+      const etait = !!ARC.archives[b.id];
+      delete ARC.archives[b.id];
+      ARC.supprimees[b.id] = Date.now();
+      return rep({ ok: true, etait });
+    }
+    return rep({ erreur: 'action', code: 400 });
+  });
+}
+
 function demarrerServeur(racine = RACINE, port = 0) {
   return new Promise((ok) => {
     const srv = http.createServer((req, res) => {
       const u = new URL(req.url, 'http://x');
       if (u.pathname === '/faux-nas/carnet.php') return fauxNas(req, res, u);
       if (u.pathname === '/faux-nas/fiche-sync.php') return fauxSync(req, res, u);
+      if (u.pathname === '/faux-nas/fiche-archives.php') return fauxArchives(req, res, u);
       let p = decodeURIComponent(u.pathname);
       if (p.endsWith('/')) p += 'index.html';
       const f = path.join(racine, p);
@@ -197,7 +280,7 @@ async function decouperPng(navigateur, entree, sortie, fx, fy, fl, fh) {
   await pg.close();
 }
 
-module.exports = { webkit, demarrerServeur, rendrePdf, decouperPng, RACINE, FAUX_NAS, FAUX_SYNC };
+module.exports = { webkit, demarrerServeur, rendrePdf, decouperPng, RACINE, FAUX_NAS, FAUX_SYNC, FAUX_ARCHIVES };
 
 // Utilisation directe : node.exe tests/commun.cjs rendre fichier.pdf sortie.png [page] [echelle]
 if (require.main === module && process.argv[2] === 'decouper') {

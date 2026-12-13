@@ -17,6 +17,7 @@ import { installerRetour } from './retour.js';
 import * as zoomFiche from './zoom-fiche.js';
 import * as sombre from './sombre.js';
 import * as archives from './archives.js';
+import * as archivesNas from './archives-nas.js';
 import { chargerTerrains, terrainsPrets, nuitEtape, texteNuit } from './nuit.js';
 import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure, lirePagesVol, idPageVol, lireWb, idWb } from './documents.js';
 
@@ -405,77 +406,154 @@ async function archiverMission() {
   await notesUI.fermerEditeur();
   let enregs;
   try { enregs = await stock.toutesLesFiches(); } catch (_) { enregs = null; }
-  if (!enregs || !enregs.length) { message('Aucune mission en cours à archiver.', 'info', 3500); return null; }
+  if (!enregs || !enregs.length) { toast('Aucune mission en cours à archiver.', 'info', 3500); return null; }
   const etapes = enregs.filter((x) => !estDoc(x));
   const ordre = new Map(fiches.map((f, i) => [f.id, i]));
   etapes.sort((a, b) => (ordre.get(a.id) ?? 1e9) - (ordre.get(b.id) ?? 1e9) || cleTri(a).localeCompare(cleTri(b)));
+  let a;
   try {
-    const a = await archives.archiver(enregs, etapes, lireReprise());
-    try { localStorage.setItem(CLE_REPRISE, a.id); } catch (_) {}
-    const manque = a.manquants.length ? ` (${a.manquants.length} PDF pas encore sur cet appareil)` : '';
-    message(`Mission archivée : ${a.nom} — ${archives.texteTaille(a.taille)}${manque}`, a.manquants.length ? 'alerte' : 'info', 6000);
-    return a;
+    a = await archives.archiver(enregs, etapes, lireReprise());
   } catch (e) {
-    message(`Archivage impossible : ${e && e.message ? e.message : e}`, 'erreur', 8000);
+    toast(`Archivage impossible : ${e && e.message ? e.message : e}. La mission en cours n’a pas été touchée.`, 'erreur', 12000);
     return null;
   }
+  // F88 : l'archive ENREGISTRÉE est relue et vérifiée avant d'annoncer quoi que ce soit
+  const v = await archives.verifier(a.id, enregs.length);
+  if (!v.ok || a.manquants.length) {
+    const raisons = [...v.manque, ...(a.manquants.length && !v.manque.some((x) => /PDF/.test(x)) ? [`${a.manquants.length} PDF pas encore sur cet appareil`] : [])];
+    toast(`Archive INCOMPLÈTE : ${raisons.join(', ')}. La mission en cours n’a pas été touchée.`, 'erreur', 12000);
+    return null;
+  }
+  try { localStorage.setItem(CLE_REPRISE, a.id); } catch (_) {}
+  toast(`Mission archivée sur cet appareil : ${v.fiches} fiche${v.fiches > 1 ? 's' : ''}, ${v.documents} document${v.documents > 1 ? 's' : ''}, ${archives.texteMo(v.taille)}`, 'ok', 6000);
+  setTimeout(() => archivesNas.synchroniser(true), 6500); // envoi au NAS (message à l'arrivée, après celui-ci)
+  return a;
 }
 
+// v1.19 (F88) : message clair au milieu de l'écran, qui reste quelques secondes et se ferme au toucher.
+let minuterieToast = 0;
+function toast(texte, genre = 'info', duree = 6000) {
+  let t = $('toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite');
+    t.addEventListener('click', () => { t.hidden = true; });
+    document.body.appendChild(t);
+  }
+  clearTimeout(minuterieToast);
+  t.textContent = texte;
+  t.className = `toast ${genre}`;
+  t.hidden = false;
+  minuterieToast = setTimeout(() => { t.hidden = true; }, duree);
+}
+
+const TEXTE_ETATS_ARCHIVE = { appareil: 'sur cet appareil', nas: 'sur le NAS', attente: 'envoi en attente' };
 async function majListeArchives() {
-  let liste = [];
-  try { liste = await stock.archives(); } catch (_) { liste = []; }
-  liste.sort((a, b) => (b.creeLe || 0) - (a.creeLe || 0));
+  const liste = await archivesNas.listeComplete();
   const ul = $('archives-liste');
   ul.replaceChildren();
   for (const a of liste) {
     const li = document.createElement('li');
+    li.dataset.id = a.id;
     const ouvrir = document.createElement('button');
     ouvrir.type = 'button'; ouvrir.className = 'archive-ouvrir'; ouvrir.dataset.id = a.id;
     const t = document.createElement('span'); t.className = 'archive-nom'; t.textContent = a.nom;
     const d = document.createElement('span'); d.className = 'archive-info';
-    d.textContent = `${a.etapes} étape(s) · ${archives.texteTaille(a.taille || 0)} · archivée le ${dateCourte(new Date(a.creeLe).toISOString())}`;
-    ouvrir.append(t, d);
-    ouvrir.addEventListener('click', () => ouvrirArchive(a.id));
+    d.textContent = `${a.etapes || 0} étape(s) · ${archives.texteTaille(a.taille || 0)} · archivée le ${a.creeLe ? dateCourte(new Date(a.creeLe).toISOString()) : '?'}${a.appareil && !a.local ? ` (${a.appareil})` : ''}`;
+    // F88 : état de chaque mission
+    const etats = document.createElement('span'); etats.className = 'archive-etats';
+    for (const [cle, vrai] of [['appareil', a.local], ['nas', a.surNas], ['attente', a.enAttente]]) {
+      if (!vrai) continue;
+      const e = document.createElement('span'); e.className = `archive-etat ${cle}`; e.textContent = TEXTE_ETATS_ARCHIVE[cle];
+      etats.appendChild(e);
+    }
+    ouvrir.append(t, d, etats);
+    ouvrir.addEventListener('click', () => (a.local ? ouvrirArchive(a.id) : telechargerPuisOuvrir(a, li)));
     const exp = document.createElement('button');
     exp.type = 'button'; exp.className = 'bouton archive-exporter'; exp.textContent = 'Exporter';
+    exp.disabled = !a.local;
     exp.addEventListener('click', () => exporterArchive(a.id));
     const sup = document.createElement('button');
     sup.type = 'button'; sup.className = 'archive-supprimer'; sup.setAttribute('aria-label', 'Supprimer'); sup.textContent = '✕';
     sup.addEventListener('click', async () => {
-      if (!await confirmer('Supprimer la mission archivée ?', a.nom, 'Supprimer')) return;
-      await stock.supprimerArchive(a.id);
+      if (!await confirmer('Supprimer partout ?', `« ${a.nom} » sera effacée sur cet appareil ET sur le NAS (tous tes appareils).`, 'Supprimer partout')) return;
+      const r = await archivesNas.supprimerPartout(a.id);
       if (lireReprise() === a.id) oublierReprise();
+      toast(r.nas === 'plus-tard' ? 'Mission supprimée sur cet appareil ; sur le NAS dès son retour.' : 'Mission supprimée.', 'info', 4000);
       majListeArchives();
     });
     li.append(ouvrir, exp, sup);
     ul.appendChild(li);
   }
   $('archives-vide').hidden = !!liste.length;
+  const e = archivesNas.etat();
+  $('archives-nas-etat').textContent = archivesNas.TEXTES_ETAT[e] || '';
+  $('archives-nas-etat').dataset.etat = e;
   // Place utilisée / disponible sur l'appareil (estimation du navigateur)
   let esp = '';
   try {
-    const e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
-    const total = liste.reduce((n, a) => n + (a.taille || 0), 0);
-    esp = `Archives : ${archives.texteTaille(total)}`;
-    if (e && e.quota) esp += ` · appli : ${archives.texteTaille(e.usage || 0)} utilisés, environ ${archives.texteTaille(Math.max(0, e.quota - (e.usage || 0)))} disponibles`;
+    const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+    const total = liste.filter((a) => a.local).reduce((n, a) => n + (a.taille || 0), 0);
+    esp = `Archives sur cet appareil : ${archives.texteTaille(total)}`;
+    if (est && est.quota) esp += ` · appli : ${archives.texteTaille(est.usage || 0)} utilisés, environ ${archives.texteTaille(Math.max(0, est.quota - (est.usage || 0)))} disponibles`;
   } catch (_) { /* inconnu */ }
   $('archives-espace').textContent = esp;
 }
 
-async function exporterArchive(id) {
+// Archive seulement sur le NAS : téléchargée (barre de progression), puis ouverte comme les autres.
+let telechargementEnCours = false;
+async function telechargerPuisOuvrir(a, li) {
+  if (telechargementEnCours) return;
+  telechargementEnCours = true;
+  const barre = document.createElement('div'); barre.className = 'archive-progression';
+  const rempli = document.createElement('div'); barre.appendChild(rempli);
+  const texte = document.createElement('span'); texte.className = 'archive-progression-texte'; texte.textContent = 'Téléchargement… 0 %';
+  li.after(barre, texte);
   try {
-    const { texte, nomFichier } = await archives.fichierExport(id);
-    const fichier = new File([texte], nomFichier, { type: 'application/json' });
-    if (navigator.share && navigator.canShare && navigator.canShare({ files: [fichier] })) {
-      try { await navigator.share({ files: [fichier] }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    const arch = await archivesNas.telecharger(a.meta, (p) => { rempli.style.width = `${Math.round(p * 100)}%`; texte.textContent = `Téléchargement… ${Math.round(p * 100)} %`; });
+    barre.remove(); texte.remove();
+    await ouvrirArchive(arch.id);
+  } catch (e) {
+    barre.remove(); texte.remove();
+    toast(`Téléchargement impossible : ${e && e.message ? e.message : e}`, 'erreur', 8000);
+    majListeArchives();
+  } finally {
+    telechargementEnCours = false;
+  }
+}
+
+// F88 : « Fichier exporté » quand le partage / téléchargement est fait ; « Export annulé » si la feuille est fermée.
+async function exporterArchive(id) {
+  let fichier, nomFichier;
+  try {
+    const r = await archives.fichierExport(id);
+    nomFichier = r.nomFichier;
+    fichier = new File([r.texte], nomFichier, { type: 'application/json' });
+  } catch (e) {
+    toast(`Export impossible : ${e && e.message ? e.message : e}`, 'erreur', 8000);
+    return 'erreur';
+  }
+  if (navigator.share && navigator.canShare && navigator.canShare({ files: [fichier] })) {
+    try {
+      await navigator.share({ files: [fichier] });
+      toast('Fichier exporté.', 'ok', 4000);
+      return 'ok';
+    } catch (e) {
+      if (e && e.name === 'AbortError') { toast('Export annulé.', 'info', 4000); return 'annule'; }
+      // partage refusé : téléchargement à la place
     }
+  }
+  try {
     const url = URL.createObjectURL(fichier);
     const a = document.createElement('a');
     a.href = url; a.download = nomFichier;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('Fichier exporté (téléchargé).', 'ok', 4000);
+    return 'ok';
   } catch (e) {
-    message(`Export impossible : ${e && e.message ? e.message : e}`, 'erreur', 8000);
+    toast(`Export impossible : ${e && e.message ? e.message : e}`, 'erreur', 8000);
+    return 'erreur';
   }
 }
 
@@ -487,6 +565,7 @@ async function importerMission(texte, dire = true) {
     if (dire) message(r.etat === 'deja' ? `Mission déjà dans les missions archivées : ${r.archive.nom}`
       : `Mission ${r.etat === 'remplacee' ? 'mise à jour' : 'ajoutée'} dans ☰ « Missions archivées » : ${r.archive.nom}`, 'info', 6000);
     if (!$('dlg-archives').hidden) majListeArchives();
+    if (r.etat !== 'deja') archivesNas.synchroniser(); // F87 : part aussi sur le NAS
     return r;
   } catch (e) {
     if (dire) message(`Import de la mission impossible : ${e && e.message ? e.message : e}`, 'erreur', 8000);
@@ -584,7 +663,9 @@ function installerArchives() {
     if (consultation) { message('Cette mission est déjà archivée.', 'info', 3000); return; }
     await archiverMission();
   });
-  $('btn-archives').addEventListener('click', async () => { await majListeArchives(); $('dlg-archives').hidden = false; });
+  $('btn-archives').addEventListener('click', async () => { await majListeArchives(); $('dlg-archives').hidden = false; archivesNas.synchroniser(); });
+  // F87 : archives sur le NAS (file d'envoi, liste de tous les appareils)
+  archivesNas.installerArchivesNas({ message: toast, surChangement: () => { if (!$('dlg-archives').hidden) majListeArchives(); } });
   $('archives-fermer').addEventListener('click', () => { $('dlg-archives').hidden = true; });
   $('choix-mission').addEventListener('change', async (e) => {
     const fic = e.target.files && e.target.files[0];
@@ -2122,6 +2203,8 @@ async function demarrer() {
   synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro, demanderEffacement });
   // Liste des missions (si réseau et réglages) : gardée pour le hors ligne. Lue APRÈS le premier tour de synchro :
   // une clé refusée par la synchro coupe aussi cette lecture (un seul appel refusé, F29).
+  // F87 : archives en attente envoyées au NAS après le premier tour de synchro (jamais avant : F29)
+  setTimeout(() => synchro.attendreTour().then(() => archivesNas.synchroniser()).catch(() => {}), 1500);
   setTimeout(() => synchro.attendreTour().then(() => carnet.actualiserMissions()).then((r) => {
     if (r.etat === 'refusee') message(carnet.MESSAGE_CLE_REFUSEE, 'erreur', 10000);
     else if (r.etat === 'indisponible') message('Liste des missions indisponible.', 'info', 4000);

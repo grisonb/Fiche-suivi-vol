@@ -116,3 +116,8 @@ export async function supprimerArchive(id) {
   const cles = await transaction('readonly', (s) => s.getAllKeys(), ARCHIVES_PDF);
   for (const c of cles) if (!utiles.has(c)) await transaction('readwrite', (s) => s.delete(c), ARCHIVES_PDF);
 }
+// v1.19 (F87) : état « sur le NAS » d'une archive ({ etat: 'envoyee', sha, envoyeLe }) : seule la fiche est réécrite.
+export const majArchive = (id, champs) => transaction('readwrite', (s) => {
+  const q = s.get(id);
+  q.onsuccess = () => { if (q.result) s.put({ ...q.result, ...champs }); };
+}, ARCHIVES);

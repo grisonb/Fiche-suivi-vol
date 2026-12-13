@@ -771,3 +771,33 @@ body.sombre .archive-info { color: #9aa1b3; }
 body.sombre .archive-supprimer { background: #2e1515; border-color: #c43a3a; color: #ff7b7b; }
 body.sombre #archives-importer { color: #7fdc9b; border-color: #2f9b55; background: #12271a; }
 body.sombre .bandeau-consultation { background: #2c2210; border-bottom-color: #8f6a10; color: #ffdf9a; }
+
+/* ---------- v1.19 (F87, F88) : archives sur le NAS, messages de confirmation ---------- */
+.toast { position: fixed; left: 50%; top: 28%; transform: translateX(-50%); z-index: 3000; width: min(90vw, 440px);
+  padding: 16px 18px; border-radius: 14px; font-size: 17px; font-weight: 600; line-height: 1.35; text-align: center;
+  background: #1f2937; color: #fff; box-shadow: 0 12px 34px rgba(0,0,0,.35); cursor: pointer; }
+.toast[hidden] { display: none; }
+.toast.ok { background: #166534; }
+.toast.erreur { background: #b3261e; }
+.toast.alerte { background: #8a5300; }
+.archive-etats { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
+.archive-etat { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid; }
+.archive-etat.appareil { color: #3b4256; border-color: #9aa1b3; background: #f2f4f8; }
+.archive-etat.nas { color: #166534; border-color: #4ea36a; background: #e3f5e8; }
+.archive-etat.attente { color: #8a5300; border-color: #d39b3a; background: #fff2dc; }
+.archives-nas-etat { font-size: 14px; margin: 4px 0; color: #3b4256; }
+.archives-nas-etat:empty { display: none; }
+.archives-nas-etat[data-etat="non-installe"], .archives-nas-etat[data-etat="injoignable"] { color: #8a5300; }
+.archives-nas-etat[data-etat="refusee"] { color: #b3261e; }
+.archive-progression { height: 8px; border-radius: 4px; background: #e4e7ee; overflow: hidden; margin: 2px 0 2px; list-style: none; }
+.archive-progression div { height: 100%; width: 0; background: #1d4ed8; transition: width .2s; }
+.archive-progression-texte { display: block; font-size: 13px; color: #5b6378; margin-bottom: 6px; }
+body.sombre .toast { box-shadow: 0 12px 34px rgba(0,0,0,.7); }
+body.sombre .toast.info { background: #2a2f3d; }
+body.sombre .archive-etat.appareil { color: #c3c8d4; border-color: #6b7180; background: #1e2128; }
+body.sombre .archive-etat.nas { color: #7fdc9b; border-color: #2f9b55; background: #12271a; }
+body.sombre .archive-etat.attente { color: #ffcf8a; border-color: #a5741f; background: #2c2210; }
+body.sombre .archives-nas-etat { color: #b6bccb; }
+body.sombre .archives-nas-etat[data-etat="non-installe"], body.sombre .archives-nas-etat[data-etat="injoignable"] { color: #ffcf8a; }
+body.sombre .archive-progression { background: #2b2f3a; }
+body.sombre .archive-progression div { background: #7fa0ff; }

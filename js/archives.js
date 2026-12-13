@@ -3,6 +3,7 @@
 // Gardée sur l'appareil seulement (IndexedDB, jamais synchronisée) ; « Exporter » en fait UN fichier .json
 // (PDF en base64) qu'on peut réimporter sans doublon (même mission = même identifiant).
 import * as stock from './stockage.js';
+import { cleTri } from './fiche.js';
 
 export const FORMAT = 'fiche-suivi-vol-mission';
 const TYPES_DOCS = ['fdm', 'flyops', 'fuel', 'gendec', 'crew', 'wb', 'divers'];
@@ -129,3 +130,39 @@ export async function importer(texte) {
 
 // Mo lisibles.
 export const texteTaille = (o) => (o >= 1048576 ? `${(o / 1048576).toFixed(1).replace('.', ',')} Mo` : `${Math.max(1, Math.round(o / 1024))} Ko`);
+
+// v1.19 (F87) : fiche descriptive envoyée au NAS avec l'archive (liste de tous les appareils).
+export function metaArchive(a) {
+  const etapes = (a.enregs || []).filter((x) => !estDoc(x)).sort((x, y) => cleTri(x).localeCompare(cleTri(y)) || (x.cree || 0) - (y.cree || 0));
+  const docs = (a.enregs || []).filter(estDoc);
+  const dates = [...new Set(etapes.map((f) => f.date).filter((d) => cleDate(d)))].sort((x, y) => cleDate(x).localeCompare(cleDate(y)));
+  const fdm = [...new Set(docs.filter((d) => d.type === 'fdm' && d.fdm).map((d) => d.fdm))];
+  const routes = [];
+  for (const f of etapes) {
+    const dep = f.dep || '????', arr = f.arr || '????';
+    const r = routes[routes.length - 1];
+    if (r && r[r.length - 1] === dep) r.push(arr); else routes.push([dep, arr]);
+  }
+  return { nom: a.nom, dates, fdm, trajets: routes.map((r) => r.join('–')).join(' / '), etapes: etapes.length, archiveLe: a.creeLe || 0 };
+}
+
+// v1.19 (F88) : relit une archive ENREGISTRÉE et vérifie qu'elle est complète (fiches, documents, tous les PDF).
+// → { ok, fiches, documents, taille, manque: [raisons] }
+export async function verifier(id, attendus = null) {
+  const a = await stock.lireArchive(id).catch(() => null);
+  if (!a || !Array.isArray(a.enregs)) return { ok: false, manque: ['archive introuvable après l’enregistrement'] };
+  const fiches = a.enregs.filter((x) => !estDoc(x)).length;
+  const documents = a.enregs.filter(estDoc).length;
+  const manque = [];
+  if (attendus && a.enregs.length !== attendus) manque.push(`${attendus - a.enregs.length} élément(s) manquant(s)`);
+  const cles = [...new Set(a.enregs.map((x) => x.log).filter(Boolean))];
+  let absents = 0;
+  for (const c of cles) {
+    const p = await stock.lirePdfArchive(c).catch(() => null);
+    if (!p || !p.octets || !p.octets.byteLength) absents++;
+  }
+  if (absents) manque.push(`${absents} PDF manquant(s)`);
+  return { ok: !manque.length, fiches, documents, taille: a.taille || 0, manque };
+}
+// « 3,4 Mo » (au moins 0,1 Mo)
+export const texteMo = (o) => `${Math.max(0.1, Math.round(o / 104857.6) / 10).toFixed(1).replace('.', ',')} Mo`;

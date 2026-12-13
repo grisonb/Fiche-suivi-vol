@@ -107,5 +107,9 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   F84 (sombre en direct, PDF clair), F85 (archiver, effacer, rouvrir, reprendre, exporter, réimporter), F86 + Carnet,
   PDF ; captures `v118-*` (téléphone 360 px et iPad paysage, clair et sombre). Terrains fictifs servis par le test.
 - `CARNET_DIR="<dossier du Carnet>" node tests/v118-nuit.test.mjs` : règle de nuit comparée au code du Carnet (LU seulement).
+- `outils/nodew.sh tests/v119.test.cjs` : F87 (archives sur le NAS : faux `fiche-archives.php` du serveur de test, modes
+  ok / absent / hors ligne ; deux appareils : file d'envoi, liste mélangée, ouverture depuis le NAS, supprimer partout),
+  F88 (chaque message : succès, échec, annulation), Carnet ; captures `v119-*`. Avec le vrai script en local :
+  paquet NAS privé, `tests/avec-vrai-php.sh` (relais `VRAI_ARCHIVES`).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

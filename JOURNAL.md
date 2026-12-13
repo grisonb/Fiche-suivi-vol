@@ -379,3 +379,19 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   Archives sur l'appareil seulement (la synchro du NAS ne peut pas les garder : voir le rapport de la v1.18).
 - F86 : zone des notes sans limite basse (toujours ½ écran vide sous la note la plus basse), flèche « retour en haut ».
 - Base locale version 4 (magasins « archives » et « archives-pdf »), nouveau cache hors ligne.
+
+## v1.19 — 13 décembre 2026
+- F87 : missions archivées sur le NAS (nouveau script séparé `fiche-archives.php`, paquet préparé à part, pas dans
+  le dépôt) : une archive part dès que la connexion le permet (file d'attente hors ligne, nouvel essai automatique),
+  envoi et téléchargement en morceaux de 256 Ko avec reprise, SHA-256 vérifié. « Missions archivées » montre les
+  archives de l'appareil ET du NAS (tous les appareils) ; une archive seulement sur le NAS se télécharge (barre de
+  progression) puis s'ouvre en lecture seule. « Supprimer partout ? » efface sur l'appareil et sur le NAS (les autres
+  appareils effacent alors leur copie). Les archives de la v1.18 partent aussi. Sans `fiche-archives.php` : tout
+  reste sur l'appareil, ligne « Archives NAS non installées », synchro et Carnet non touchés ; une clé refusée par les
+  archives n'arrête que les archives.
+- F88 : messages de confirmation : « Mission archivée sur cet appareil : N fiches, N documents, X Mo » après relecture
+  et vérification de l'archive enregistrée (sinon message rouge « Archive INCOMPLÈTE … ») ; « Mission sauvegardée sur
+  le NAS » / « Sauvegarde NAS en attente, nouvel essai automatique » ; « Fichier exporté » / « Export annulé » /
+  message d'erreur ; état de chaque mission dans la liste (« sur cet appareil », « sur le NAS », « envoi en attente »).
+  Messages au centre de l'écran, quelques secondes, fermés au toucher.
+- Nouveau cache hors ligne.
