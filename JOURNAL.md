@@ -432,3 +432,19 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   (gardé sur l'appareil). Ce 100 % est la base du zoom aux doigts ; changer d'étape revient à 100 % et en haut. Taps,
   notes, positions et PDF inchangés. Téléphone et iPad portrait : rien ne change.
 - Nouveau cache hors ligne.
+
+## v1.22 — 13 décembre 2026
+- F96 : retour à la « Fiche entière » par défaut (essai réel : en pleine largeur, le bas de la fiche était perdu). Un
+  appareil réglé sur « Pleine largeur » par la v1.21 repasse une fois à « Fiche entière » ; ensuite le réglage de
+  Réglages est respecté. Le modèle garde exactement sa taille et sa place d'avant (centré, bandes sur les côtés).
+- F96 : la zone des NOTES (sous le modèle) prend toute la largeur de l'écran, bande fine de ~12 px de chaque côté (iPad
+  paysage, PC) : créer, coller, déplacer (défilement automatique), sur toute cette largeur. Nouvelle note : bord gauche
+  de la zone élargie, place libre la plus haute. Pointillés discrets aux bords du modèle : ce qui dépasse n'est pas
+  imprimé. Positions toujours en unités de la fiche (synchro, archives) ; chaque note garde le bord où son texte
+  revient à la ligne (même mise en page sur tous les appareils).
+- F96 : écrans étroits (téléphone, iPad portrait) : rien ne change, sauf pour une fiche dont des notes dépassent la
+  largeur du modèle : la page s'élargit juste assez pour toutes les montrer et s'affiche réduite pour tenir dans
+  l'écran (zoom aux doigts possible). Aucune note n'est jamais hors d'atteinte.
+- PDF inchangé : une note hors de la largeur du modèle n'est pas imprimée. Zoom, retour en haut, changement d'étape,
+  bulles des messages et mode sombre suivent la zone élargie.
+- Nouveau cache hors ligne.

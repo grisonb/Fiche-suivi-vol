@@ -73,8 +73,12 @@
     <div id="page" class="page">
       <svg id="fiche" class="fiche" viewBox="0 0 827 1169.6" xmlns="http://www.w3.org/2000/svg">
         <rect id="fond-page" x="0" y="0" width="827" height="1169.6" fill="#ffffff"/>
+        <rect id="fond-notes" x="0" y="631" width="827" height="538.6" fill="#ffffff"/>
         <image href="img/fond-fiche.png" x="0" y="0" width="827" height="630"/>
         <line class="limite-notes" x1="0" y1="1150" x2="827" y2="1150"/>
+        <!-- v1.22 (F96) : bords imprimables (largeur du modèle) dans la zone des notes élargie -->
+        <line id="limite-g" class="limite-notes limite-cote" x1="0" y1="632" x2="0" y2="1150"/>
+        <line id="limite-d" class="limite-notes limite-cote" x1="827" y1="632" x2="827" y2="1150"/>
         <g id="calque-formes"></g>
         <g id="calque-manquants"></g>
         <g id="calque-textes"></g>

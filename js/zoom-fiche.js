@@ -13,7 +13,9 @@
 //   - pas de double-tap (la saisie n'est pas gênée) ; changer d'étape revient à 100 %.
 // Les touchers courts (case à taper, note), l'appui long des notes, le déplacement d'une note et son défilement
 // automatique (F65) restent ceux de l'appli : un glissé n'ouvre jamais une case.
+import { ETENDUE } from './fiche.js';
 const $ = (id) => document.getElementById(id);
+const etendue = () => ETENDUE.e;
 export const ZOOM_MAX = 4;
 const BOUGE_PX = 10;
 const PX_IMAGE = 3; // px de l'image de fond par unité 827 (img/fond-fiche.png : 2481 px de large)
@@ -275,14 +277,15 @@ async function rendreNet() {
   if (Z <= 1.001 || !ctx.rendreFond || geste || elan) return;
   const f = $('fiche');
   const r = f.getBoundingClientRect();
-  const k = r.width / 827; // px CSS par unité
+  const k = r.width / (827 + 2 * etendue()); // px CSS par unité (v1.22, F96 : page élargie)
   const e = k * Math.min(window.devicePixelRatio || 1, 2); // px de la tuile par unité
   if (e <= PX_IMAGE * 1.1) { retirerTuile(); return; }
   const sc = scene().getBoundingClientRect();
   const marge = 0.15;
-  const x0 = Math.max(0, (sc.left - r.left) / k - (sc.width * marge) / k);
+  const g = etendue(); // le modèle commence g unités après le bord gauche de la page
+  const x0 = Math.max(0, (sc.left - r.left) / k - g - (sc.width * marge) / k);
   const y0 = Math.max(0, (sc.top - r.top) / k - (sc.height * marge) / k);
-  const x1 = Math.min(827, (sc.right - r.left) / k + (sc.width * marge) / k);
+  const x1 = Math.min(827, (sc.right - r.left) / k - g + (sc.width * marge) / k);
   const y1 = Math.min(630, (sc.bottom - r.top) / k + (sc.height * marge) / k);
   if (x1 <= x0 || y1 <= y0) return;
   let ee = e;

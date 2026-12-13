@@ -8,7 +8,7 @@
 // droit imprimable de la fiche (ZONE_NOTES.droite). Les notes d'avant (taille choisie à la main) suivent ces règles :
 // tout leur texte est affiché (plus de lignes cachées sous un cadre trop petit), styles inchangés.
 
-import { S, ZONE_NOTES, BLEU, BAS_IMPRIMABLE } from './fiche.js';
+import { S, ZONE_NOTES, BLEU, BAS_IMPRIMABLE, bordDroitNote } from './fiche.js';
 import { largeur } from './polices.js';
 
 export const COULEURS_NOTE = [
@@ -119,7 +119,7 @@ const largeurU = (t, st) => largeur(t, st.gras ? 'hb' : 'h', st.taille) / S;
 // Coupe le texte en lignes dans la largeur de la note.
 // Renvoie { lignes: [{ haut, base, hauteur, segs: [{ t, x, l, ...style }] }], hauteur }.
 export function miseEnPage(note) {
-  const dispo = Math.max(10, ZONE_NOTES.droite - note.x - 2 * MARGE);
+  const dispo = Math.max(10, bordDroitNote(note) - note.x - 2 * MARGE); // v1.22 (F96) : bord gardé dans la note
   const runs = normaliserRuns(note.runs);
   // Jetons : retour à la ligne, espaces, morceaux de mot (un mot peut avoir plusieurs styles).
   const elts = [];
@@ -299,6 +299,7 @@ export function guides(boite, autres) {
 export function dessinerNotesPdf(notes, d) {
   for (const n of notes || []) {
     if (n.y >= BAS_IMPRIMABLE) continue; // F86 : note entièrement sous le bas imprimable : pas imprimée
+    if (n.x < 0 || n.x + n.l > 827) continue; // v1.22 (F96) : note qui dépasse la largeur du modèle : pas imprimée
     for (const li of lignesVisibles(n, BAS_IMPRIMABLE)) {
       for (const s of li.segs) {
         if (s.t.trim()) d.page.drawText(s.t, { x: d.x(s.x), y: d.y(li.base), size: s.taille * d.k, font: s.gras ? d.polices.hb : d.polices.h, color: d.rgb(s.couleur) });

@@ -937,3 +937,10 @@ body.sombre .bulle-message { background: rgba(44, 50, 66, .97); }
 .navigation .message { display: none !important; }
 /* F95 : fiche en pleine largeur : plus de largeur maximale à 100 % */
 body.fiche-pleine-largeur .page { max-width: none; }
+
+/* ---------- v1.22 ---------- */
+/* F96 : zone des notes en pleine largeur : la page devient transparente ; le modèle et la zone des notes ont leur
+   propre fond blanc (SVG), les côtés du modèle laissent voir le fond de l'écran (bandes comme avant). */
+body.notes-etendues .page { background: transparent; box-shadow: none; max-width: none; }
+body.sombre.notes-etendues .page { background: transparent; box-shadow: none; }
+body:not(.notes-etendues) .fiche .limite-cote { display: none; }

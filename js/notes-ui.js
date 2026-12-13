@@ -11,7 +11,7 @@
 // déplacement ; toucher une note = écrire dedans ; Entrée = nouvelle ligne. F53 : appui long = menu (sur une note :
 // Copier, Coller, Coller sur toutes les fiches, Supprimer la note ; sur le blanc : Nouvelle note, Coller ici, Coller
 // sur toutes les fiches ; retirés en v1.15 / v1.16). F55 : presse-papiers du système (collage natif pendant la saisie, Copier → texte brut).
-import { S, ZONE_NOTES, PAGE_H_U } from './fiche.js';
+import { S, ZONE_NOTES, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, bordDroitNote } from './fiche.js';
 import { ecran } from './sombre.js';
 import {
   COULEURS_NOTE, TAILLES_NOTE, STYLE_DEFAUT, MARGE, INTERLIGNE, TAILLE_MIN,
@@ -50,7 +50,17 @@ const el = (nom, attrs, parent) => {
   return e;
 };
 const nouvelId = () => (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-const echelle = () => svg().getBoundingClientRect().width / 827; // pixels écran par unité 827
+// v1.22 (F96) : la page va de −e à 827 + e unités (zone des notes élargie) ; positions HTML décalées de e.
+const largeurPageU = () => 827 + 2 * ETENDUE.e;
+const echelle = () => svg().getBoundingClientRect().width / largeurPageU(); // pixels écran par unité 827
+const xPx = (x, k) => (x + ETENDUE.e) * k; // abscisse (unités) → px depuis le bord gauche de la page
+// Bord droit du retour à la ligne gardé dans la note : celui de la zone des notes de cet appareil quand elle est élargie
+// (note écrite, déplacée ou collée ici) ; sinon le bord imprimable (rien de gardé).
+function marquerBord(n) {
+  if (!n) return;
+  if (ZONE_NOTES.droite > BORDS_IMPRIMES.droite + 0.5) n.droite = +ZONE_NOTES.droite.toFixed(1);
+  else delete n.droite;
+}
 const borner = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function versUnites(e) {
@@ -120,13 +130,18 @@ export function majHauteurPage() {
   if (!k) return;
   const sc = $('scene');
   const demi = (sc ? sc.clientHeight / 2 : 400) / k;
-  const bas = Math.max(0, ...notesFiche().map((n) => n.y + n.h));
+  const bas = ctx ? Math.max(0, ...notesFiche().map((n) => n.y + n.h)) : 0; // (appelée aussi avant l'installation)
   const h = +Math.max(PAGE_H_U, bas + demi).toFixed(1);
-  const vb = `0 0 827 ${h}`;
+  const e = ETENDUE.e;
+  const vb = `${-e} 0 ${827 + 2 * e} ${h}`;
   if (f.getAttribute('viewBox') !== vb) {
     f.setAttribute('viewBox', vb);
     const fond = $('fond-page');
     if (fond) fond.setAttribute('height', h);
+    // F96 : fond blanc de la zone des notes élargie (sous le modèle, sur toute la largeur)
+    const fn = $('fond-notes');
+    if (fn) { fn.setAttribute('x', -e); fn.setAttribute('width', 827 + 2 * e); fn.setAttribute('height', Math.max(0, h - 631)); }
+    document.body.classList.toggle('notes-etendues', e > 0);
   }
 }
 
@@ -151,7 +166,7 @@ function rendrePoignees() {
     }
     d.dataset.id = n.id;
     // à gauche, juste au-dessus de la 1re ligne (ne cache pas le texte)
-    d.style.left = `${Math.max(0, x * k - DEMI_POIGNEE - 6)}px`;
+    d.style.left = `${Math.max(0, xPx(x, k) - DEMI_POIGNEE - 6)}px`;
     d.style.top = `${y * k - DEMI_POIGNEE - 10}px`;
   }
 }
@@ -277,7 +292,7 @@ function dessinerGuides(lst) {
   outils.querySelectorAll('.guide').forEach((e) => e.remove());
   for (const g of lst) {
     if (g.axe === 'v') el('line', { class: 'guide', x1: g.pos, x2: g.pos, y1: ZONE_NOTES.haut, y2: ZONE_NOTES.bas }, outils);
-    else el('line', { class: 'guide', x1: 0, x2: 827, y1: g.pos, y2: g.pos }, outils);
+    else el('line', { class: 'guide', x1: -ETENDUE.e, x2: 827 + ETENDUE.e, y1: g.pos, y2: g.pos }, outils);
   }
 }
 
@@ -348,6 +363,7 @@ function finAppuiLong(a, e) {
   if (editeur) fermerEditeur();
   const b = placeNouvelle(notesFiche());
   const nv = { id: nouvelId(), x: b.x, y: b.y, l: TAILLE_MIN.l, h: TAILLE_MIN.h, runs: [] };
+  marquerBord(nv); // F96
   notesFiche().push(nv);
   choisie = nv.id;
   ouvrirEditeur(nv); // dans le même geste
@@ -414,6 +430,7 @@ function deplacerVers(e) {
   const seuil = SEUIL_PX / echelle();
   const b = { ...geste.b0 };
   if (geste.type === 'deplace') {
+    marquerBord(n); // F96 : la note déplacée garde le bord de la zone de cet appareil
     b.x += dx; b.y += dy;
     contraindre(b);
     const a = aimanter(b, autres, seuil);
@@ -692,7 +709,7 @@ function placerEditeur() {
   const k = echelle();
   // F52 : largeur = ligne la plus longue, retour à la ligne au bord droit imprimable de la fiche.
   Object.assign(editeur.el.style, {
-    left: `${n.x * k}px`, top: `${n.y * k}px`, width: 'max-content', maxWidth: `${(ZONE_NOTES.droite - n.x) * k}px`,
+    left: `${xPx(n.x, k)}px`, top: `${n.y * k}px`, width: 'max-content', maxWidth: `${(bordDroitNote(n) - n.x) * k}px`,
     minWidth: `${TAILLE_MIN.l * k}px`, minHeight: '0px',
     maxHeight: `${(ZONE_NOTES.bas - n.y) * k}px`, padding: `${MARGE * k}px`, lineHeight: String(INTERLIGNE),
     fontSize: `${pxDeTaille(STYLE_DEFAUT.taille)}px`, color: STYLE_DEFAUT.couleur,
@@ -706,6 +723,7 @@ export function ouvrirEditeur(n, point) {
   if (editeur) fermerEditeur();
   mode = 'edition';
   choisie = n.id;
+  marquerBord(n); // F96 : écrite ici : retour à la ligne au bord de la zone de cet appareil
   const div = document.createElement('div');
   div.className = 'editeur-note';
   div.contentEditable = 'true';
@@ -903,6 +921,7 @@ function surSaisie() {
   if (!texteNote(n)) n.runs = [];
   const sel = lireSelection();
   etatAvant = { texte: texteNote(n), caret: sel && sel.a === sel.b ? sel.a : -1 };
+  marquerBord(n); // F96
   ajusterHauteur(n);
   placerEditeur();
   rendreNotes();
@@ -1168,7 +1187,9 @@ function coller() {
     if (!f) return;
     if (!f.notes) f.notes = [];
     histoire(f); // F90
-    const n = tailleAuto({ id: nouvelId(), x: ZONE_NOTES.gauche, y: ZONE_NOTES.haut, l: TAILLE_MIN.l, h: TAILLE_MIN.h, runs: JSON.parse(JSON.stringify(c.runs)) });
+    const n0 = { id: nouvelId(), x: ZONE_NOTES.gauche, y: ZONE_NOTES.haut, l: TAILLE_MIN.l, h: TAILLE_MIN.h, runs: JSON.parse(JSON.stringify(c.runs)) };
+    marquerBord(n0); // F96
+    const n = tailleAuto(n0);
     const pos = placeNouvelle(f.notes, n.l, n.h);
     n.x = pos.x; n.y = pos.y;
     f.notes.push(n);

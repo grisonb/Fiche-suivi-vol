@@ -15,6 +15,21 @@ export const ZONE_ECRAN = { l: 827, h: 630 };
 // que ce qui tient au-dessus du bas imprimable.
 export const BAS_IMPRIMABLE = 1150;
 export const ZONE_NOTES = { gauche: 10, droite: 817, haut: 632, bas: 1e6 };
+// v1.22 (F96) : zone des notes élargie des deux côtés du modèle (iPad paysage, PC) : la page à l'écran va de −e à
+// 827 + e unités ; le modèle reste à 0 → 827, à sa taille et à sa place. ZONE_NOTES.gauche / droite suivent (bornes du
+// déplacement, de la taille, de la place d'une nouvelle note). Les positions restent en unités 827 (synchro, archives).
+// Le PDF ne change pas : bords imprimables fixes (BORDS_IMPRIMES) ; une note qui dépasse la largeur du modèle n'est
+// pas imprimée.
+export const BORDS_IMPRIMES = { gauche: 10, droite: 817 };
+export const ETENDUE = { e: 0 };
+export function definirEtendue(e) {
+  ETENDUE.e = Math.max(0, +(+e || 0).toFixed(2));
+  ZONE_NOTES.gauche = +(BORDS_IMPRIMES.gauche - ETENDUE.e).toFixed(2);
+  ZONE_NOTES.droite = +(BORDS_IMPRIMES.droite + ETENDUE.e).toFixed(2);
+}
+// Retour à la ligne d'une note : bord droit gardé dans la note (n.droite, posé sur l'appareil où elle a été écrite,
+// déplacée ou collée), sinon le bord imprimable (notes d'avant la v1.22) : même mise en page sur tous les appareils.
+export const bordDroitNote = (n) => (n && +n.droite > BORDS_IMPRIMES.droite ? +n.droite : BORDS_IMPRIMES.droite);
 
 // Styles de texte.
 export const BLEU = '#0b2a8a';

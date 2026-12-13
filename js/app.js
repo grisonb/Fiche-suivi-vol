@@ -1,7 +1,7 @@
 // Fiche Suivi Vol — application principale. Tout se passe dans le navigateur.
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
-import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -130,12 +130,13 @@ function placerBulle() {
   const vw = document.documentElement.clientWidth;
   let cx, top, place = 'haut';
   if (r && r.width > 0) {
-    const k = r.width / 827;
-    const x0 = r.left + CASE_ETAPE.x0 * k, x1 = r.left + CASE_ETAPE.x1 * k;
+    const k = r.width / (827 + 2 * ETENDUE.e); // F96 : page élargie
+    const g = r.left + ETENDUE.e * k; // bord gauche du modèle
+    const x0 = g + CASE_ETAPE.x0 * k, x1 = g + CASE_ETAPE.x1 * k;
     const y0 = r.top + CASE_ETAPE.y0 * k, y1 = r.top + CASE_ETAPE.y1 * k;
     // case visible en entier dans la zone de la fiche (sous la barre)
     if (x0 >= sc.left && x1 <= sc.right && y0 >= sc.top && y1 <= sc.bottom) {
-      cx = r.left + CASE_ETAPE.cx * k;
+      cx = g + CASE_ETAPE.cx * k;
       top = r.top + CASE_ETAPE.cy * k - bh / 2;
       place = 'case';
     }
@@ -347,6 +348,7 @@ function afficher() {
   // F74 : autre étape (ou Récapitulatif) affichée : retour à 100 %.
   const vue = recap ? 'recap' : f ? f.id : '';
   if (vue !== vueAffichee) { vueAffichee = vue; zoomFiche.remettre(); }
+  ajusterPage(); // F96 : étendue de la zone des notes selon l'écran et les notes de la fiche affichée
   if (recap) { rendreRecap(); griserDocuments(); afficherMessageFiche(); return; }
   $('btn-supprimer').disabled = !n;
   // LOG : grisé si la fiche n'a pas de PDF gardé (importée avant la v1.5) ; touchable quand même (message).
@@ -446,16 +448,54 @@ function ajusterPage() {
   // v1.21 (F95) : « Pleine largeur » (par défaut) : la fiche prend toute la largeur, avec une bande fine d'environ 12 px
   // de chaque côté (8 px de marge de la zone + 4) ; le bas de la fiche puis les notes se voient en faisant défiler.
   // Téléphone, iPad portrait : la fiche entière tient déjà en largeur → rien ne change.
+  // v1.22 (F96) : « Fiche entière » redevient le réglage par défaut.
   const pleine = affichageFiche() === 'largeur' && entiere < w - 8;
-  const l = pleine ? Math.floor(Math.max(entiere, Math.min(w - 8, 2400))) : entiere;
+  const l = pleine ? Math.floor(Math.max(entiere, Math.min(w - 8, 2400))) : entiere; // largeur du MODÈLE (px)
   document.body.classList.toggle('fiche-pleine-largeur', pleine);
+  // v1.22 (F96) : zone des NOTES en pleine largeur : la page s'étend de e unités de chaque côté du modèle (bande fine
+  // de ~12 px au bord de l'écran) ; le modèle garde sa taille et sa place (bandes sur ses côtés, comme avant).
+  // Écran étroit (téléphone, iPad portrait) : pas d'élargissement… sauf si des notes de la fiche affichée dépassent la
+  // largeur du modèle (écrites sur un écran plus large) : la page s'élargit juste assez pour toutes les montrer et est
+  // réduite pour tenir dans l'écran (zoom aux doigts possible) ; aucune note n'est jamais hors d'atteinte.
+  const k0 = l / 827;
+  const eEcran = Math.max(0, ((w - 8) / k0 - 827) / 2);
+  const e = Math.max(eEcran, etendueNotes());
+  const pxMax = Math.max(l, w - 8);
+  const pxVoulu = (l * (827 + 2 * e)) / 827;
+  const px = Math.floor(Math.min(pxMax, pxVoulu));
+  // pas réduite : étendue recalculée sur la largeur entière en px (le modèle garde exactement sa largeur l)
+  const eFinal = px >= pxVoulu - 1 ? Math.max(0, (px / k0 - 827) / 2) : e;
+  const eAvant = ETENDUE.e;
+  definirEtendue(eFinal);
+  notesUI.majHauteurPage();
   // F74 : largeur à 100 % ; la fiche zoomée (zoom-fiche.js) en garde le multiple.
-  zoomFiche.definirBase(l);
+  zoomFiche.definirBase(px);
+  if (Math.abs(ETENDUE.e - eAvant) > 0.01) { notesUI.apresRedimension(); placerBulle(); }
 }
-// F95 : « Affichage de la fiche » (Réglages) : 'largeur' (pleine largeur, par défaut) ou 'entiere' (fiche entière en
-// hauteur, comme avant la v1.21). Gardé sur cet appareil.
+// F96 : place que demandent les notes de la fiche affichée hors de la largeur imprimable (unités) ; ne diminue pas
+// tant qu'on reste sur la même fiche (la page ne change pas d'échelle sous le doigt).
+let etendueFiche = { id: null, e: 0 };
+function etendueNotes() {
+  const f = !recap ? ficheCourante() : null;
+  if (!f) { etendueFiche = { id: null, e: 0 }; return 0; }
+  const e = Math.max(0, ...(f.notes || []).map((n) => Math.max(BORDS_IMPRIMES.gauche - n.x, n.x + n.l - BORDS_IMPRIMES.droite)));
+  if (etendueFiche.id !== f.id) etendueFiche = { id: f.id, e: 0 };
+  etendueFiche.e = Math.max(etendueFiche.e, Math.ceil(e));
+  return etendueFiche.e;
+}
+// F95 : « Affichage de la fiche » (Réglages) : 'entiere' (fiche entière en hauteur, par défaut depuis la v1.22) ou
+// 'largeur' (pleine largeur). Gardé sur cet appareil. v1.22 (F96) : un appareil réglé sur « Pleine largeur » par la
+// v1.21 repasse UNE fois à « Fiche entière » ; ensuite, le réglage choisi est respecté.
 const CLE_AFFICHAGE = 'fsv-affichage-fiche';
-function affichageFiche() { try { return localStorage.getItem(CLE_AFFICHAGE) === 'entiere' ? 'entiere' : 'largeur'; } catch (_) { return 'largeur'; } }
+const CLE_AFFICHAGE_V122 = 'fsv-affichage-v122';
+function migrerAffichage() {
+  try {
+    if (localStorage.getItem(CLE_AFFICHAGE_V122)) return;
+    if (localStorage.getItem(CLE_AFFICHAGE) === 'largeur') localStorage.setItem(CLE_AFFICHAGE, 'entiere');
+    localStorage.setItem(CLE_AFFICHAGE_V122, '1');
+  } catch (_) { /* rien */ }
+}
+function affichageFiche() { try { return localStorage.getItem(CLE_AFFICHAGE) === 'largeur' ? 'largeur' : 'entiere'; } catch (_) { return 'entiere'; } }
 function choisirAffichageFiche(v) {
   try { localStorage.setItem(CLE_AFFICHAGE, v === 'entiere' ? 'entiere' : 'largeur'); } catch (_) { /* rien */ }
   zoomFiche.remettre();
@@ -506,6 +546,7 @@ async function appliquerTheme() {
   if (sombre.estSombre() !== s) return; // changé pendant la préparation : l'autre appel s'en charge
   $('fiche').querySelector(':scope > image').setAttribute('href', sombre.fondFiche());
   $('fond-page').setAttribute('fill', ec('#ffffff'));
+  $('fond-notes').setAttribute('fill', ec('#ffffff'));
   notesUI.apresTheme();
   zoomFiche.rafraichirNet();
   afficher();
@@ -2123,6 +2164,7 @@ async function demarrer() {
   majMargeHaut();
   window.addEventListener('resize', majMargeHaut);
   window.addEventListener('orientationchange', () => setTimeout(majMargeHaut, 300));
+  migrerAffichage(); // F96
   construireZones();
   installerPaxBase();
   installerMenu();
@@ -2133,7 +2175,7 @@ async function demarrer() {
     const b = $('retour-haut');
     const sc = $('scene').getBoundingClientRect();
     const r = $('fiche').getBoundingClientRect();
-    const basFiche = r.top + PAGE_H_U * (r.width / 827);
+    const basFiche = r.top + PAGE_H_U * (r.width / (827 + 2 * ETENDUE.e)); // F96
     const montrer = !recap && fiches.length > 0 && basFiche < sc.bottom - sc.height * 0.25; // ≥ ¼ d'écran vide sous la fiche
     if (b.hidden === montrer) b.hidden = !montrer;
     if (montrer) { const eb = $('etapes-bas'); const h = eb && !eb.hidden && eb.offsetHeight ? window.innerHeight - eb.getBoundingClientRect().top : 0; b.style.bottom = `${Math.round(h + 16)}px`; }
