@@ -124,5 +124,7 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   largeur, 1080 clair / sombre, téléphone 412, une note créée puis déplacée) ; captures `v123-*`.
 - `outils/nodew.sh tests/v124.test.cjs` : F98 (case MILAN : « as MILAN7L » → 7L, « as M75 » → 75, FDM « MILAN 3X »
   gagne, valeur tapée gardée au réimport, rien → vide).
+- `outils/nodew.sh tests/v125.test.cjs` : F98 avec un log fictif de structure ForeFlight (import et Actualiser Fiche,
+  « as MILAN7L » → 7L), cache hors ligne rempli avec « ?v=VERSION », F99 (Partager : téléchargement sur PC, partage sur iPad).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

@@ -465,3 +465,13 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - Même règle à l'import, au réimport d'un log et avec « Actualiser Fiche » (LOG) : un indicatif tapé à la main
   n'est plus jamais remplacé par celui du log.
 - Nouveau cache hors ligne.
+
+## v1.25 — 13 décembre 2026
+- Correction F98 (case MILAN vide avec un log « as Mnn ») : la lecture du log était bonne ; l'appli installée gardait
+  une ancienne copie de js/analyse.js. Le relais de cache du site garde chaque fichier jusqu'à 10 minutes : juste après
+  la livraison, le nouveau service worker a pu ranger l'ancien fichier dans son nouveau cache, et l'y garder. Désormais
+  chaque fichier est demandé avec « ?v=VERSION » (adresse neuve, jamais servie périmée) à l'installation.
+- Lecture du numéro de coque plus tolérante (majuscules, espace ou caractère invisible entre « M » et les chiffres).
+- F99 : « Partager » de la visionneuse : sur PC (Windows, Mac, Linux) ou si le partage échoue, le PDF est téléchargé
+  directement sous son nom ; iPad et téléphone : feuille de partage comme avant.
+- Nouveau cache hors ligne.

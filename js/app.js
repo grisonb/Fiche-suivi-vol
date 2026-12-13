@@ -1743,7 +1743,7 @@ async function reporterFdm(fdm, cibles = null, forcer = false, garderMainAuto = 
 
 // ---------- LOG et FDM : PDF d'origine dans la visionneuse ----------
 // F41 : « Partager » = feuille de partage du système avec le PDF d'origine (son nom de fichier d'origine) ;
-// sans partage de fichiers (certains PC) : téléchargement. Partage annulé : aucun message.
+// sans partage de fichiers, sur PC (F99) ou partage en échec : téléchargement. Partage annulé : aucun message.
 function telechargerOctets(octets, nom) {
   const url = URL.createObjectURL(new Blob([octets], { type: 'application/pdf' }));
   const a = document.createElement('a');
@@ -1751,9 +1751,16 @@ function telechargerOctets(octets, nom) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+// v1.25 (F99) : la feuille de partage seulement sur iPad, iPhone et téléphone (Android) ; sur PC (Windows, Mac, Linux)
+// elle peut s'ouvrir vide (« Essayez à nouveau ») : téléchargement direct. (iPadOS se présente comme un Mac : écran tactile.)
+function partageMobile(nav = navigator) {
+  if (nav.userAgentData && typeof nav.userAgentData.mobile === 'boolean' && nav.userAgentData.mobile) return true;
+  const ua = nav.userAgent || '';
+  return /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints || 0) > 1);
+}
 async function partagerOrigine(octets, nom) {
   const fichier = new File([octets], nom, { type: 'application/pdf' });
-  if (navigator.share && navigator.canShare && navigator.canShare({ files: [fichier] })) {
+  if (partageMobile() && navigator.share && navigator.canShare && navigator.canShare({ files: [fichier] })) {
     try { await navigator.share({ files: [fichier] }); return; } catch (e) {
       if (e && e.name === 'AbortError') return; // partage annulé : rien à dire
     }

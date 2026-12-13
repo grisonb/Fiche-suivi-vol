@@ -1,6 +1,6 @@
 // Service worker : met toute l'application en cache pour un fonctionnement hors ligne.
 // Changer VERSION à chaque livraison (même valeur que js/version.js).
-const VERSION = '1.24';
+const VERSION = '1.25';
 const CACHE = 'fiche-suivi-vol-v' + VERSION;
 const FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
@@ -12,8 +12,15 @@ const FICHIERS = [
   'icones/app-32.png', 'icones/app-180.png', 'icones/app-192.png', 'icones/app-512.png',
 ];
 
+// v1.25 : chaque fichier est demandé avec « ?v=VERSION » : le relais de cache du site (10 min par fichier) ne peut pas
+// servir une ancienne copie (en v1.24, un ancien js/analyse.js a pu entrer dans le nouveau cache). Rangé sous son
+// adresse normale (la recherche ignore « ?… »). Un fichier manquant fait échouer l'installation : l'ancienne version reste.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FICHIERS.map(async (f) => {
+    const r = await fetch(new Request(`${f}${f.includes('?') ? '&' : '?'}v=${VERSION}`, { cache: 'reload' }));
+    if (!r.ok) throw new Error(`${f} : ${r.status}`);
+    await c.put(f, r);
+  }))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
