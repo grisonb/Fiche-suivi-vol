@@ -1793,7 +1793,8 @@ async function actualiserAvecLog(f, octets) {
   if (champs.eta) f.etaManuelle = false;
   for (const k of CHAMPS_LOG) {
     if (!champs[k]) continue;
-    if (k === 'indicatif') { if (f.indicatifSource === 'fdm') continue; f.indicatifSource = 'log'; }
+    // F98 : l'indicatif de la FDM ou tapé à la main reste (priorité : main, FDM, log « as MILANxx », coque « as Mnn »)
+    if (k === 'indicatif') { if (f.indicatifSource === 'fdm' || (f.indicatifSource === 'main' && f.indicatif)) continue; f.indicatifSource = 'log'; }
     f[k] = champs[k];
   }
   for (const k of ['miniKg', 'miniCode']) if (defauts[k]) { f[k] = defauts[k]; f[`${k}Auto`] = true; }

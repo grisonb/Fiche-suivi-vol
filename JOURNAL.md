@@ -457,3 +457,11 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   rejoint celui de la zone des notes, sans bande grise.
 - Notes, positions, zoom, synchro inchangés. PDF inchangé (trait d'origine à sa place).
 - Nouveau cache hors ligne.
+
+## v1.24 — 13 décembre 2026
+- F98 : case MILAN : quand le log n'a pas d'indicatif mais un numéro de coque (« … in Q400… as M75 (…) »), la case
+  prend les chiffres après « M » (« 75 »). Priorité : valeur tapée à la main, puis indicatif des Observations de la
+  FDM, puis « as MILANxx » du log, puis numéro de coque « as Mnn ». Rien trouvé : case vide.
+- Même règle à l'import, au réimport d'un log et avec « Actualiser Fiche » (LOG) : un indicatif tapé à la main
+  n'est plus jamais remplacé par celui du log.
+- Nouveau cache hors ligne.

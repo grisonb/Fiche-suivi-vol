@@ -89,6 +89,9 @@ export function analyserLog(elements) {
 
   // Indicatif : « as MILANyy » → yy
   m = /\bas\s+MILAN\s*([A-Z0-9]+)/i.exec(tout);
+  // v1.24 (F98) : pas d'indicatif MILAN, mais le numéro de coque « as M75 » → « 75 » (dernier recours ; une valeur
+  // tapée à la main ou l'indicatif de la FDM restent prioritaires, comme pour l'indicatif du log)
+  if (!m) m = /\bas\s+M(\d+)\b/.exec(tout);
   if (m) c.indicatif = m[1].toUpperCase();
 
   // ETE → dixièmes d'heure
