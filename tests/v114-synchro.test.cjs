@@ -73,6 +73,9 @@ async function importer(pg, fichiers) {
 async function nouvelleJournee(pg) {
   if (await pg.isHidden('#menu')) await pg.tap('#btn-menu');
   await pg.tap('#btn-nouvelle');
+  // v1.18 (F85) : « Archiver la mission ? » d'abord (s'il y a des fiches) → Non
+  await pg.waitForSelector('#dlg-choix:not([hidden]), #dlg-confirmer:not([hidden])');
+  if (await pg.isVisible('#dlg-choix')) await pg.tap('#choix-boutons button[data-v="non"]');
   await pg.tap('#confirmer-oui');
   await pg.waitForTimeout(400);
 }

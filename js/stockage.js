@@ -9,15 +9,21 @@ const LOGS = 'logs';
 // enregistrement effacé par la synchro, gardée 7 jours pour pouvoir le récupérer (Réglages).
 const SAUVEGARDES = 'sauvegardes';
 export const SAUVEGARDE_JOURS = 7;
+// v1.18 (F85) : version 4 = magasins « archives » (missions archivées : fiches, FDM, documents… en JSON) et
+// « archives-pdf » (leurs PDF, partagés entre archives, clé = empreinte SHA-256). Jamais synchronisés.
+const ARCHIVES = 'archives';
+const ARCHIVES_PDF = 'archives-pdf';
 
 function ouvrir() {
   return new Promise((ok, ko) => {
-    const r = indexedDB.open(BASE, 3);
+    const r = indexedDB.open(BASE, 4);
     r.onupgradeneeded = () => {
       const db = r.result;
       if (!db.objectStoreNames.contains(MAGASIN)) db.createObjectStore(MAGASIN, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(LOGS)) db.createObjectStore(LOGS, { keyPath: 'cle' });
       if (!db.objectStoreNames.contains(SAUVEGARDES)) db.createObjectStore(SAUVEGARDES, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(ARCHIVES)) db.createObjectStore(ARCHIVES, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(ARCHIVES_PDF)) db.createObjectStore(ARCHIVES_PDF, { keyPath: 'cle' });
     };
     r.onsuccess = () => ok(r.result);
     r.onerror = () => ko(r.error);
@@ -88,4 +94,25 @@ export const supprimerLog = (cle) => transaction('readwrite', (s) => s.delete(cl
 export async function nettoyerLogs() {
   const utiles = new Set([...(await toutesLesFiches()), ...(await sauvegardes()).map((x) => x.fiche)].map((f) => f && f.log).filter(Boolean));
   for (const c of await clesLogs()) if (!utiles.has(c)) await supprimerLog(c);
+}
+
+// ---------- v1.18 (F85) : missions archivées ----------
+// Archive = { id, nom, creeLe, taille, etapes, enregs: [fiches et documents tels quels], pdfs: [clés] }.
+export const archives = () => transaction('readonly', (s) => s.getAll(), ARCHIVES);
+export const lireArchive = (id) => transaction('readonly', (s) => s.get(id), ARCHIVES);
+export const lirePdfArchive = (cle) => transaction('readonly', (s) => s.get(cle), ARCHIVES_PDF);
+// Enregistre l'archive et ses PDF (déjà là : gardés tels quels) en une seule transaction.
+export const enregistrerArchive = (a, pdfs) => transaction('readwrite', ([sa, sp]) => {
+  for (const p of pdfs) {
+    const q = sp.get(p.cle);
+    q.onsuccess = () => { if (!q.result) sp.put({ cle: p.cle, octets: p.octets, taille: p.octets.byteLength, nom: p.nom || '' }); };
+  }
+  sa.put(a);
+}, [ARCHIVES, ARCHIVES_PDF]);
+// Supprime l'archive, puis les PDF qu'aucune autre archive n'utilise.
+export async function supprimerArchive(id) {
+  await transaction('readwrite', (s) => s.delete(id), ARCHIVES);
+  const utiles = new Set((await archives()).flatMap((a) => a.pdfs || []));
+  const cles = await transaction('readonly', (s) => s.getAllKeys(), ARCHIVES_PDF);
+  for (const c of cles) if (!utiles.has(c)) await transaction('readwrite', (s) => s.delete(c), ARCHIVES_PDF);
 }

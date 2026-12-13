@@ -1,0 +1,3 @@
+Table des terrains (ressources/terrains.txt) : codes OACI et coordonnées (millièmes de degré).
+Source : OurAirports, domaine public : https://github.com/davidmegginson/ourairports-data
+Tirée de la même table que l'appli Carnet de vol (outils/generer-terrains.py), pour des calculs de nuit identiques.

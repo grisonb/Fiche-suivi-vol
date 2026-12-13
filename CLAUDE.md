@@ -103,5 +103,9 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - `outils/nodew.sh tests/v117.test.cjs` : F74 (zoom de la fiche : vrais gestes tactiles Chromium mobile, pointer à
   deux doigts WebKit ; case, note, déplacement de note à 250 %), F75, F76 (mesure des H écran et PDF), visionneuse,
   Carnet, PDF ; captures `v117-*`.
+- `outils/nodew.sh tests/v118.test.cjs` : F77 (doigt fantôme), F78, F79, F80, F81, F82 (Récapitulatif de nuit), F83,
+  F84 (sombre en direct, PDF clair), F85 (archiver, effacer, rouvrir, reprendre, exporter, réimporter), F86 + Carnet,
+  PDF ; captures `v118-*` (téléphone 360 px et iPad paysage, clair et sombre). Terrains fictifs servis par le test.
+- `CARNET_DIR="<dossier du Carnet>" node tests/v118-nuit.test.mjs` : règle de nuit comparée au code du Carnet (LU seulement).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

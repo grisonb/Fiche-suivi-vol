@@ -52,17 +52,25 @@
         <label class="menu-choix" for="choix-fichiers" id="menu-importer" role="menuitem"><span class="menu-icone menu-icone-import"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="3.5" width="15" height="17" rx="1.5"/><path d="M12 7.5v8M8.5 12.5 12 16l3.5-3.5"/></g></svg></span><span class="menu-libelle">Import. PDF</span></label>
         <button id="btn-carnet" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-carnet"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M8 3.5v17M11 8h5M11 11.5h5M11 15h5"/></g></svg></span><span class="menu-libelle">Carnet de vol</span></button>
         <button id="btn-pdf" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-pdf"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V4h10v5"/><rect x="3.5" y="9" width="17" height="7" rx="1.5"/><path d="M7 13.5h10V20H7z"/></g></svg></span><span class="menu-libelle">PDF à imprimer</span></button>
+        <button id="btn-archiver" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-archives"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="4.5" rx="1"/><path d="M5 8.5v10c0 .8.7 1.5 1.5 1.5h11c.8 0 1.5-.7 1.5-1.5v-10"/><path d="M10 12.5h4"/></g></svg></span><span class="menu-libelle">Archiver la mission</span></button>
+        <button id="btn-archives" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-archives"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h5"/></g></svg></span><span class="menu-libelle">Missions archivées</span></button>
         <button id="btn-reglages" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-reglages"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.5"/></g></svg></span><span class="menu-libelle">Réglages</span></button>
         <button id="btn-nouvelle" class="menu-choix danger menu-nouvelle" type="button" role="menuitem"><span class="menu-icone menu-icone-nouvelle"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M18.5 3.5v4h-4"/></g></svg></span><span class="menu-libelle">Nouvelle journée</span></button>
       </div>
     </div>
-    <input id="choix-fichiers" type="file" accept="application/pdf,.pdf" multiple hidden>
+    <input id="choix-fichiers" type="file" accept="application/pdf,.pdf,application/json,.json" multiple hidden>
+    <input id="choix-mission" type="file" accept="application/json,.json" hidden>
   </nav>
 
+  <div id="bandeau-consultation" class="bandeau-consultation" hidden>
+    <span class="consultation-texte"><b>Mission archivée</b> · lecture seule<br><span id="consultation-nom"></span></span>
+    <button id="consultation-reprendre" class="bouton principal" type="button">Reprendre</button>
+    <button id="consultation-fermer" class="bouton bouton-fermer" type="button">Fermer</button>
+  </div>
   <main id="scene" class="scene">
     <div id="page" class="page">
       <svg id="fiche" class="fiche" viewBox="0 0 827 1169.6" xmlns="http://www.w3.org/2000/svg">
-        <rect x="0" y="0" width="827" height="1169.6" fill="#ffffff"/>
+        <rect id="fond-page" x="0" y="0" width="827" height="1169.6" fill="#ffffff"/>
         <image href="img/fond-fiche.png" x="0" y="0" width="827" height="630"/>
         <line class="limite-notes" x1="0" y1="1150" x2="827" y2="1150"/>
         <g id="calque-formes"></g>
@@ -86,6 +94,8 @@
     </div>
   </main>
   <!-- v1.14 (F59) : boutons d'étapes en bas (téléphone seulement) -->
+  <!-- v1.18 (F86) : retour en haut de la fiche (visible seulement sous la fiche) -->
+  <button id="retour-haut" class="retour-haut" type="button" aria-label="Retour en haut de la fiche" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 14l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <nav id="etapes-bas" class="etapes-bas" hidden aria-label="Étapes">
     <div id="etapes-bas-liste" class="etapes-bas-liste"></div>
   </nav>
@@ -101,6 +111,9 @@
       <button id="style-souligne" class="bouton style" type="button"><u>S</u></button>
     </div>
     <div id="barre-note-selection" class="groupe">
+      <!-- v1.18 (F78) : Annuler / Rétablir (flèches dessinées) sur la note en cours -->
+      <button id="note-annuler" class="bouton icone-note" type="button" aria-label="Annuler" title="Annuler" disabled><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 7 4 12l5 5M4.5 12H14a6 6 0 0 1 0 12h-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/></svg></button>
+      <button id="note-retablir" class="bouton icone-note" type="button" aria-label="Rétablir" title="Rétablir" disabled><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m15 7 5 5-5 5M19.5 12H10a6 6 0 0 0 0 12h2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/></svg></button>
       <button id="note-copier" class="bouton" type="button">Copier</button>
       <button id="note-coller" class="bouton" type="button">Coller</button>
       <button id="note-supprimer" class="bouton danger" type="button">Supprimer</button>
@@ -236,6 +249,19 @@
       </div>
     </div>
   </div>
+  <div id="dlg-archives" class="fond-dialogue" hidden>
+    <div class="dialogue dialogue-archives" role="dialog" aria-modal="true" aria-labelledby="archives-titre">
+      <h2 id="archives-titre">Missions archivées</h2>
+      <ul id="archives-liste" class="archives-liste"></ul>
+      <p id="archives-vide" class="aide" hidden>Aucune mission archivée. ☰ « Archiver la mission » garde toute la mission en cours (fiches, notes, documents).</p>
+      <p id="archives-espace" class="aide"></p>
+      <div class="boutons">
+        <label for="choix-mission" class="bouton" id="archives-importer">Importer une mission</label>
+        <button type="button" id="archives-fermer" class="bouton bouton-fermer">Fermer</button>
+      </div>
+    </div>
+  </div>
+
   <div id="dlg-divers" class="fond-dialogue" hidden>
     <div class="dialogue dialogue-divers" role="dialog" aria-modal="true" aria-labelledby="divers-titre">
       <h2 id="divers-titre">DIVERS</h2>

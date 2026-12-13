@@ -594,3 +594,180 @@ body:not(.en-recap) .scene { touch-action: none; }
   position: fixed; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none;
   background: rgba(20, 23, 31, .78); color: #fff; font-size: 14px; font-weight: 700; padding: 4px 10px; border-radius: 12px;
 }
+
+/* ---------- v1.18 ---------- */
+/* F83 : heures du Récapitulatif plus grosses que les OACI, tiret serré ; jamais sur les pastilles (réduites par l'appli). */
+.recap-heures { font-size: 27px; font-weight: 800; white-space: nowrap; overflow: hidden; letter-spacing: -0.2px; }
+@media (max-width: 620px) { .recap-heures { font-size: 23px; } }
+/* F82 : nuit (Récapitulatif seulement) : pastilles violet foncé « lune + temps de nuit » et « atterrissage de nuit » */
+.recap-jour-bloc { margin: 14px 2px 8px; }
+.recap-jour-bloc:first-child { margin-top: 4px; }
+.recap-jour-bloc .recap-jour { margin: 0; }
+.recap-jour-nuit, .recap-total-nuit { display: flex; align-items: center; gap: 18px; margin-top: 6px; font-size: 15px; color: #4a5060; }
+.recap-att, .recap-nuit-jour { display: inline-flex; align-items: center; gap: 6px; white-space: pre; }
+.recap-jour-nuit .recap-nuit-jour { margin-left: 22px; }
+.recap-jour-nuit .picto, .recap-total-nuit .picto { width: 18px; height: 18px; flex: none; }
+.recap-nuit-jour .picto { color: #f2c94c; }
+.recap-pastilles { flex: none; display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
+.recap-pastille { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: #2a2459; color: #fff; font-weight: 800; font-size: 15px; line-height: 1.2; }
+.recap-pastille .picto { width: 16px; height: 16px; flex: none; }
+.recap-pastille.lune .picto { color: #f2c94c; }
+.recap-pastille.att-nuit { font-size: 13px; font-weight: 700; }
+.recap-inconnu { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid #9aa1b1; color: #6b7280; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+.recap-total { display: block; }
+.recap-total-ligne { display: flex; align-items: center; justify-content: space-between; }
+.recap-total-nuit { justify-content: space-between; color: #fff; font-size: 15px; font-weight: 700; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.25); }
+.recap-total-nuit .recap-nuit-jour .picto { color: #f2c94c; }
+@media (max-width: 620px) {
+  .recap-pastille { padding: 3px 7px; font-size: 14px; }
+  .recap-carte { gap: 7px; }
+  .recap-jour-nuit { gap: 12px; font-size: 14px; }
+}
+/* F78 : flèches Annuler / Rétablir de la barre des notes ; bandeau « Note supprimée · Annuler » */
+.bouton.icone-note { padding: 0 10px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.bouton.icone-note:disabled { opacity: .35; }
+.bandeau-annuler { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 60;
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-radius: 12px; background: #1f2433; color: #fff; font-size: 16px; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.bandeau-annuler[hidden] { display: none; }
+.bandeau-annuler .point { opacity: .6; }
+.bandeau-bouton { border: 0; background: transparent; color: #8fb3ff; font-weight: 800; font-size: 16px; padding: 6px 8px; font-family: inherit; }
+/* F86 : flèche ronde discrète « retour en haut » (au-dessus des boutons d'étapes sur téléphone) */
+.retour-haut { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: 16px; z-index: 25; width: 46px; height: 46px; border-radius: 50%;
+  border: 1.5px solid rgba(11, 42, 138, .35); background: rgba(255, 255, 255, .92); color: var(--bleu); box-shadow: 0 2px 10px rgba(0,0,0,.18);
+  display: flex; align-items: center; justify-content: center; padding: 0; }
+.retour-haut[hidden] { display: none; }
+
+/* ---------- v1.18 (F84) : mode sombre automatique (classe « sombre » posée par l'appli selon l'appareil) ----------
+   La fiche (SVG) et les notes sont recolorées par l'appli (js/sombre.js) ; ici : l'interface. Le PDF ne change jamais. */
+body.sombre { --fond: #14161c; --bleu: #a0b8ff; --rouge: #ff6b6b; --orange: #ff9f2e; color: #e3e6ee; color-scheme: dark; }
+body.sombre .navigation { border-bottom-color: #2b2f3a; }
+body.sombre .version { color: #9aa1b3; }
+body.sombre .bouton { background: #1c1f27; border-color: #444b5c; color: #c9d6ff; }
+body.sombre .bouton.principal { background: #2f5be0; border-color: #2f5be0; color: #fff; }
+body.sombre .bouton.danger { color: #ff7b7b; }
+body.sombre .dialogue .bouton.danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+/* boutons colorés : fond sombre, bord et texte de leur couleur (éclaircie) */
+body.sombre .navigation .bouton-log { color: #9fb6ff; border-color: #5d78d6; background: #1a2140; }
+body.sombre .navigation .bouton-fdm { color: #6fd6cf; border-color: #2a9d95; background: #10292a; }
+body.sombre .navigation .bouton-crew, body.sombre .navigation .bouton-import { color: #7fdc9b; border-color: #2f9b55; background: #12271a; }
+body.sombre .navigation .bouton-flyops { color: #f28cc2; border-color: #c2408a; background: #2c1424; }
+body.sombre .navigation .bouton-fuel, body.sombre .bouton.bouton-fuel { color: #f0d36a; border-color: #b39320; background: #2a2510; }
+body.sombre .navigation .bouton-gendec { color: #ffad6b; border-color: #c9661a; background: #2c1c10; }
+body.sombre .navigation .bouton-wb { color: #c2adff; border-color: #7d5fd6; background: #1f1836; }
+body.sombre .navigation .bouton-divers { color: #c3c8d4; border-color: #6b7180; background: #1e2128; }
+body.sombre .navigation .bouton-carnet { color: #d6a8ff; border-color: #8a4fc4; background: #241634; }
+body.sombre .navigation .corbeille, body.sombre .bouton-fermer, body.sombre .bouton.bouton-fermer, body.sombre .fuel-split-close-btn.bouton-fermer,
+body.sombre .bouton.bouton-fiche { color: #ff7b7b; border-color: #c43a3a; background: #2e1515; }
+body.sombre .bouton.bouton-saisie { color: #ffac63; border-color: #c26a1c; background: #2c1c0e; }
+body.sombre .voyant-synchro::after { box-shadow: 0 0 0 2px #14161c; }
+body.sombre .menu { background: #1c1f27; border-color: #3a404e; }
+body.sombre .menu .menu-choix { color: #e3e6ee; border-bottom-color: #2b2f3a; }
+body.sombre .menu .menu-choix:active, body.sombre .menu-choix:active { background: #262a35; }
+body.sombre .menu-icone-import { color: #7fdc9b; background: #12271a; }
+body.sombre .menu-icone-carnet { color: #d6a8ff; background: #241634; }
+body.sombre .menu-icone-pdf { color: #9fb6ff; background: #1a2140; }
+body.sombre .menu-icone-reglages { color: #c3c8d4; background: #262a35; }
+body.sombre .menu-nouvelle { background: #2e1515; border-color: #c43a3a; color: #ff7b7b; }
+body.sombre .menu-icone-nouvelle { color: #ff7b7b; }
+body.sombre .message { background: #1f2330; border-color: #3a404e; color: #e3e6ee; }
+body.sombre .message.alerte { background: #2c2210; color: #ffcf8a; }
+body.sombre .message.erreur { background: #2e1515; color: #ffb3b3; }
+body.sombre .page { background: #1f1f1f; box-shadow: 0 1px 8px rgba(0,0,0,.6); }
+body.sombre .vide { color: #b6bccb; }
+body.sombre .fond-dialogue { background: rgba(0, 0, 0, .55); }
+body.sombre .dialogue { background: #1c1f27; color: #e3e6ee; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+body.sombre .saisie, body.sombre .champ { background: #11131a; color: #e3e6ee; border-color: #444b5c; }
+body.sombre .bouton-plus { background: #1a2140; color: #c9d6ff; border-color: #5d78d6; }
+body.sombre .aide, body.sombre .sous-titre, body.sombre .missions-etat, body.sombre .choix-avis, body.sombre .recuperer-date { color: #9aa1b3; }
+body.sombre .choix { border-color: #444b5c; }
+body.sombre .choix button { background: #1c1f27; color: #c9d6ff; }
+body.sombre .choix button.actif { background: #2f5be0; color: #fff; }
+body.sombre .choix-liste { background: #232733; color: #c9d6ff; }
+body.sombre .missions-liste { background: #11131a; border-color: #3a404e; }
+body.sombre .missions-liste button { background: transparent; color: #e3e6ee; border-bottom-color: #2b2f3a; }
+body.sombre .missions-liste button.actif { background: #1a2140; }
+body.sombre .carnet-etat.ok, body.sombre .marque-carnet, body.sombre .resultat-test.ok { color: #7fdc9b; }
+body.sombre .carnet-etat.alerte, body.sombre .resultat-test.alerte { color: #ffcf8a; }
+body.sombre .divers-liste li { border-bottom-color: #2b2f3a; }
+body.sombre .divers-ouvrir, body.sombre .recuperer-titre { color: #e3e6ee; }
+body.sombre .divers-ouvrir:active { background: #262a35; }
+body.sombre .bouton-recuperer { color: #c3c8d4; border-color: #6b7180; background: #1e2128; }
+/* fenêtre du carburant (G / D / Total) */
+body.sombre .fuel-split-modal-content { background: #1c1f27; border-color: #3a404e; color: #e3e6ee; }
+body.sombre .fuel-split-field, body.sombre .fuel-split-total-field { color: #c9d6ff; }
+body.sombre .fuel-split-field input, body.sombre .fuel-split-total-field input { background: #11131a; color: #e3e6ee; border-color: #444b5c; }
+body.sombre .fuel-split-total-field { background: #18213a; border-color: #5d78d6; }
+body.sombre .fuel-split-total-field span, body.sombre .fuel-split-titre { color: #9fc7ff; }
+body.sombre #fuel-split-clear-btn { background: #2e1515; color: #ff7b7b; border-color: #c43a3a; }
+body.sombre #fuel-split-cancel-btn { background: #262a35; color: #e3e6ee; border-color: #444b5c; }
+body.sombre .fuel-split-close-btn { background: #262a35; color: #c3c8d4; border-color: #444b5c; }
+/* barre des notes, éditeur, poignée */
+body.sombre .barre-note { background: #1c1f27; border-top-color: #3a404e; }
+body.sombre .barre-note .bouton.style.actif { background: #1a2140; border-color: #5d78d6; }
+body.sombre .pastille { border-color: #1c1f27; box-shadow: 0 0 0 1px #6b7180; }
+body.sombre .pastille.actif { box-shadow: 0 0 0 3px #7fa0ff; }
+body.sombre .style-taille { color: #e3e6ee; }
+body.sombre .editeur-note { caret-color: #e3e6ee; }
+body.sombre .poignee-note.deplacer::before { background: rgba(127, 160, 255, .6); border-color: #1f1f1f; }
+body.sombre .fiche .zone:active { fill: rgba(160, 184, 255, .15); }
+body.sombre .fiche .manquant { fill: rgba(255, 159, 46, .12); }
+/* visionneuse : fond sombre autour des pages, pages inchangées */
+body.sombre .visionneuse { background: #0e1014; }
+body.sombre .visionneuse-barre { background: #1c1f27; border-bottom-color: #2b2f3a; }
+body.sombre .visionneuse-info { color: #9aa1b3; }
+/* Récapitulatif */
+body.sombre .recap-carte { background: #1c1f27; border-color: #2f3442; box-shadow: none; }
+body.sombre .recap-carte:active { background: #232733; }
+body.sombre .recap-num { background: #1a2140; color: #a0b8ff; }
+body.sombre .recap-route { color: #eef1f7; }
+body.sombre .recap-heures { color: #d4d8e2; }
+body.sombre .recap-heures.non-saisi, body.sombre .recap-dixiemes.non-saisi { color: #7c8394; }
+body.sombre .recap-dixiemes { background: #3a3510; border-color: #8f7d1c; color: #fff3a6; }
+body.sombre .recap-dixiemes.non-saisi { background: #1e2128; border-color: #3a404e; }
+body.sombre .recap-jour-total, body.sombre .recap-total { background: #22346f; color: #fff; }
+body.sombre .recap-jour-nom { color: #a0b8ff; }
+body.sombre .recap-jour-nuit { color: #b6bccb; }
+body.sombre .recap-pastille { background: #3a3180; }
+body.sombre .recap-inconnu { border-color: #6b7180; color: #9aa1b3; }
+/* boutons d'étapes du bas (téléphone) */
+body.sombre .etapes-bas:not([hidden]) { background: #1a1d24; border-top-color: #2b2f3a; }
+body.sombre .etapes-jour { --clair: #1e2230; }
+body.sombre .etape-bas { color: #e3e6ee; }
+body.sombre .etapes-jour-titre { filter: brightness(1.6); }
+body.sombre .etape-bas { border-color: color-mix(in srgb, var(--c) 70%, #fff); }
+body.sombre .etape-bas.courante { background: var(--c); color: #fff; }
+/* flèche retour en haut, bandeau */
+body.sombre .retour-haut { background: rgba(28, 31, 39, .92); border-color: #5d78d6; color: #c9d6ff; }
+body.sombre .bandeau-annuler { background: #2a2f3d; }
+body.sombre .zoom-fiche-info { background: rgba(60, 66, 82, .85); }
+body.sombre .fuel-split-modal-content h3 { color: #9fc7ff; }
+
+/* ---------- v1.18 (F85) : missions archivées ---------- */
+.menu-icone-archives { color: #7a5200; background: #fbeccd; }
+body.sombre .menu-icone-archives { color: #f0c46a; background: #2c2210; }
+.dialogue-archives { width: min(94vw, 560px); }
+.archives-liste { list-style: none; margin: 0 0 8px; padding: 0; max-height: 55vh; overflow-y: auto; }
+.archives-liste li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #e4e7ee; padding: 4px 0; }
+.archive-ouvrir { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  background: transparent; border: 0; padding: 8px 4px; font: inherit; color: #1d2333; cursor: pointer; }
+.archive-ouvrir:active { background: #f2f5fb; }
+.archive-nom { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.archive-info { font-size: 13px; color: #5b6378; }
+.archive-exporter { min-height: 40px; font-size: 14px; padding: 6px 10px; }
+.archive-supprimer { flex: none; width: 40px; height: 40px; border: 1px solid #e00000; border-radius: 10px; background: #ffe8e8; color: #e00000; font-size: 18px; cursor: pointer; }
+#archives-importer { color: #16803d; border-color: #16803d; background: #dcf5e4; }
+.bandeau-consultation { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #fbeccd; border-bottom: 2px solid #c48a00; color: #4a3200; font-size: 14px; flex: none; }
+.bandeau-consultation[hidden] { display: none; }
+.consultation-texte { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bandeau-consultation .bouton { min-height: 40px; padding: 6px 12px; font-size: 15px; }
+/* lecture seule : rien de ce qui modifie la mission */
+body.consultation #calque-zones, body.consultation #calque-poignees { pointer-events: none; }
+body.consultation .corbeille, body.consultation #menu-importer, body.consultation #btn-carnet, body.consultation #btn-archiver,
+body.consultation #btn-nouvelle, body.consultation #vis-actualiser { display: none !important; }
+body.sombre .archives-liste li { border-bottom-color: #2b2f3a; }
+body.sombre .archive-ouvrir { color: #e3e6ee; }
+body.sombre .archive-ouvrir:active { background: #262a35; }
+body.sombre .archive-info { color: #9aa1b3; }
+body.sombre .archive-supprimer { background: #2e1515; border-color: #c43a3a; color: #ff7b7b; }
+body.sombre #archives-importer { color: #7fdc9b; border-color: #2f9b55; background: #12271a; }
+body.sombre .bandeau-consultation { background: #2c2210; border-bottom-color: #8f6a10; color: #ffdf9a; }

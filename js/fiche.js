@@ -11,7 +11,10 @@ export const PAGE_H_U = PAGE_H / S; // hauteur de la page en unités 827 (≈ 11
 
 // Zone de la fiche (moitié haute) = image de fond ; zone des notes en dessous.
 export const ZONE_ECRAN = { l: 827, h: 630 };
-export const ZONE_NOTES = { gauche: 10, droite: 817, haut: 632, bas: 1150 };
+// v1.18 (F86) : la zone des notes n'a plus de limite vers le bas (la page s'allonge à l'écran) ; l'impression ne garde
+// que ce qui tient au-dessus du bas imprimable.
+export const BAS_IMPRIMABLE = 1150;
+export const ZONE_NOTES = { gauche: 10, droite: 817, haut: 632, bas: 1e6 };
 
 // Styles de texte.
 export const BLEU = '#0b2a8a';
@@ -30,6 +33,7 @@ const STYLE = {
   // v1.17 (F75) : estimation de l'arrivée bloc : même écriture que l'heure réelle (Patrick Hand), sans faux gras, et
   // amincie par un liseré couleur du fond (jaune) de 0,6 pt posé par-dessus le contour des chiffres.
   estimation: { police: 'ph', couleur: BLEU, aminci: 0.6, fond: '#ffff00' },
+  estimationVert: { police: 'ph', couleur: BLEU, aminci: 0.6, fond: '#bbe33d' }, // v1.18 (F80) : case verte
 };
 
 // ---------- v1.10 ----------
@@ -181,6 +185,14 @@ export function arriveePrevue(heure, t) {
 }
 // F71 : estimation de l'arrivée bloc (case jaune de droite) : départ bloc + temps prévu, tant que l'arrivée réelle
 // n'est pas tapée. Jamais gardée dans la fiche : calculée pour l'affichage et l'impression seulement.
+// v1.18 (F80) : prévision du carburant à l'arrivée (case verte de droite) : carburant départ tapé − carburant d'étape
+// prévu (ovale violet), roulage non retiré ; tant que le vrai carburant d'arrivée n'est pas tapé. Ne compte jamais
+// (ni conso, ni Δ, ni Carnet, ni synchro) : seulement dessinée.
+export const previsionFuelArr = (f) => {
+  if (!f || f.fuelArr || !/^\d+$/.test(f.fuelDep || '') || !/^\d+$/.test(f.conso || '')) return '';
+  const r = +f.fuelDep - +f.conso;
+  return r >= 0 ? String(r) : '';
+};
 export const estimationArrivee = (f) => (f && f.blocDep && !f.blocArr ? arriveePrevue(f.blocDep, f.tempsVol) : '');
 
 // Minutes → dixièmes d'heure, arrondi SUPÉRIEUR (1h18 → 1.3 ; 1h12 → 1.2).
@@ -297,7 +309,8 @@ function placementDelta(d) {
   const lx = largeur(t, 'hb', DELTA.taille) / S;
   const total = lt + esp + lx;
   const xTriangle = DELTA.x - total / 2;
-  return { t, xTriangle, xTexte: xTriangle + lt + esp, couleur: d < 0 ? ROUGE : BLEU };
+  // v1.18 (F81) : consommé moins que prévu (Δ négatif) ou autant = bleu ; consommé plus (Δ positif) = rouge
+  return { t, xTriangle, xTexte: xTriangle + lt + esp, couleur: d > 0 ? ROUGE : BLEU };
 }
 
 // « 40+250 » → « 40 + 250 = 290 kg » ; « 250 » → « 250 kg ».
@@ -413,6 +426,7 @@ export function textesFiche(f) {
   pose('fuelDep', f.fuelDep, 276, 514, 30, 'd', STYLE.main);
   pose('consoReelle', c.consoReelle, 432, 514, 30, 'd', STYLE.main);
   pose('fuelArr', f.fuelArr, 591, 514, 30, 'd', STYLE.main);
+  pose('fuelArrPrev', previsionFuelArr(f), 591, 514, 30, 'd', STYLE.estimationVert); // F80 : même place, écriture fine
   return out;
 }
 

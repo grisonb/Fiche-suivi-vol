@@ -50,7 +50,34 @@ function appliquerLargeur() {
   if (p.style.width !== l) { p.style.width = l; ctx.apresRedimension(); }
   document.body.classList.toggle('fiche-zoomee', Z > 1.001);
   p.dataset.zoom = String(Math.round(Z * 100));
-  if (Z <= 1.001) retirerTuile(); else planifierNet();
+  if (Z <= 1.001) { retirerTuile(); etatNormal(); } else planifierNet();
+}
+
+// v1.18 (F77) : garde-fou : dès que le zoom est à 100 % ou moins (quelle qu'en soit la cause), la fiche revient à son
+// état normal : à sa place (ni transformation, ni décalage horizontal), sans badge, un doigt = défilement habituel.
+function etatNormal() {
+  Z = 1;
+  const p = page();
+  if (!geste || geste.type !== 'deux') p.style.transform = '';
+  p.style.maxWidth = '';
+  scene().scrollLeft = 0;
+  document.body.classList.remove('fiche-zoomee');
+  afficherInfo(false);
+}
+
+// v1.18 (F77) : geste abandonné (doigt « fantôme », appli en arrière-plan, collage…) : un pincement en cours est
+// terminé proprement, la liste des doigts est vidée.
+function oublierDoigts() {
+  if (geste && geste.type === 'deux') {
+    const g = geste;
+    geste = null;
+    page().style.transform = '';
+    appliquerLargeur();
+    if (Z > 1.001) recaler(g.ux, g.uy, g.mx, g.my);
+  }
+  geste = null;
+  doigts.clear();
+  if (Z <= 1.001) etatNormal();
 }
 
 // Retour à 100 % (changement d'étape, Récapitulatif).
@@ -105,6 +132,9 @@ function surDown(e) {
   if (e.pointerType === 'mouse') return; // souris : défilement et clics habituels
   if (e.target.closest && e.target.closest('.poignee-note')) return; // déplacement d'une note : géré par les notes
   arreterElan();
+  // F77 : un doigt « principal » ouvre un NOUVEAU toucher : aucun autre doigt n'est posé. Un doigt resté dans la liste
+  // est un fantôme (sa fin n'est jamais arrivée : note redessinée par un collage, menu Copier / Coller d'iOS…).
+  if (e.isPrimary && doigts.size) oublierDoigts();
   doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (doigts.size === 2) {
     if (ctx.occupe()) return; // une note est en train de bouger : pas de zoom
@@ -138,7 +168,7 @@ function surMove(e) {
     page().style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
     geste.s = s; geste.mx = mx; geste.my = my;
     Z = Zn;
-    afficherInfo(true);
+    if (Zn > 1.001 || geste.Z0 > 1.001) afficherInfo(true); // F77 : jamais de badge « 100 % » sans zoom
     pinceDepuis = Date.now();
     return;
   }
@@ -166,9 +196,10 @@ function surUp(e) {
     if (doigts.size >= 2) return;
     const g = geste;
     // fin du pincement : largeur au nouveau zoom, transformation retirée, même point sous les doigts
+    geste = null;
     page().style.transform = '';
     appliquerLargeur();
-    recaler(g.ux, g.uy, g.mx, g.my);
+    if (Z > 1.001) recaler(g.ux, g.uy, g.mx, g.my); // à 100 % : état normal (garde-fou), pas de recalage
     absorbe = Date.now() + 400;
     if (doigts.size === 1) { // un doigt reste : il continue à déplacer la fiche
       const [[id, p]] = [...doigts];
@@ -233,6 +264,8 @@ function poserTuile(cible, t) {
   im.setAttribute('preserveAspectRatio', 'none');
   return im;
 }
+// F84 : thème changé : la partie nette est redessinée dans les nouvelles couleurs.
+export function rafraichirNet() { retirerTuile(); if (Z > 1.001) planifierNet(50); }
 // Après chaque nouveau dessin de la fiche : la tuile est remise dans les morceaux du modèle recopiés (F33, F76).
 export function apresDessin() {
   if (!tuile) return;
@@ -276,6 +309,14 @@ export function installerZoomFiche(o) {
   s.addEventListener('pointermove', surMove);
   window.addEventListener('pointerup', surUp); // (sur window : un doigt levé n'est jamais oublié)
   window.addEventListener('pointercancel', surUp);
+  // F77 : plus aucun doigt sur l'écran (événements touch, fiables même quand iOS garde la fin d'un pointer) ;
+  // appli en arrière-plan, collage dans une note : les doigts suivis sont oubliés.
+  const finTouchers = (e) => { if (!e.touches || e.touches.length === 0) { if (doigts.size) oublierDoigts(); } };
+  document.addEventListener('touchend', finTouchers, true);
+  document.addEventListener('touchcancel', finTouchers, true);
+  document.addEventListener('paste', () => oublierDoigts(), true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) oublierDoigts(); });
+  window.addEventListener('blur', () => oublierDoigts());
   // Le « click » qui suit un glissé ou un pincement n'ouvre rien (case à taper).
   s.addEventListener('click', (e) => { if (Date.now() < absorbe) { absorbe = 0; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   s.addEventListener('scroll', () => { if (Z > 1.001 && !geste) planifierNet(250); }, { passive: true });
@@ -288,3 +329,5 @@ export function installerZoomFiche(o) {
     zoomer(Z * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
   }, { passive: false });
 }
+// Pour les tests : doigts suivis, geste en cours, zoom.
+export const _etat = () => ({ doigts: [...doigts.keys()], geste: geste && geste.type, Z });

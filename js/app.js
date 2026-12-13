@@ -1,7 +1,7 @@
 // Fiche Suivi Vol — application principale. Tout se passe dans le navigateur.
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
-import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, ZONES_CALCULEES, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -15,6 +15,9 @@ import { ouvrirVisionneuse, installerVisionneuse, fermerVisionneuse, estOuverte 
 import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm } from './fdm.js';
 import { installerRetour } from './retour.js';
 import * as zoomFiche from './zoom-fiche.js';
+import * as sombre from './sombre.js';
+import * as archives from './archives.js';
+import { chargerTerrains, terrainsPrets, nuitEtape, texteNuit } from './nuit.js';
 import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure, lirePagesVol, idPageVol, lireWb, idWb } from './documents.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,7 +31,8 @@ let pagesVol = []; // v1.13 (F49, F51) : pages de GENDEC (type « gendec ») et 
 let wbs = []; // v1.15 (F66) : feuilles W&B (type « wb »), une par étape
 let divers = []; // v1.13 (F50) : autres PDF (type « divers »), visibles sur toutes les étapes sauf celles masquées
 let index = 0;
-let recap = false; // v1.14 (F57) : page « Récapitulatif » affichée (après la dernière étape)
+let recap = false;
+let consultation = null; // v1.18 (F85) : mission archivée ouverte en lecture seule ({ id, nom }) // v1.14 (F57) : page « Récapitulatif » affichée (après la dernière étape)
 const fdmDuJour = (date) => fdms.find((x) => x.date === date) || null;
 const flyopsDuJour = (date) => flyops.find((x) => (x.dates || []).includes(date)) || null;
 // F42 : FUEL du départ et de l'arrivée d'une fiche (le plus proche à moins de 3 h ; un seul en principe).
@@ -90,6 +94,8 @@ const etiquette = (f) => `${f.dep || '????'} – ${f.arr || '????'}`;
 const ficheCourante = () => fiches[index] || null;
 // Volet Carnet de vol d'une fiche (à la première ouverture : valeurs de l'étape précédente).
 const carnetDe = (f) => carnet.carnetDeFiche(f, carnet.etapePrecedente(fiches, fiches.indexOf(f)));
+// F85 : PDF d'origine : ceux de l'archive quand une mission archivée est ouverte.
+const lirePdf = (cle) => (consultation ? stock.lirePdfArchive(cle) : stock.lireLog(cle));
 const lireOctets = async (chemin) => new Uint8Array(await (await fetch(chemin)).arrayBuffer());
 
 let minuterieMessage = null;
@@ -117,7 +123,7 @@ function afficherMessageFiche() {
 
 // Toute modification d'une fiche passe ici : date de modification + file d'attente de la synchro (synchro.js).
 async function enregistrer(f) {
-  if (!f) return;
+  if (!f || consultation) return; // F85 : mission archivée ouverte en lecture seule : rien n'est écrit
   synchro.noterModif(f);
   await stock.enregistrerFiche(f);
 }
@@ -179,7 +185,7 @@ async function recuperer(id) {
 let rechargementEnAttente = null;
 async function apresDistant(bilan) {
   // Pendant l'écriture d'une note, on attend la fin (l'éditeur tient la note en mémoire).
-  if (notesUI.enEdition()) { rechargementEnAttente = bilan; return; }
+  if (notesUI.enEdition() || consultation) { rechargementEnAttente = bilan; return; }
   rechargementEnAttente = null;
   const idCourante = ficheCourante() && ficheCourante().id;
   let nouvelles;
@@ -195,7 +201,7 @@ async function apresDistant(bilan) {
   if (visible) message(`Fiche ${etiquette(visible.fiche)} remplacée par une version plus récente venue d’un autre appareil.`, 'info', 6000);
   else if (bilan.supprimees) message(`${bilan.supprimees} fiche(s) supprimée(s) sur un autre appareil.`, 'info', 5000);
 }
-setInterval(() => { if (rechargementEnAttente && !notesUI.enEdition()) apresDistant(rechargementEnAttente); }, 1000);
+setInterval(() => { if (rechargementEnAttente && !notesUI.enEdition() && !consultation) apresDistant(rechargementEnAttente); }, 1000);
 
 // Voyant discret de la synchro dans la barre (rien tant que l'adresse du NAS et la clé ne sont pas réglées).
 function voyantSynchro(etat, texte) {
@@ -224,6 +230,7 @@ function construireZones() {
   }
 }
 
+const ec = (c) => sombre.ecran(c); // F84 : couleur à l'écran (identique en clair)
 let vueAffichee = null; // F74 : fiche affichée (son changement remet le zoom à 100 %)
 function afficher() {
   const n = fiches.length;
@@ -273,26 +280,29 @@ function afficher() {
   for (const o of formesFiche(f)) {
     if (o.type === 'decalage') {
       // F33 : zone du modèle effacée, puis le même morceau de l'image de fond posé dy plus haut (découpé).
-      el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.fond || '#ffffff' }, gf);
+      el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: ec(o.fond || '#ffffff') }, gf);
       const v = el('svg', { x: o.x, y: o.y + o.dy, width: o.l, height: o.h, viewBox: `${o.x} ${o.y} ${o.l} ${o.h}`, overflow: 'hidden', class: 'decalage' }, gf);
-      el('image', { href: 'img/fond-fiche.png', x: 0, y: 0, width: 827, height: 630 }, v);
-    } else if (o.type === 'rect') el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.remplissage }, gf);
-    else if (o.type === 'teinte') {
+      el('image', { href: sombre.fondFiche(), x: 0, y: 0, width: 827, height: 630 }, v);
+    } else if (o.type === 'rect') el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: ec(o.remplissage) }, gf);
+    else if (o.type === 'teinte' && sombre.estSombre()) {
+      // F84 : en sombre, la teinte du jour est posée en « écran » (traits clairs gardés)
+      el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: sombre.teinteSombre(o.multiplier), class: 'teinte-jour', style: 'mix-blend-mode: screen' }, gf);
+    } else if (o.type === 'teinte') {
       el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.multiplier, class: 'teinte-jour', style: 'mix-blend-mode: multiply' }, gf);
       if (o.eclaircir) el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.eclaircir, class: 'teinte-jour', style: 'mix-blend-mode: color-dodge' }, gf);
     }
-    else if (o.type === 'ellipse') el('ellipse', { cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, fill: 'none', stroke: o.trait, 'stroke-width': (o.epaisseur / S).toFixed(3) }, gf);
-    else if (o.type === 'chemin') el('path', { d: o.d, fill: o.remplissage, 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
+    else if (o.type === 'ellipse') el('ellipse', { cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, fill: 'none', stroke: ec(o.trait), 'stroke-width': (o.epaisseur / S).toFixed(3) }, gf);
+    else if (o.type === 'chemin') el('path', { d: o.d, fill: ec(o.remplissage), 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
   }
   zoomFiche.apresDessin(); // F74 : fond net (fiche zoomée) remis dans les morceaux recopiés du modèle
   for (const t of textesFiche(f)) {
     const attrs = {
       x: t.x.toFixed(3), y: t.y, 'font-size': (t.taille / S).toFixed(3), class: 'texte', 'data-cle': t.cle,
-      'font-family': POLICES[t.police].css, 'font-weight': POLICES[t.police].poids, fill: t.couleur,
+      'font-family': POLICES[t.police].css, 'font-weight': POLICES[t.police].poids, fill: ec(t.couleur),
     };
-    if (t.contour) Object.assign(attrs, { stroke: t.couleur, 'stroke-width': (t.contour / S).toFixed(3), 'stroke-linejoin': 'miter' });
+    if (t.contour) Object.assign(attrs, { stroke: ec(t.couleur), 'stroke-width': (t.contour / S).toFixed(3), 'stroke-linejoin': 'miter' });
     // F75 : écriture amincie : liseré couleur du fond posé sur le contour (dessiné après le remplissage)
-    if (t.aminci) Object.assign(attrs, { stroke: t.fond, 'stroke-width': (t.aminci / S).toFixed(3), 'stroke-linejoin': 'round', 'paint-order': 'normal' });
+    if (t.aminci) Object.assign(attrs, { stroke: ec(t.fond), 'stroke-width': (t.aminci / S).toFixed(3), 'stroke-linejoin': 'round', 'paint-order': 'normal' });
     const e = el('text', attrs, gt);
     e.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
     e.textContent = t.t;
@@ -368,6 +378,235 @@ function aller(delta) {
   allerA(i);
 }
 
+// v1.18 (F79) : étape en cours = la première (ordre date / heure) dont l'heure d'arrivée bloc RÉELLE n'est pas tapée
+// (l'estimation ne compte pas) ; toutes complètes : Récapitulatif.
+// v1.18 (F84) : thème clair / sombre (celui de l'appareil) appliqué partout : interface (CSS, classe « sombre »),
+// fiche (fond du modèle converti, couleurs des textes et des formes), notes ; le PDF imprimé ne change jamais.
+async function appliquerTheme() {
+  const s = sombre.estSombre();
+  document.body.classList.toggle('sombre', s);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s ? '#14161c' : '#e9ecf3');
+  if (s) { try { await sombre.preparerFondSombre(); } catch (_) { /* image indisponible : fond clair */ } }
+  if (sombre.estSombre() !== s) return; // changé pendant la préparation : l'autre appel s'en charge
+  $('fiche').querySelector(':scope > image').setAttribute('href', sombre.fondFiche());
+  $('fond-page').setAttribute('fill', ec('#ffffff'));
+  notesUI.apresTheme();
+  zoomFiche.rafraichirNet();
+  afficher();
+}
+
+// ---------- v1.18 (F85) : missions archivées ----------
+const CLE_REPRISE = 'fsv-archive-reprise'; // archive d'où vient la mission en cours (« Reprendre »)
+const lireReprise = () => { try { return localStorage.getItem(CLE_REPRISE) || ''; } catch (_) { return ''; } };
+const oublierReprise = () => { try { localStorage.removeItem(CLE_REPRISE); } catch (_) {} };
+
+// Archive la mission en cours (tout le magasin « fiches » + PDF). Renvoie l'archive, ou null si impossible.
+async function archiverMission() {
+  await notesUI.fermerEditeur();
+  let enregs;
+  try { enregs = await stock.toutesLesFiches(); } catch (_) { enregs = null; }
+  if (!enregs || !enregs.length) { message('Aucune mission en cours à archiver.', 'info', 3500); return null; }
+  const etapes = enregs.filter((x) => !estDoc(x));
+  const ordre = new Map(fiches.map((f, i) => [f.id, i]));
+  etapes.sort((a, b) => (ordre.get(a.id) ?? 1e9) - (ordre.get(b.id) ?? 1e9) || cleTri(a).localeCompare(cleTri(b)));
+  try {
+    const a = await archives.archiver(enregs, etapes, lireReprise());
+    try { localStorage.setItem(CLE_REPRISE, a.id); } catch (_) {}
+    const manque = a.manquants.length ? ` (${a.manquants.length} PDF pas encore sur cet appareil)` : '';
+    message(`Mission archivée : ${a.nom} — ${archives.texteTaille(a.taille)}${manque}`, a.manquants.length ? 'alerte' : 'info', 6000);
+    return a;
+  } catch (e) {
+    message(`Archivage impossible : ${e && e.message ? e.message : e}`, 'erreur', 8000);
+    return null;
+  }
+}
+
+async function majListeArchives() {
+  let liste = [];
+  try { liste = await stock.archives(); } catch (_) { liste = []; }
+  liste.sort((a, b) => (b.creeLe || 0) - (a.creeLe || 0));
+  const ul = $('archives-liste');
+  ul.replaceChildren();
+  for (const a of liste) {
+    const li = document.createElement('li');
+    const ouvrir = document.createElement('button');
+    ouvrir.type = 'button'; ouvrir.className = 'archive-ouvrir'; ouvrir.dataset.id = a.id;
+    const t = document.createElement('span'); t.className = 'archive-nom'; t.textContent = a.nom;
+    const d = document.createElement('span'); d.className = 'archive-info';
+    d.textContent = `${a.etapes} étape(s) · ${archives.texteTaille(a.taille || 0)} · archivée le ${dateCourte(new Date(a.creeLe).toISOString())}`;
+    ouvrir.append(t, d);
+    ouvrir.addEventListener('click', () => ouvrirArchive(a.id));
+    const exp = document.createElement('button');
+    exp.type = 'button'; exp.className = 'bouton archive-exporter'; exp.textContent = 'Exporter';
+    exp.addEventListener('click', () => exporterArchive(a.id));
+    const sup = document.createElement('button');
+    sup.type = 'button'; sup.className = 'archive-supprimer'; sup.setAttribute('aria-label', 'Supprimer'); sup.textContent = '✕';
+    sup.addEventListener('click', async () => {
+      if (!await confirmer('Supprimer la mission archivée ?', a.nom, 'Supprimer')) return;
+      await stock.supprimerArchive(a.id);
+      if (lireReprise() === a.id) oublierReprise();
+      majListeArchives();
+    });
+    li.append(ouvrir, exp, sup);
+    ul.appendChild(li);
+  }
+  $('archives-vide').hidden = !!liste.length;
+  // Place utilisée / disponible sur l'appareil (estimation du navigateur)
+  let esp = '';
+  try {
+    const e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+    const total = liste.reduce((n, a) => n + (a.taille || 0), 0);
+    esp = `Archives : ${archives.texteTaille(total)}`;
+    if (e && e.quota) esp += ` · appli : ${archives.texteTaille(e.usage || 0)} utilisés, environ ${archives.texteTaille(Math.max(0, e.quota - (e.usage || 0)))} disponibles`;
+  } catch (_) { /* inconnu */ }
+  $('archives-espace').textContent = esp;
+}
+
+async function exporterArchive(id) {
+  try {
+    const { texte, nomFichier } = await archives.fichierExport(id);
+    const fichier = new File([texte], nomFichier, { type: 'application/json' });
+    if (navigator.share && navigator.canShare && navigator.canShare({ files: [fichier] })) {
+      try { await navigator.share({ files: [fichier] }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(fichier);
+    const a = document.createElement('a');
+    a.href = url; a.download = nomFichier;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) {
+    message(`Export impossible : ${e && e.message ? e.message : e}`, 'erreur', 8000);
+  }
+}
+
+async function importerMission(texte, dire = true) {
+  try {
+    const r = await archives.importer(texte);
+    r.texte = r.etat === 'deja' ? `Mission déjà dans les missions archivées : ${r.archive.nom}.`
+      : `Mission ${r.etat === 'remplacee' ? 'mise à jour' : 'ajoutée'} dans ☰ « Missions archivées » : ${r.archive.nom}.`;
+    if (dire) message(r.etat === 'deja' ? `Mission déjà dans les missions archivées : ${r.archive.nom}`
+      : `Mission ${r.etat === 'remplacee' ? 'mise à jour' : 'ajoutée'} dans ☰ « Missions archivées » : ${r.archive.nom}`, 'info', 6000);
+    if (!$('dlg-archives').hidden) majListeArchives();
+    return r;
+  } catch (e) {
+    if (dire) message(`Import de la mission impossible : ${e && e.message ? e.message : e}`, 'erreur', 8000);
+    return { erreur: `Import de la mission impossible : ${e && e.message ? e.message : e}` };
+  }
+}
+
+// Ouvre une archive comme dans l'appli, en lecture seule : les listes de l'appli sont remplacées EN MÉMOIRE
+// seulement (rien n'est écrit ; la synchro continue sur les vraies fiches, son rechargement attend la fermeture).
+async function ouvrirArchive(id) {
+  const a = await stock.lireArchive(id).catch(() => null);
+  if (!a) { message('Archive introuvable.', 'erreur', 4000); return; }
+  await notesUI.fermerEditeur();
+  notesUI.changementDeFiche();
+  consultation = { id: a.id, nom: a.nom };
+  separer(JSON.parse(JSON.stringify(a.enregs)));
+  trier();
+  numeroterEtapes(fiches); // numéros recalculés en mémoire (rien n'est enregistré)
+  allerEtapeEnCours();
+  $('dlg-archives').hidden = true;
+  document.body.classList.add('consultation');
+  $('consultation-nom').textContent = a.nom;
+  $('bandeau-consultation').hidden = false;
+  afficher();
+  $('scene').scrollTop = 0;
+}
+
+async function quitterConsultation() {
+  if (!consultation) return;
+  notesUI.changementDeFiche();
+  consultation = null;
+  document.body.classList.remove('consultation');
+  $('bandeau-consultation').hidden = true;
+  try { separer(await stock.toutesLesFiches()); } catch (_) { /* rien */ }
+  await trierEtNumeroter();
+  allerEtapeEnCours();
+  rechargementEnAttente = null;
+  afficher();
+  $('scene').scrollTop = 0;
+}
+
+// « Reprendre » : la mission archivée redevient la mission en cours (celle en cours, s'il y en a une, est
+// d'abord archivée sur demande). Même effet qu'une Nouvelle journée suivie d'un import : la synchro (v1.14)
+// efface l'ancienne mission partout et envoie celle-ci.
+async function reprendreArchive() {
+  if (!consultation) return;
+  const id = consultation.id;
+  const a = await stock.lireArchive(id).catch(() => null);
+  if (!a) return;
+  const actives = await stock.toutesLesFiches().catch(() => []);
+  if (actives.length) {
+    const v = await choisir('Une mission est en cours', `Elle sera remplacée par « ${a.nom} ».`, {
+      boutons: [
+        { v: 'archiver', libelle: 'L’archiver d’abord', classe: 'principal' },
+        { v: 'remplacer', libelle: 'Remplacer sans archiver', classe: 'danger' },
+        { v: 'non', libelle: 'Annuler' },
+      ],
+    });
+    if (v === 'non' || !v) return;
+    if (v === 'remplacer' && !await confirmer('Remplacer la mission en cours ?', `Ses ${actives.filter((x) => !estDoc(x)).length} fiche(s) seront effacées sans être archivées.`, 'Remplacer')) return;
+    if (v === 'archiver') {
+      consultation = null; // archiver lit les vraies fiches (ordre : magasin)
+      const ok = await archiverMission();
+      consultation = { id: a.id, nom: a.nom };
+      if (!ok) return;
+    }
+  }
+  await stock.toutEffacer();
+  synchro.noterJournee();
+  // PDF de l'archive remis dans les PDF de l'appli (APRÈS l'effacement, qui retire les PDF inutilisés ;
+  // envoyés au NAS par la synchro comme après un import)
+  for (const cle of a.pdfs || []) {
+    const p = await stock.lirePdfArchive(cle).catch(() => null);
+    if (p) await stock.enregistrerLog(cle, new Uint8Array(p.octets), p.nom || '');
+  }
+  await new Promise((r) => setTimeout(r, 5)); // dates de modification après celle de la Nouvelle journée
+  consultation = null;
+  for (const x of JSON.parse(JSON.stringify(a.enregs))) { delete x.maj; await enregistrer(x); }
+  try { localStorage.setItem(CLE_REPRISE, id); } catch (_) {}
+  document.body.classList.remove('consultation');
+  $('bandeau-consultation').hidden = true;
+  notesUI.changementDeFiche();
+  separer(await stock.toutesLesFiches());
+  await trierEtNumeroter();
+  await stock.nettoyerLogs().catch(() => {});
+  allerEtapeEnCours();
+  rechargementEnAttente = null;
+  afficher();
+  $('scene').scrollTop = 0;
+  message(`Mission reprise : ${a.nom}`, 'info', 5000);
+}
+
+function installerArchives() {
+  $('btn-archiver').addEventListener('click', async () => {
+    if (consultation) { message('Cette mission est déjà archivée.', 'info', 3000); return; }
+    await archiverMission();
+  });
+  $('btn-archives').addEventListener('click', async () => { await majListeArchives(); $('dlg-archives').hidden = false; });
+  $('archives-fermer').addEventListener('click', () => { $('dlg-archives').hidden = true; });
+  $('choix-mission').addEventListener('change', async (e) => {
+    const fic = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!fic) return;
+    const t = await fic.text();
+    if (!archives.estFichierMission(t.slice(0, 200))) { message(`${fic.name} : ce n’est pas une mission exportée.`, 'erreur', 6000); return; }
+    await importerMission(t);
+  });
+  $('consultation-fermer').addEventListener('click', quitterConsultation);
+  $('consultation-reprendre').addEventListener('click', reprendreArchive);
+}
+
+function allerEtapeEnCours() {
+  recap = false;
+  if (!fiches.length) { index = 0; return; }
+  const i = fiches.findIndex((f) => !f.blocArr);
+  if (i >= 0) index = i;
+  else { index = fiches.length - 1; recap = true; }
+}
+const fenetreOuverte = () => ['dlg-archives', 'dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => $(id) && !$(id).hidden);
+
 function allerA(i) {
   if (i < 0 || i >= fiches.length) return;
   notesUI.changementDeFiche();
@@ -397,18 +636,38 @@ function ouvrirRecap() {
   $('scene').scrollTop = 0;
 }
 
+// v1.18 (F82) : pictogrammes dessinés (pas d'emoji) : lune (temps de nuit) et atterrissage
+const SVG_LUNE = '<svg class="picto" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3.2a8.6 8.6 0 1 0 5.3 15.1A7.2 7.2 0 0 1 15.5 3.2z" fill="currentColor"/></svg>';
+const SVG_ATT = '<svg class="picto" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l11 9M15 9.5V15H9.5M3 20.5h18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+let terrainsDemandes = false;
 function rendreRecap() {
   const zone = $('recap-liste');
   zone.replaceChildren();
+  // F82 : table des terrains chargée à la première ouverture (hors ligne : service worker), puis le Récapitulatif redessiné
+  if (!terrainsDemandes) { terrainsDemandes = true; chargerTerrains().then(() => { if (recap) rendreRecap(); }).catch(() => { terrainsDemandes = false; }); }
   const mk = (tag, cls, txt, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; };
-  let total = 0;
-  let jour = null, pastilleJour = null, totalJour = 0, saisiJour = false;
-  const finirJour = () => { if (pastilleJour) pastilleJour.textContent = saisiJour ? texteDixiemes(totalJour) : '—'; };
+  const pastille = (cls, picto, texte, parent) => { const e = mk('span', `recap-pastille ${cls}`, null, parent); e.innerHTML = picto; mk('span', '', texte, e); return e; };
+  const ligneNuit = (cls, attJ, attN, nuit, parent, total) => {
+    const l = mk('div', cls, null, parent);
+    const a = mk('span', 'recap-att', null, l); a.innerHTML = SVG_ATT;
+    mk('span', '', total ? `Att. ${attJ} jour · ${attN} nuit` : `${attJ} jour   ${attN} nuit`, a);
+    const n = mk('span', 'recap-nuit-jour', null, l); n.innerHTML = SVG_LUNE;
+    mk('span', '', `${total ? 'Nuit' : 'nuit'} ${texteNuit(nuit)}`, n);
+    return l;
+  };
+  const pret = terrainsPrets(); // table des terrains chargée
+  let total = 0, totAttJ = 0, totAttN = 0, totNuit = 0;
+  let jour = null, pastilleJour = null, totalJour = 0, saisiJour = false, attJ = 0, attN = 0, nuitJour = 0, blocJour = null;
+  const finirJour = () => {
+    if (pastilleJour) pastilleJour.textContent = saisiJour ? texteDixiemes(totalJour) : '—';
+    if (blocJour && pret && saisiJour) ligneNuit('recap-jour-nuit', attJ, attN, nuitJour, blocJour);
+  };
   fiches.forEach((f, i) => {
     if (f.date !== jour) {
       finirJour();
-      jour = f.date; totalJour = 0; saisiJour = false;
-      const t = mk('div', 'recap-jour', null, zone);
+      jour = f.date; totalJour = 0; saisiJour = false; attJ = 0; attN = 0; nuitJour = 0;
+      blocJour = mk('div', 'recap-jour-bloc', null, zone);
+      const t = mk('div', 'recap-jour', null, blocJour);
       mk('span', 'recap-jour-nom', jourEnLettres(f.date), t);
       pastilleJour = mk('span', 'recap-jour-total', '', t);
     }
@@ -423,16 +682,46 @@ function rendreRecap() {
     mk('span', 'recap-route', `${f.dep || '????'} → ${f.arr || '????'}`, milieu);
     const hd = heureRecap(f.blocDep), ha = heureRecap(f.blocArr);
     // F71 : tant que l'arrivée réelle manque, « heures non saisies » (l'estimation ne compte jamais)
-    if (hd && ha) mk('span', 'recap-heures', `${hd || '—'}  –  ${ha || '—'}`, milieu);
+    // F83 : heures plus grosses, tiret serré « 15h02–16h28 »
+    if (hd && ha) mk('span', 'recap-heures', `${hd}–${ha}`, milieu);
     else mk('span', 'recap-heures non-saisi', 'heures non saisies', milieu);
+    // F82 : nuit de l'étape (heures bloc réelles seulement)
+    const n = pret ? nuitEtape(f) : null;
+    if (n) {
+      if (n.inconnu) { mk('span', 'recap-inconnu', '?', carte).title = 'Terrain inconnu : nuit non calculée'; attJ++; totAttJ++; }
+      else {
+        if (n.attNuit) { attN++; totAttN++; } else { attJ++; totAttJ++; }
+        nuitJour += n.nuit; totNuit += n.nuit;
+        if (n.nuit > 0 || n.attNuit) {
+          const col = mk('span', 'recap-pastilles', null, carte);
+          if (n.nuit > 0) pastille('lune', SVG_LUNE, texteNuit(n.nuit), col);
+          if (n.attNuit) pastille('att-nuit', SVG_ATT, 'nuit', col);
+        }
+      }
+    }
     mk('span', 'recap-dixiemes' + (d === null ? ' non-saisi' : ''), d === null ? '—' : c, carte);
     carte.addEventListener('click', () => allerA(i));
   });
   finirJour();
   const tot = mk('div', 'recap-total', null, zone);
-  mk('span', '', 'TOTAL', tot);
-  mk('span', 'recap-total-valeur', texteDixiemes(total), tot);
+  const l1 = mk('div', 'recap-total-ligne', null, tot);
+  mk('span', '', 'TOTAL', l1);
+  mk('span', 'recap-total-valeur', texteDixiemes(total), l1);
+  if (pret && (totAttJ || totAttN)) ligneNuit('recap-total-nuit', totAttJ, totAttN, totNuit, tot, true);
+  requestAnimationFrame(ajusterHeuresRecap);
 }
+// F83 : les heures ne chevauchent jamais les pastilles : taille réduite juste assez si la place manque (360 px).
+function ajusterHeuresRecap() {
+  // heures (min 14 px) et route OACI (min 15 px) : réduites juste ce qu'il faut, jamais coupées ni sous les pastilles
+  for (const [sel, mini] of [['#recap-liste .recap-heures:not(.non-saisi)', 14], ['#recap-liste .recap-route', 15]]) {
+    for (const e of document.querySelectorAll(sel)) {
+      e.style.fontSize = '';
+      let t = parseFloat(getComputedStyle(e).fontSize);
+      while (e.scrollWidth > e.clientWidth + 0.5 && t > mini) { t -= 0.5; e.style.fontSize = `${t}px`; }
+    }
+  }
+}
+window.addEventListener('resize', () => { if (recap) ajusterHeuresRecap(); });
 
 function griserDocuments() {
   for (const id of ['btn-log', 'btn-fdm', 'btn-crew', 'btn-flyops', 'btn-fuel', 'btn-gendec', 'btn-wb', 'btn-divers']) {
@@ -522,6 +811,7 @@ function appuiLong(id, action) {
 let saisieCle = null;
 
 function ouvrirSaisie(cle) {
+  if (consultation) { message('Mission archivée : lecture seule (touche « Reprendre » pour la modifier).', 'info', 3500); return; }
   const f = ficheCourante();
   if (!f) return;
   const c = champ(cle);
@@ -700,6 +990,7 @@ async function rendreFondNet(x0, y0, x1, y1, e) {
   c.height = Math.max(1, Math.round((y1 - y0) * e));
   const vp = pageModele.getViewport({ scale: e / S, offsetX: -x0 * e, offsetY: -y0 * e });
   await pageModele.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  if (sombre.estSombre()) sombre.convertirCanvas(c); // F84 : partie nette redessinée en sombre (pixels convertis)
   const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
   c.width = c.height = 0;
   return blob ? URL.createObjectURL(blob) : null;
@@ -771,6 +1062,7 @@ async function importer(fichiers) {
   const docsImportes = [];
   const fuelsEnAttente = [];
   const diversImportes = [];
+  const missionsImportees = []; // F85
   // F72 : documents remplacés par leur nouvelle version (le nom du fichier ne compte pas) et versions ignorées.
   const remplaces = [];
   const ignores = [];
@@ -784,6 +1076,16 @@ async function importer(fichiers) {
   };
   for (const fic of fichiers) {
     try {
+      // v1.18 (F85) : fichier d'une mission exportée : rangé dans les missions archivées (sans doublon).
+      if (/\.json$/i.test(fic.name || '') || fic.type === 'application/json') {
+        const t = await fic.text();
+        if (archives.estFichierMission(t.slice(0, 200))) {
+          const r = await importerMission(t, false);
+          if (r.erreur) erreurs.push(`${fic.name} : ${r.erreur}`); else missionsImportees.push(r.texte);
+          continue;
+        }
+        erreurs.push(`${fic.name} : fichier non reconnu, refusé`); continue;
+      }
       const octets = new Uint8Array(await fic.arrayBuffer());
       // v1.13 (F50) : un fichier qui n'est pas un PDF reste refusé.
       if (!estPdf(octets)) { erreurs.push(`${fic.name} : ce n’est pas un PDF, refusé`); continue; }
@@ -956,6 +1258,8 @@ async function importer(fichiers) {
   if (diversImportes.length) parties.push(`DIVERS : ${diversImportes.join(', ')}.`);
   if (remplaces.length) parties.push(`${remplaces.join(' ; ')}.`.replace(/^./, (c) => c.toUpperCase()));
   if (ignores.length) parties.push(`${ignores.join(' ; ')}.`);
+  parties.push(...missionsImportees);
+  if (missionsImportees.length && !$('dlg-archives').hidden) majListeArchives();
   if (misesAJour.length) parties.push(`Fiche mise à jour : ${misesAJour.map((f) => etiquette(f)).join(', ')}.`);
   const incompletes = ajoutees.filter((f) => manquants(f).length);
   if (incompletes.length) parties.push(`Champs à taper : ${incompletes.map((f) => `${etiquette(f)} (${manquants(f).map((k) => champ(k).libelle).join(', ')})`).join(' ; ')}.`);
@@ -1025,7 +1329,7 @@ async function departagerFuels(f, cote) {
 async function ouvrirDocument(d, titre) {
   await notesUI.fermerEditeur();
   let enreg = null;
-  try { enreg = await stock.lireLog(d.log); } catch (_) { enreg = null; }
+  try { enreg = await lirePdf(d.log); } catch (_) { enreg = null; }
   if (!enreg) { message('PDF pas encore sur cet appareil : il arrive avec la synchro.', 'alerte', 6000); return; }
   const octets = new Uint8Array(enreg.octets);
   const nom = nomPdf(enreg, d.nom || `${titre}.pdf`);
@@ -1197,7 +1501,7 @@ async function ouvrirLog() {
   if (!f.log) { message('Log non conservé : réimporte-le', 'alerte', 6000); return; }
   await notesUI.fermerEditeur();
   let enreg = null;
-  try { enreg = await stock.lireLog(f.log); } catch (_) { enreg = null; }
+  try { enreg = await lirePdf(f.log); } catch (_) { enreg = null; }
   if (!enreg) { message('Log non conservé : réimporte-le', 'alerte', 6000); return; }
   const octets = new Uint8Array(enreg.octets);
   const nom = nomPdf(enreg, f.logNom || `log-${f.dep || 'depart'}-${f.arr || 'arrivee'}.pdf`);
@@ -1240,7 +1544,7 @@ async function ouvrirFdm() {
   if (!fdm) return;
   await notesUI.fermerEditeur();
   let enreg = null;
-  try { enreg = await stock.lireLog(fdm.log); } catch (_) { enreg = null; }
+  try { enreg = await lirePdf(fdm.log); } catch (_) { enreg = null; }
   if (!enreg) { message('PDF de la FDM pas encore sur cet appareil : il arrive avec la synchro.', 'alerte', 6000); return; }
   const octets = new Uint8Array(enreg.octets);
   const nom = nomPdf(enreg, fdm.nom || `FDM-${fdm.fdm.replace('/', '-')}.pdf`);
@@ -1597,6 +1901,19 @@ async function demarrer() {
   installerMenu();
   clavier.surChangement(majVue);
   majVue();
+  // F86 : flèche « retour en haut » : visible quand on est descendu sous la fiche ; remonte en douceur.
+  const majRetourHaut = () => {
+    const b = $('retour-haut');
+    const sc = $('scene').getBoundingClientRect();
+    const r = $('fiche').getBoundingClientRect();
+    const basFiche = r.top + PAGE_H_U * (r.width / 827);
+    const montrer = !recap && fiches.length > 0 && basFiche < sc.bottom - sc.height * 0.25; // ≥ ¼ d'écran vide sous la fiche
+    if (b.hidden === montrer) b.hidden = !montrer;
+    if (montrer) { const eb = $('etapes-bas'); const h = eb && !eb.hidden && eb.offsetHeight ? window.innerHeight - eb.getBoundingClientRect().top : 0; b.style.bottom = `${Math.round(h + 16)}px`; }
+  };
+  $('scene').addEventListener('scroll', majRetourHaut, { passive: true });
+  window.addEventListener('resize', majRetourHaut);
+  $('retour-haut').addEventListener('click', () => { $('scene').scrollTo({ top: 0, behavior: 'smooth' }); });
   zoomFiche.installerZoomFiche({
     occupe: notesUI.noteEnMouvement,
     annulerAppui: notesUI.annulerAppuiLong,
@@ -1610,6 +1927,7 @@ async function demarrer() {
   installerCarnet();
   notesUI.installerNotes({
     fiche: ficheCourante,
+    lectureSeule: () => !!consultation,
     toutesLesFiches: () => fiches,
     enregistrer,
     confirmer,
@@ -1617,6 +1935,7 @@ async function demarrer() {
     message,
   });
 
+  installerArchives();
   $('choix-fichiers').addEventListener('change', async (e) => {
     const liste = [...e.target.files];
     e.target.value = '';
@@ -1711,10 +2030,19 @@ async function demarrer() {
   $('btn-divers').addEventListener('click', ouvrirDivers);
   $('divers-fermer').addEventListener('click', () => { $('dlg-divers').hidden = true; });
   $('btn-nouvelle').addEventListener('click', async () => {
+    if (consultation) await quitterConsultation();
+    // v1.18 (F85) : d'abord « Archiver la mission ? »
+    if (fiches.length) {
+      const v = await choisir('Archiver la mission ?', 'Elle restera consultable dans ☰ « Missions archivées ».', {
+        boutons: [{ v: 'oui', libelle: 'Oui', classe: 'principal' }, { v: 'non', libelle: 'Non' }],
+      });
+      if (v === 'oui' && !await archiverMission()) return;
+    }
     if (!await confirmer('Nouvelle journée', fiches.length ? `Effacer les ${fiches.length} fiche(s) en cours ?` : 'Aucune fiche à effacer. Repartir de zéro ?', 'Tout effacer')) return;
     notesUI.changementDeFiche();
     await stock.toutEffacer();
     synchro.noterJournee();
+    oublierReprise();
     fiches = []; fdms = []; flyops = []; fuels = []; pagesVol = []; wbs = []; divers = []; index = 0;
     afficher();
     message('Toutes les fiches ont été effacées.', 'info', 4000);
@@ -1766,9 +2094,24 @@ async function demarrer() {
     // Choix : son bouton rouge (Fermer / Annuler) ; un choix sans bouton Fermer reste ouvert (il attend une réponse).
     { id: 'dlg-choix', fermer: () => { const b = document.querySelector('#choix-boutons .bouton-fermer'); if (b) b.click(); } },
   ]);
+  // F84 : mode sombre automatique, suivi en direct
+  sombre.surChangement(appliquerTheme);
+  await appliquerTheme();
   await trierEtNumeroter();
-  index = 0;
+  allerEtapeEnCours();
   afficher();
+  // F79 : retour dans l'appli après plus de 30 min en arrière-plan : étape en cours (rien après un retour rapide).
+  let cacheeDepuis = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { cacheeDepuis = Date.now(); return; }
+    const absent = cacheeDepuis && Date.now() - cacheeDepuis > 30 * 60000;
+    cacheeDepuis = 0;
+    if (!absent || !fiches.length || notesUI.enEdition() || visionneuseOuverte() || fenetreOuverte()) return;
+    notesUI.changementDeFiche();
+    allerEtapeEnCours();
+    afficher();
+    $('scene').scrollTop = 0;
+  });
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

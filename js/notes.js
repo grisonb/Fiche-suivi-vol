@@ -8,7 +8,7 @@
 // droit imprimable de la fiche (ZONE_NOTES.droite). Les notes d'avant (taille choisie à la main) suivent ces règles :
 // tout leur texte est affiché (plus de lignes cachées sous un cadre trop petit), styles inchangés.
 
-import { S, ZONE_NOTES, BLEU } from './fiche.js';
+import { S, ZONE_NOTES, BLEU, BAS_IMPRIMABLE } from './fiche.js';
 import { largeur } from './polices.js';
 
 export const COULEURS_NOTE = [
@@ -185,9 +185,10 @@ export function miseEnPage(note) {
 }
 
 // Lignes visibles (celles qui tiennent au-dessus du bas de la zone des notes) : mêmes à l'écran et au PDF.
-export function lignesVisibles(note) {
+// F86 : à l'écran tout est visible ; au PDF, seulement ce qui tient au-dessus du bas imprimable.
+export function lignesVisibles(note, bas = ZONE_NOTES.bas) {
   const { lignes } = miseEnPage(note);
-  return lignes.filter((li, i) => i === 0 || li.haut + li.hauteur <= ZONE_NOTES.bas + 0.5);
+  return lignes.filter((li, i) => i === 0 || li.haut + li.hauteur <= bas + 0.5);
 }
 
 // Largeur d'une ligne sans les espaces de la fin.
@@ -297,7 +298,8 @@ export function guides(boite, autres) {
 // dessin : { page, polices: { h, hb }, x(xu), y(yu), k (réduction), rgb }
 export function dessinerNotesPdf(notes, d) {
   for (const n of notes || []) {
-    for (const li of lignesVisibles(n)) {
+    if (n.y >= BAS_IMPRIMABLE) continue; // F86 : note entièrement sous le bas imprimable : pas imprimée
+    for (const li of lignesVisibles(n, BAS_IMPRIMABLE)) {
       for (const s of li.segs) {
         if (s.t.trim()) d.page.drawText(s.t, { x: d.x(s.x), y: d.y(li.base), size: s.taille * d.k, font: s.gras ? d.polices.hb : d.polices.h, color: d.rgb(s.couleur) });
       }

@@ -11,7 +11,8 @@
 // déplacement ; toucher une note = écrire dedans ; Entrée = nouvelle ligne. F53 : appui long = menu (sur une note :
 // Copier, Coller, Coller sur toutes les fiches, Supprimer la note ; sur le blanc : Nouvelle note, Coller ici, Coller
 // sur toutes les fiches ; retirés en v1.15 / v1.16). F55 : presse-papiers du système (collage natif pendant la saisie, Copier → texte brut).
-import { S, ZONE_NOTES } from './fiche.js';
+import { S, ZONE_NOTES, PAGE_H_U } from './fiche.js';
+import { ecran } from './sombre.js';
 import {
   COULEURS_NOTE, TAILLES_NOTE, STYLE_DEFAUT, MARGE, INTERLIGNE, TAILLE_MIN,
   normaliserRuns, appliquerStyle, stylesPlage, lignesVisibles, ajusterHauteur, contraindre, aimanter, guides, texteNote,
@@ -79,11 +80,11 @@ export function rendreNotes() {
     el('rect', { class: 'note-fond', x: n.x, y: n.y, width: n.l, height: n.h, 'data-id': n.id }, gn);
     if (editeur && editeur.note.id === n.id) continue; // texte affiché par l'éditeur
     for (const li of lignesVisibles(n)) {
-      for (const u of soulignements(li)) el('rect', { x: u.x, y: u.y, width: u.l, height: u.h, fill: u.couleur, 'pointer-events': 'none' }, gn);
+      for (const u of soulignements(li)) el('rect', { x: u.x, y: u.y, width: u.l, height: u.h, fill: ecran(u.couleur), 'pointer-events': 'none' }, gn);
       for (const s of li.segs) {
         if (s.t.trim()) {
           const t = el('text', {
-            x: s.x, y: li.base, 'font-size': (s.taille / S).toFixed(3), fill: s.couleur, 'pointer-events': 'none',
+            x: s.x, y: li.base, 'font-size': (s.taille / S).toFixed(3), fill: ecran(s.couleur), 'pointer-events': 'none',
             'font-family': POLICES[s.gras ? 'hb' : 'h'].css, 'font-weight': s.gras ? 700 : 400, class: 'texte-note',
           }, gn);
           t.setAttributeNS(XML_NS, 'xml:space', 'preserve');
@@ -94,6 +95,38 @@ export function rendreNotes() {
   }
   rendrePoignees();
   majBarre();
+  majHauteurPage();
+}
+
+// v1.18 (F86) : la page s'allonge sous la fiche : toujours au moins une demi-hauteur d'écran vide sous la note la plus
+// basse (jamais plus courte que la fiche).
+// F84 : thème changé : pastilles de couleur, note en cours d'écriture et notes redessinées dans les nouvelles couleurs.
+export function apresTheme() {
+  document.querySelectorAll('#style-couleurs .pastille').forEach((p) => { p.style.background = ecran(p.dataset.couleur); });
+  if (editeur) {
+    const sel = lireSelection();
+    // (contenu pris dans la note, tenue à jour à chaque frappe : les couleurs affichées sont celles de l'ancien thème)
+    ecrireEditeur(editeur.el, normaliserRuns(editeur.note.runs || []));
+    if (sel) { try { poserSelection(sel.a, sel.b); } catch (_) {} }
+  }
+  if (ctx) rendreNotes();
+}
+
+export function majHauteurPage() {
+  const f = svg();
+  if (!f) return;
+  const k = echelle();
+  if (!k) return;
+  const sc = $('scene');
+  const demi = (sc ? sc.clientHeight / 2 : 400) / k;
+  const bas = Math.max(0, ...notesFiche().map((n) => n.y + n.h));
+  const h = +Math.max(PAGE_H_U, bas + demi).toFixed(1);
+  const vb = `0 0 827 ${h}`;
+  if (f.getAttribute('viewBox') !== vb) {
+    f.setAttribute('viewBox', vb);
+    const fond = $('fond-page');
+    if (fond) fond.setAttribute('height', h);
+  }
 }
 
 // Poignée (HTML, au-dessus de l'éditeur) : réutilisée pendant un geste (le doigt garde sa cible). F52 : une seule,
@@ -146,6 +179,7 @@ function majBarre() {
   $('barre-note').hidden = !visible;
   $('barre-note-edition').hidden = mode !== 'edition';
   if (mode === 'edition') majBoutonsStyle();
+  majAnnuler(); // F78
   placerBarre();
 }
 
@@ -319,7 +353,7 @@ function finAppuiLong(a, e) {
 }
 
 function surPointerDown(e) {
-  if (!ctx.fiche() || !e.isPrimary) return;
+  if (!ctx.fiche() || !e.isPrimary || (ctx.lectureSeule && ctx.lectureSeule())) return; // F85 : archive ouverte
   if (e.target.closest && e.target.closest('.editeur-note, .poignee-note')) return;
   annulerAppui();
   const p = versUnites(e);
@@ -504,7 +538,7 @@ async function surPointerUp(e) {
     editeur.el.focus();
     if (selectionSauvee) { try { poserSelection(selectionSauvee.a, selectionSauvee.b); } catch (_) {} }
   }
-  if (g.bouge) await ctx.enregistrer(ctx.fiche());
+  if (g.bouge) { memoriser(n); await ctx.enregistrer(ctx.fiche()); } // F78 : déplacement / taille = un pas
 }
 
 function surPointerCancel(e) {
@@ -528,7 +562,8 @@ function hexCouleur(rgb) {
   // couleur la plus proche de la palette
   let best = COULEURS_NOTE[0].valeur, dmin = Infinity;
   for (const c of COULEURS_NOTE) {
-    const a = [1, 3, 5].map((i) => parseInt(c.valeur.slice(i, i + 2), 16));
+    const v = ecran(c.valeur); // F84 : en sombre, comparée à la couleur éclaircie affichée
+    const a = [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
     const d = (a[0] - +m[1]) ** 2 + (a[1] - +m[2]) ** 2 + (a[2] - +m[3]) ** 2;
     if (d < dmin) { dmin = d; best = c.valeur; }
   }
@@ -591,7 +626,7 @@ function ecrireEditeur(racine, runs) {
   for (const r of runs) {
     const sp = document.createElement('span');
     sp.style.fontSize = `${pxDeTaille(r.taille)}px`;
-    sp.style.color = r.couleur;
+    sp.style.color = ecran(r.couleur); // F84 : éclaircie en sombre (relue ci-dessous vers la vraie couleur)
     sp.style.fontWeight = r.gras ? '700' : '400';
     sp.style.textDecoration = r.souligne ? 'underline' : 'none';
     const morceaux = r.t.split('\n');
@@ -680,6 +715,7 @@ export function ouvrirEditeur(n, point) {
   placerEditeur();
   ecrireEditeur(div, normaliserRuns(n.runs).length ? normaliserRuns(n.runs) : []);
   frappe = null;
+  debutHistorique(n); // F78
   div.addEventListener('beforeinput', surAvantSaisie);
   div.addEventListener('input', surSaisie);
   div.addEventListener('keydown', (e) => {
@@ -691,7 +727,7 @@ export function ouvrirEditeur(n, point) {
   div.addEventListener('paste', (e) => {
     const t = e.clipboardData && e.clipboardData.getData('text/plain');
     e.preventDefault();
-    if (t) insererIci(t.replace(/\r\n?/g, '\n'));
+    if (t) { collageEnCours = true; try { insererIci(t.replace(/\r\n?/g, '\n')); } finally { collageEnCours = false; } }
   });
   rendreNotes();
   // focus dans le même geste (clavier de l'iPad)
@@ -707,6 +743,94 @@ export function ouvrirEditeur(n, point) {
   requestAnimationFrame(garderVisible);
 }
 
+// ---------- v1.18 (F78) : Annuler / Rétablir sur la note en cours ----------
+// États successifs de la note (texte et styles, place, taille), 50 pas au plus. La frappe continue (un caractère de
+// plus ou de moins, moins d'une seconde après) ne fait qu'un pas ; un collage, un style, un déplacement en font un.
+const PAS_MAX = 50;
+let hist = null; // { id, pile: [{ runs, x, y, l, h, sel }], i, t, saisie }
+const copieEtat = (n, sel) => ({ runs: JSON.parse(JSON.stringify(n.runs || [])), x: n.x, y: n.y, l: n.l, h: n.h, sel: sel || null });
+const memeEtat = (a, b) => JSON.stringify([a.runs, a.x, a.y, a.l, a.h]) === JSON.stringify([b.runs, b.x, b.y, b.l, b.h]);
+function debutHistorique(n) {
+  if (hist && hist.id === n.id) return; // même note rouverte : on garde son historique
+  hist = { id: n.id, pile: [copieEtat(n)], i: 0, t: 0, saisie: false };
+  majAnnuler();
+}
+function memoriser(n, saisie = false) {
+  if (!n) return;
+  if (!hist || hist.id !== n.id) { hist = { id: n.id, pile: [copieEtat(n)], i: 0, t: 0, saisie: false }; majAnnuler(); return; }
+  const sel = editeur && editeur.note.id === n.id ? lireSelection() : null;
+  const e = copieEtat(n, sel);
+  const haut = hist.pile[hist.i];
+  if (memeEtat(e, haut)) { haut.sel = e.sel || haut.sel; return; }
+  hist.pile.length = hist.i + 1; // ce qui avait été annulé ne peut plus être rétabli
+  const dl = Math.abs(texteNote(e).length - texteNote(haut).length);
+  if (saisie && hist.saisie && hist.i > 0 && Date.now() - hist.t < 1000 && dl <= 1) hist.pile[hist.i] = e; // même pas
+  else { hist.pile.push(e); hist.i++; }
+  while (hist.pile.length > PAS_MAX + 1) { hist.pile.shift(); hist.i--; }
+  hist.t = Date.now();
+  hist.saisie = saisie;
+  majAnnuler();
+}
+function majAnnuler() {
+  const n = hist && noteParId(hist.id);
+  const choisieOk = n && (choisie === hist.id || (editeur && editeur.note.id === hist.id));
+  $('note-annuler').disabled = !(choisieOk && hist.i > 0);
+  $('note-retablir').disabled = !(choisieOk && hist.i < hist.pile.length - 1);
+}
+function revenirA(j) {
+  const n = hist && noteParId(hist.id);
+  if (!n || j < 0 || j >= hist.pile.length) return;
+  hist.i = j;
+  hist.saisie = false;
+  const e = hist.pile[j];
+  n.runs = JSON.parse(JSON.stringify(e.runs)); n.x = e.x; n.y = e.y; n.l = e.l; n.h = e.h;
+  if (editeur && editeur.note.id === n.id) {
+    ecrireEditeur(editeur.el, n.runs);
+    placerEditeur();
+    const fin = atomes(editeur.el).total;
+    const a = e.sel ? Math.min(e.sel.a, fin) : fin, b = e.sel ? Math.min(e.sel.b, fin) : fin;
+    frappe = null;
+    if (document.activeElement !== editeur.el) editeur.el.focus();
+    try { poserSelection(a, b); } catch (_) {}
+    selectionSauvee = { a, b };
+    majBoutonsStyle();
+    garderVisible();
+  }
+  rendreNotes();
+  majAnnuler();
+  clearTimeout(minuterieEnregistrement);
+  ctx.enregistrer(ctx.fiche());
+}
+const annuler = () => { if (hist) revenirA(hist.i - 1); };
+const retablir = () => { if (hist) revenirA(hist.i + 1); };
+
+// F78 : après « Supprimer » une note entière : bandeau « Note supprimée · Annuler » (10 s) qui la remet à l'identique.
+let minuterieBandeau = 0;
+function bandeauSupprimee(note, ficheId, index) {
+  let b = $('bandeau-note-supprimee');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'bandeau-note-supprimee'; b.className = 'bandeau-annuler'; b.setAttribute('role', 'status');
+    b.innerHTML = '<span>Note supprimée</span><span class="point">·</span><button type="button" class="bandeau-bouton">Annuler</button>';
+    document.body.appendChild(b);
+  }
+  clearTimeout(minuterieBandeau);
+  b.hidden = false;
+  b.querySelector('button').onclick = async () => {
+    clearTimeout(minuterieBandeau);
+    b.hidden = true;
+    const f = ctx.toutesLesFiches().find((x) => x.id === ficheId);
+    if (!f) return;
+    if (!f.notes) f.notes = [];
+    if (f.notes.some((x) => x.id === note.id)) return;
+    f.notes.splice(Math.min(index, f.notes.length), 0, note);
+    if (ctx.fiche() === f) rendreNotes();
+    await ctx.enregistrer(f);
+    ctx.message('Note remise.', 'info', 2500);
+  };
+  minuterieBandeau = setTimeout(() => { b.hidden = true; }, 10000);
+}
+
 let minuterieEnregistrement = null;
 function surSaisie() {
   if (!editeur) return;
@@ -720,9 +844,11 @@ function surSaisie() {
   placerEditeur();
   rendreNotes();
   garderVisible();
+  memoriser(n, !collageEnCours); // F78
   clearTimeout(minuterieEnregistrement);
   minuterieEnregistrement = setTimeout(() => ctx.enregistrer(ctx.fiche()), 400);
 }
+let collageEnCours = false; // F78 : un collage est toujours un pas à lui seul
 
 // Style au curseur (sans sélection) : celui choisi avant d'écrire, sinon celui du caractère précédent,
 // sinon celui du premier caractère, sinon le style standard.
@@ -902,6 +1028,7 @@ function appliquer(changement) {
   poserSelection(sel.a, sel.b);
   selectionSauvee = sel;
   rendreNotes();
+  memoriser(n); // F78
   ctx.enregistrer(ctx.fiche());
 }
 
@@ -994,9 +1121,12 @@ async function supprimer(id = choisie) {
     if (editeur) editeur.el.focus();
     return;
   }
-  if (editeur && editeur.note.id === n.id) { editeur.el.remove(); editeur = null; mode = 'normal'; }
+  if (editeur && editeur.note.id === n.id) { n.runs = lireEditeur(editeur.el); editeur.el.remove(); editeur = null; mode = 'normal'; }
   const f = ctx.fiche();
+  const place = f.notes.findIndex((x) => x.id === n.id);
+  const copie = JSON.parse(JSON.stringify(n));
   f.notes = f.notes.filter((x) => x.id !== n.id);
+  bandeauSupprimee(copie, f.id, place); // F78
   choisie = null;
   rendreNotes();
   await ctx.enregistrer(f);
@@ -1034,6 +1164,8 @@ export function installerNotes(contexte) {
   $('note-supprimer').addEventListener('click', () => supprimer());
   $('note-termine').addEventListener('click', deselectionner);
   $('note-coller').addEventListener('click', () => coller());
+  $('note-annuler').addEventListener('click', annuler); // F78
+  $('note-retablir').addEventListener('click', retablir);
 
   // Boutons de style (et Copier) : ne prennent pas le focus (la sélection reste dans le texte, le clavier reste ouvert).
   const garderSelection = (b) => {
@@ -1043,12 +1175,12 @@ export function installerNotes(contexte) {
   const pal = $('style-couleurs');
   for (const c of COULEURS_NOTE) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'pastille'; b.style.background = c.valeur; b.dataset.couleur = c.valeur;
+    b.type = 'button'; b.className = 'pastille'; b.style.background = ecran(c.valeur); b.dataset.couleur = c.valeur;
     b.title = c.nom; b.setAttribute('aria-label', c.nom);
     b.addEventListener('click', () => appliquer(() => ({ couleur: c.valeur })));
     pal.appendChild(b);
   }
-  [...pal.children, $('style-moins'), $('style-plus'), $('style-gras'), $('style-souligne'), $('note-copier'), $('note-coller')].forEach(garderSelection);
+  [...pal.children, $('style-moins'), $('style-plus'), $('style-gras'), $('style-souligne'), $('note-copier'), $('note-coller'), $('note-annuler'), $('note-retablir')].forEach(garderSelection);
   $('style-moins').addEventListener('click', () => changerTaille(-1));
   $('style-plus').addEventListener('click', () => changerTaille(1));
   $('style-gras').addEventListener('click', () => { const st = stylesSelection(); const tous = st.length && st.every((x) => x.gras); appliquer(() => ({ gras: !tous })); });

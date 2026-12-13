@@ -351,3 +351,31 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - Visionneuse : plus d'erreur si on la ferme pendant qu'elle redessine une page nette.
 - Nouveau cache hors ligne.
 
+
+## v1.18 — 13 décembre 2026
+- F77 : fin du blocage « 100 % » après un copier-coller dans une note sur iPad. Cause : un doigt dont iOS n'envoie
+  jamais la fin (pris par la sélection / le menu Copier-Coller, ou posé sur un élément redessiné par le collage) restait
+  compté par le zoom ; le doigt suivant devenait un « 2e doigt » (pincement fantôme : badge 100 %, fiche décalée qui suit
+  un seul doigt). Doigts oubliés à chaque nouveau toucher principal, fin de tous les touchers, collage, appli en
+  arrière-plan ; garde-fou : zoom ≤ 100 % → état normal, quelle qu'en soit la raison.
+- F78 : Annuler / Rétablir (flèches dessinées) dans la barre des notes : texte, taille, couleur, gras, souligné,
+  déplacement, 50 pas ; bandeau « Note supprimée · Annuler » 10 s.
+- F79 : à l'ouverture (et au retour après plus de 30 min en arrière-plan) : 1re étape sans heure réelle d'arrivée
+  bloc, ou Récapitulatif si tout est saisi.
+- F80 : prévision du carburant restant (carburant départ − délestage prévu) dans la case verte de droite, écriture
+  fine Patrick Hand bleu foncé ; ne compte nulle part (conso, Δ, Carnet, synchro).
+- F81 : Δ ≤ 0 en bleu, Δ > 0 en rouge (écran et PDF).
+- F82 : temps de nuit et atterrissages de nuit au Récapitulatif, calculés comme le Carnet de vol (règle R207 : nuit de
+  30 min après le coucher à 30 min avant le lever du soleil, centre du soleil à −0,833°, minute par minute sur la route
+  orthodromique, arrondi au dixième du Carnet ; atterrissage de nuit = heure bloc d'arrivée de nuit à l'arrivée).
+  Table des terrains embarquée hors ligne (OurAirports, domaine public, 19 316 terrains, 345 Ko) ; terrain inconnu :
+  « ? ». Rien de plus envoyé au Carnet.
+- F83 : heures du Récapitulatif plus grandes, tiret serré, réduites juste ce qu'il faut à 360 px (route aussi).
+- F84 : mode sombre automatique (réglage de l'appareil, suivi en direct) : interface, fiche (fond du modèle converti
+  pixel par pixel, net, zoom compris), notes, Récapitulatif, visionneuse (pages inchangées). Le PDF ne change jamais.
+- F85 : ☰ « Archiver la mission » / « Missions archivées » : tout est gardé (fiches, saisies, notes, volet Carnet,
+  tous les documents et leurs PDF) ; ouverture en lecture seule, « Reprendre », suppression, « Exporter » en un fichier
+  .json réimportable (Import. PDF ou « Importer une mission ») sans doublon ; « Nouvelle journée » propose d'archiver.
+  Archives sur l'appareil seulement (la synchro du NAS ne peut pas les garder : voir le rapport de la v1.18).
+- F86 : zone des notes sans limite basse (toujours ½ écran vide sous la note la plus basse), flèche « retour en haut ».
+- Base locale version 4 (magasins « archives » et « archives-pdf »), nouveau cache hors ligne.
