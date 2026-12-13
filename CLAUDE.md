@@ -111,5 +111,8 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   ok / absent / hors ligne ; deux appareils : file d'envoi, liste mélangée, ouverture depuis le NAS, supprimer partout),
   F88 (chaque message : succès, échec, annulation), Carnet ; captures `v119-*`. Avec le vrai script en local :
   paquet NAS privé, `tests/avec-vrai-php.sh` (relais `VRAI_ARCHIVES`).
+- `outils/nodew.sh tests/v120.test.cjs` : F89 (Récapitulatif en bulles : iPad paysage / portrait, téléphone 360 / 412,
+  clair / sombre, contrôle des chevauchements et des colonnes), F90 (historique Annuler par fiche : coller, supprimer,
+  mélange, bandeau + flèche, synchro reçue), F91 (menu) ; captures `v120-*`.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

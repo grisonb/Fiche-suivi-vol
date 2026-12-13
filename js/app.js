@@ -196,6 +196,8 @@ async function apresDistant(bilan) {
   const i = fiches.findIndex((f) => f.id === idCourante);
   index = i >= 0 ? i : Math.min(index, Math.max(0, fiches.length - 1));
   for (const f of numeroterEtapes(fiches)) await enregistrer(f);
+  // F90 : une version reçue d'un autre appareil vide l'historique Annuler de cette fiche (jamais défaire son travail)
+  for (const x of bilan.remplacees) notesUI.oublierHistorique(x.id);
   notesUI.changementDeFiche();
   afficher();
   const visible = bilan.remplacees.find((x) => x.fiche && !estDoc(x.fiche) && (x.id === idCourante || x.conflit));
@@ -727,7 +729,6 @@ function rendreRecap() {
   // F82 : table des terrains chargée à la première ouverture (hors ligne : service worker), puis le Récapitulatif redessiné
   if (!terrainsDemandes) { terrainsDemandes = true; chargerTerrains().then(() => { if (recap) rendreRecap(); }).catch(() => { terrainsDemandes = false; }); }
   const mk = (tag, cls, txt, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; };
-  const pastille = (cls, picto, texte, parent) => { const e = mk('span', `recap-pastille ${cls}`, null, parent); e.innerHTML = picto; mk('span', '', texte, e); return e; };
   const ligneNuit = (cls, attJ, attN, nuit, parent, total) => {
     const l = mk('div', cls, null, parent);
     const a = mk('span', 'recap-att', null, l); a.innerHTML = SVG_ATT;
@@ -758,29 +759,30 @@ function rendreRecap() {
     const carte = mk('button', 'recap-carte', null, zone);
     carte.type = 'button';
     carte.dataset.index = String(i);
+    // F89 : bulles alignées en colonnes : n° · route · heures bloc · nuit (lavande) · dixièmes (jaune)
     mk('span', 'recap-num', f.etape || String(i + 1), carte);
-    const milieu = mk('span', 'recap-milieu', null, carte);
-    mk('span', 'recap-route', `${f.dep || '????'} → ${f.arr || '????'}`, milieu);
+    mk('span', 'recap-bulle recap-route', `${f.dep || '????'} → ${f.arr || '????'}`, carte);
     const hd = heureRecap(f.blocDep), ha = heureRecap(f.blocArr);
     // F71 : tant que l'arrivée réelle manque, « heures non saisies » (l'estimation ne compte jamais)
-    // F83 : heures plus grosses, tiret serré « 15h02–16h28 »
-    if (hd && ha) mk('span', 'recap-heures', `${hd}–${ha}`, milieu);
-    else mk('span', 'recap-heures non-saisi', 'heures non saisies', milieu);
-    // F82 : nuit de l'étape (heures bloc réelles seulement)
+    if (hd && ha) mk('span', 'recap-bulle recap-heures', `${hd} – ${ha}`, carte);
+    else mk('span', 'recap-bulle recap-heures non-saisi', 'heures non saisies', carte);
+    // F82 : nuit de l'étape (heures bloc réelles seulement) ; F89 : UNE bulle « lune 1.3 / 1 att. », rien sans nuit
     const n = pret ? nuitEtape(f) : null;
+    let caseNuit = null;
     if (n) {
-      if (n.inconnu) { mk('span', 'recap-inconnu', '?', carte).title = 'Terrain inconnu : nuit non calculée'; attJ++; totAttJ++; }
+      if (n.inconnu) { caseNuit = mk('span', 'recap-nuit-vide', null, carte); mk('span', 'recap-inconnu', '?', caseNuit).title = 'Terrain inconnu : nuit non calculée'; attJ++; totAttJ++; }
       else {
         if (n.attNuit) { attN++; totAttN++; } else { attJ++; totAttJ++; }
         nuitJour += n.nuit; totNuit += n.nuit;
         if (n.nuit > 0 || n.attNuit) {
-          const col = mk('span', 'recap-pastilles', null, carte);
-          if (n.nuit > 0) pastille('lune', SVG_LUNE, texteNuit(n.nuit), col);
-          if (n.attNuit) pastille('att-nuit', SVG_ATT, 'nuit', col);
+          caseNuit = mk('span', 'recap-bulle recap-nuit', null, carte);
+          caseNuit.innerHTML = SVG_LUNE;
+          mk('span', 'recap-nuit-texte', texteNuit(n.nuit) + (n.attNuit ? ' / 1 att.' : ''), caseNuit);
         }
       }
     }
-    mk('span', 'recap-dixiemes' + (d === null ? ' non-saisi' : ''), d === null ? '—' : c, carte);
+    if (!caseNuit) mk('span', 'recap-nuit-vide', null, carte);
+    mk('span', 'recap-bulle recap-dixiemes' + (d === null ? ' non-saisi' : ''), d === null ? '—' : c, carte);
     carte.addEventListener('click', () => allerA(i));
   });
   finirJour();
@@ -791,10 +793,9 @@ function rendreRecap() {
   if (pret && (totAttJ || totAttN)) ligneNuit('recap-total-nuit', totAttJ, totAttN, totNuit, tot, true);
   requestAnimationFrame(ajusterHeuresRecap);
 }
-// F83 : les heures ne chevauchent jamais les pastilles : taille réduite juste assez si la place manque (360 px).
+// F83 / F89 : rien ne chevauche ni n'est coupé : texte d'une bulle réduit juste assez si la place manque (360 px).
 function ajusterHeuresRecap() {
-  // heures (min 14 px) et route OACI (min 15 px) : réduites juste ce qu'il faut, jamais coupées ni sous les pastilles
-  for (const [sel, mini] of [['#recap-liste .recap-heures:not(.non-saisi)', 14], ['#recap-liste .recap-route', 15]]) {
+  for (const [sel, mini] of [['#recap-liste .recap-heures:not(.non-saisi)', 12], ['#recap-liste .recap-route', 12], ['#recap-liste .recap-nuit', 9], ['#recap-liste .recap-dixiemes', 12]]) {
     for (const e of document.querySelectorAll(sel)) {
       e.style.fontSize = '';
       let t = parseFloat(getComputedStyle(e).fontSize);

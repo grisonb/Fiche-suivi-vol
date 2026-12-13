@@ -72,6 +72,7 @@ export const clicAbsorbe = () => Date.now() < absorbeJusqua;
 
 // ---------- Rendu SVG des notes (identique au PDF) ----------
 export function rendreNotes() {
+  histoire(); // F90 : point de départ de l'historique de la fiche affichée
   const g = $('calque-notes');
   g.replaceChildren();
   for (const n of notesFiche()) {
@@ -353,6 +354,7 @@ function finAppuiLong(a, e) {
 }
 
 function surPointerDown(e) {
+  histoire(); // F90
   if (!ctx.fiche() || !e.isPrimary || (ctx.lectureSeule && ctx.lectureSeule())) return; // F85 : archive ouverte
   if (e.target.closest && e.target.closest('.editeur-note, .poignee-note')) return;
   annulerAppui();
@@ -365,6 +367,7 @@ function surPointerDown(e) {
 
 // Poignées : pointerdown sans action par défaut (le texte en cours d'écriture garde le focus et le curseur).
 function surPoigneeDown(e) {
+  histoire(); // F90
   const p0 = e.target.closest && e.target.closest('.poignee-note');
   if (!p0 || !e.isPrimary) return;
   e.preventDefault();
@@ -715,7 +718,7 @@ export function ouvrirEditeur(n, point) {
   placerEditeur();
   ecrireEditeur(div, normaliserRuns(n.runs).length ? normaliserRuns(n.runs) : []);
   frappe = null;
-  debutHistorique(n); // F78
+  histoire(); // F90 : historique de la fiche (point de départ avant toute modification)
   div.addEventListener('beforeinput', surAvantSaisie);
   div.addEventListener('input', surSaisie);
   div.addEventListener('keydown', (e) => {
@@ -743,52 +746,95 @@ export function ouvrirEditeur(n, point) {
   requestAnimationFrame(garderVisible);
 }
 
-// ---------- v1.18 (F78) : Annuler / Rétablir sur la note en cours ----------
-// États successifs de la note (texte et styles, place, taille), 50 pas au plus. La frappe continue (un caractère de
-// plus ou de moins, moins d'une seconde après) ne fait qu'un pas ; un collage, un style, un déplacement en font un.
+// ---------- v1.20 (F90) : UN SEUL historique par fiche pour toutes ses notes ----------
+// v1.18 (F78) gardait un historique PAR NOTE (celle qu'on touchait) : une note COLLÉE était une nouvelle note, donc un
+// historique neuf qui commençait APRÈS le collage (rien à annuler) ; une note SUPPRIMÉE n'existait plus, donc plus
+// rien à quoi appliquer son historique (et la barre de la note disparaissait avec elle).
+// Désormais : par fiche, états successifs de TOUTES ses notes (texte, styles, place, taille, ordre), 50 pas, dans
+// l'ordre réel des actions : frappe, collage de texte, styles, déplacement, taille, COLLER une note, SUPPRIMER une
+// note. La frappe continue (un caractère de plus ou de moins sur la même note, moins d'une seconde après) ne fait
+// qu'un pas. Gardé par fiche tant que l'app reste ouverte (pas synchronisé) ; une version de la fiche reçue par la
+// synchro le vide (on ne défait jamais le travail d'un autre appareil).
 const PAS_MAX = 50;
-let hist = null; // { id, pile: [{ runs, x, y, l, h, sel }], i, t, saisie }
-const copieEtat = (n, sel) => ({ runs: JSON.parse(JSON.stringify(n.runs || [])), x: n.x, y: n.y, l: n.l, h: n.h, sel: sel || null });
-const memeEtat = (a, b) => JSON.stringify([a.runs, a.x, a.y, a.l, a.h]) === JSON.stringify([b.runs, b.x, b.y, b.l, b.h]);
-function debutHistorique(n) {
-  if (hist && hist.id === n.id) return; // même note rouverte : on garde son historique
-  hist = { id: n.id, pile: [copieEtat(n)], i: 0, t: 0, saisie: false };
+const historiques = new Map(); // id de fiche -> { pile: [{ notes, sel, noteId, genre }], i, t, saisie, noteSaisie }
+const copieNotes = (f) => JSON.parse(JSON.stringify((f && f.notes) || []));
+const cleNotes = (notes) => JSON.stringify(notes.map((n) => [n.id, n.runs || [], n.x, n.y, n.l, n.h]));
+const longueurNote = (notes, id) => { const n = notes.find((x) => x.id === id); return n ? texteNote(n).length : -1; };
+// Historique de la fiche (créé avec l'état actuel comme point de départ). Appelé AVANT toute modification.
+function histoire(f = ctx && ctx.fiche()) {
+  if (!f || !f.id) return null;
+  let h = historiques.get(f.id);
+  if (!h) {
+    h = { pile: [{ notes: copieNotes(f), sel: null, noteId: null, genre: 'depart' }], i: 0, t: 0, saisie: false, noteSaisie: null };
+    historiques.set(f.id, h);
+  }
+  return h;
+}
+// Synchro : une version de cette fiche est arrivée d'un autre appareil.
+export function oublierHistorique(ficheId) {
+  historiques.delete(ficheId);
+  if (ctx) majAnnuler();
+}
+// Un pas de plus (après la modification). genre : 'modif' | 'collage' | 'suppression' | 'remise'.
+function memoriser(n, saisie = false, genre = 'modif') {
+  const f = ctx.fiche();
+  if (!f) return;
+  const h = histoire(f);
+  const sel = n && editeur && editeur.note.id === n.id ? lireSelection() : null;
+  const e = { notes: copieNotes(f), sel, noteId: n ? n.id : null, genre };
+  const haut = h.pile[h.i];
+  if (cleNotes(e.notes) === cleNotes(haut.notes)) { if (e.sel && haut.noteId === e.noteId) haut.sel = e.sel; return; }
+  h.pile.length = h.i + 1; // ce qui avait été annulé ne peut plus être rétabli
+  const dl = Math.abs(longueurNote(e.notes, e.noteId) - longueurNote(haut.notes, e.noteId));
+  if (saisie && h.saisie && h.noteSaisie === e.noteId && h.i > 0 && Date.now() - h.t < 1000 && dl <= 1) h.pile[h.i] = e; // même pas
+  else { h.pile.push(e); h.i++; }
+  while (h.pile.length > PAS_MAX + 1) { h.pile.shift(); h.i--; }
+  h.t = Date.now();
+  h.saisie = saisie;
+  h.noteSaisie = e.noteId;
   majAnnuler();
 }
-function memoriser(n, saisie = false) {
-  if (!n) return;
-  if (!hist || hist.id !== n.id) { hist = { id: n.id, pile: [copieEtat(n)], i: 0, t: 0, saisie: false }; majAnnuler(); return; }
-  const sel = editeur && editeur.note.id === n.id ? lireSelection() : null;
-  const e = copieEtat(n, sel);
-  const haut = hist.pile[hist.i];
-  if (memeEtat(e, haut)) { haut.sel = e.sel || haut.sel; return; }
-  hist.pile.length = hist.i + 1; // ce qui avait été annulé ne peut plus être rétabli
-  const dl = Math.abs(texteNote(e).length - texteNote(haut).length);
-  if (saisie && hist.saisie && hist.i > 0 && Date.now() - hist.t < 1000 && dl <= 1) hist.pile[hist.i] = e; // même pas
-  else { hist.pile.push(e); hist.i++; }
-  while (hist.pile.length > PAS_MAX + 1) { hist.pile.shift(); hist.i--; }
-  hist.t = Date.now();
-  hist.saisie = saisie;
-  majAnnuler();
-}
+const consultationOuverte = () => { const b = $('bandeau-consultation'); return !!(b && !b.hidden); };
 function majAnnuler() {
-  const n = hist && noteParId(hist.id);
-  const choisieOk = n && (choisie === hist.id || (editeur && editeur.note.id === hist.id));
-  $('note-annuler').disabled = !(choisieOk && hist.i > 0);
-  $('note-retablir').disabled = !(choisieOk && hist.i < hist.pile.length - 1);
+  const f = ctx && ctx.fiche();
+  const h = f && historiques.get(f.id);
+  const peutAnnuler = !!(h && h.i > 0) && !consultationOuverte();
+  const peutRetablir = !!(h && h.i < h.pile.length - 1) && !consultationOuverte();
+  $('note-annuler').disabled = !peutAnnuler;
+  $('note-retablir').disabled = !peutRetablir;
+  // Flèche de la barre grise : seulement quand AUCUNE note n'est ouverte et qu'il y a quelque chose à annuler.
+  const b = $('btn-annuler-fiche');
+  if (b) b.hidden = !(peutAnnuler && $('barre-note').hidden && mode === 'normal' && !choisie);
+}
+// Remet les notes de la fiche dans l'état donné, en gardant les mêmes objets pour les notes qui restent (l'éditeur
+// ouvert continue de tenir la bonne note).
+function appliquerNotes(f, notes) {
+  const avant = new Map((f.notes || []).map((n) => [n.id, n]));
+  f.notes = notes.map((s) => {
+    const c = JSON.parse(JSON.stringify(s));
+    const n = avant.get(s.id);
+    if (!n) return c;
+    for (const k of Object.keys(n)) delete n[k];
+    return Object.assign(n, c);
+  }).filter((n) => texteNote(n).trim() || (editeur && editeur.note === n)); // jamais de note vide fantôme
 }
 function revenirA(j) {
-  const n = hist && noteParId(hist.id);
-  if (!n || j < 0 || j >= hist.pile.length) return;
-  hist.i = j;
-  hist.saisie = false;
-  const e = hist.pile[j];
-  n.runs = JSON.parse(JSON.stringify(e.runs)); n.x = e.x; n.y = e.y; n.l = e.l; n.h = e.h;
-  if (editeur && editeur.note.id === n.id) {
-    ecrireEditeur(editeur.el, n.runs);
+  const f = ctx.fiche();
+  const h = f && historiques.get(f.id);
+  if (!h || j < 0 || j >= h.pile.length || consultationOuverte()) return;
+  h.i = j;
+  h.saisie = false;
+  const e = h.pile[j];
+  appliquerNotes(f, e.notes);
+  if (editeur && !f.notes.includes(editeur.note)) { editeur.el.remove(); editeur = null; frappe = null; mode = 'normal'; }
+  if (choisie && !f.notes.some((n) => n.id === choisie)) choisie = null;
+  if (editeur) {
+    const n = editeur.note;
+    ecrireEditeur(editeur.el, normaliserRuns(n.runs || []));
     placerEditeur();
     const fin = atomes(editeur.el).total;
-    const a = e.sel ? Math.min(e.sel.a, fin) : fin, b = e.sel ? Math.min(e.sel.b, fin) : fin;
+    const s = e.sel && e.noteId === n.id ? e.sel : null;
+    const a = s ? Math.min(s.a, fin) : fin, b = s ? Math.min(s.b, fin) : fin;
     frappe = null;
     if (document.activeElement !== editeur.el) editeur.el.focus();
     try { poserSelection(a, b); } catch (_) {}
@@ -796,16 +842,26 @@ function revenirA(j) {
     majBoutonsStyle();
     garderVisible();
   }
+  // Bandeau « Note supprimée · Annuler » : la note est revenue par la flèche, le bandeau n'a plus rien à faire.
+  if (bandeauNote && bandeauNote.ficheId === f.id && f.notes.some((n) => n.id === bandeauNote.id)) cacherBandeau();
   rendreNotes();
   majAnnuler();
   clearTimeout(minuterieEnregistrement);
-  ctx.enregistrer(ctx.fiche());
+  ctx.enregistrer(f);
 }
-const annuler = () => { if (hist) revenirA(hist.i - 1); };
-const retablir = () => { if (hist) revenirA(hist.i + 1); };
+const annuler = () => { const h = histoire(); if (h) revenirA(h.i - 1); };
+const retablir = () => { const h = histoire(); if (h) revenirA(h.i + 1); };
 
-// F78 : après « Supprimer » une note entière : bandeau « Note supprimée · Annuler » (10 s) qui la remet à l'identique.
+// F78 : après « Supprimer » une note entière : bandeau « Note supprimée · Annuler » (10 s). v1.20 (F90) : il fait la
+// même chose que la flèche (il annule ce pas de l'historique) ; jamais deux fois.
 let minuterieBandeau = 0;
+let bandeauNote = null; // { id, ficheId } de la note que le bandeau propose de remettre
+function cacherBandeau() {
+  clearTimeout(minuterieBandeau);
+  const b = $('bandeau-note-supprimee');
+  if (b) b.hidden = true;
+  bandeauNote = null;
+}
 function bandeauSupprimee(note, ficheId, index) {
   let b = $('bandeau-note-supprimee');
   if (!b) {
@@ -816,19 +872,26 @@ function bandeauSupprimee(note, ficheId, index) {
   }
   clearTimeout(minuterieBandeau);
   b.hidden = false;
+  bandeauNote = { id: note.id, ficheId };
   b.querySelector('button').onclick = async () => {
-    clearTimeout(minuterieBandeau);
-    b.hidden = true;
+    cacherBandeau();
     const f = ctx.toutesLesFiches().find((x) => x.id === ficheId);
     if (!f) return;
     if (!f.notes) f.notes = [];
-    if (f.notes.some((x) => x.id === note.id)) return;
-    f.notes.splice(Math.min(index, f.notes.length), 0, note);
-    if (ctx.fiche() === f) rendreNotes();
-    await ctx.enregistrer(f);
+    if (f.notes.some((x) => x.id === note.id)) return; // déjà revenue (flèche) : rien de plus
+    const h = historiques.get(ficheId);
+    const haut = h && h.pile[h.i];
+    if (ctx.fiche() === f && haut && haut.genre === 'suppression' && haut.noteId === note.id && h.i > 0) {
+      revenirA(h.i - 1); // exactement comme la flèche
+    } else {
+      // d'autres changements ont suivi (ou autre fiche) : la note revient à sa place, et c'est un pas de plus
+      f.notes.splice(Math.min(index, f.notes.length), 0, note);
+      if (ctx.fiche() === f) { rendreNotes(); memoriser(note, false, 'remise'); }
+      await ctx.enregistrer(f);
+    }
     ctx.message('Note remise.', 'info', 2500);
   };
-  minuterieBandeau = setTimeout(() => { b.hidden = true; }, 10000);
+  minuterieBandeau = setTimeout(cacherBandeau, 10000);
 }
 
 let minuterieEnregistrement = null;
@@ -1104,11 +1167,13 @@ function coller() {
     const f = ctx.fiche();
     if (!f) return;
     if (!f.notes) f.notes = [];
+    histoire(f); // F90
     const n = tailleAuto({ id: nouvelId(), x: ZONE_NOTES.gauche, y: ZONE_NOTES.haut, l: TAILLE_MIN.l, h: TAILLE_MIN.h, runs: JSON.parse(JSON.stringify(c.runs)) });
     const pos = placeNouvelle(f.notes, n.l, n.h);
     n.x = pos.x; n.y = pos.y;
     f.notes.push(n);
     rendreNotes();
+    memoriser(n, false, 'collage'); // F90 : Annuler = la note collée disparaît
     ctx.message('Note collée.', 'info', 3000);
     await ctx.enregistrer(f);
   })();
@@ -1123,11 +1188,13 @@ async function supprimer(id = choisie) {
   }
   if (editeur && editeur.note.id === n.id) { n.runs = lireEditeur(editeur.el); editeur.el.remove(); editeur = null; mode = 'normal'; }
   const f = ctx.fiche();
+  histoire(f); // F90
   const place = f.notes.findIndex((x) => x.id === n.id);
   const copie = JSON.parse(JSON.stringify(n));
   f.notes = f.notes.filter((x) => x.id !== n.id);
-  bandeauSupprimee(copie, f.id, place); // F78
   choisie = null;
+  memoriser(n, false, 'suppression'); // F90 : Annuler = elle revient identique (texte, styles, place)
+  bandeauSupprimee(copie, f.id, place); // F78
   rendreNotes();
   await ctx.enregistrer(f);
 }
@@ -1166,6 +1233,7 @@ export function installerNotes(contexte) {
   $('note-coller').addEventListener('click', () => coller());
   $('note-annuler').addEventListener('click', annuler); // F78
   $('note-retablir').addEventListener('click', retablir);
+  $('btn-annuler-fiche').addEventListener('click', annuler); // F90 : flèche de la barre grise (aucune note ouverte)
 
   // Boutons de style (et Copier) : ne prennent pas le focus (la sélection reste dans le texte, le clavier reste ouvert).
   const garderSelection = (b) => {

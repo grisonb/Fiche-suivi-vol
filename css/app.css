@@ -743,8 +743,6 @@ body.sombre .zoom-fiche-info { background: rgba(60, 66, 82, .85); }
 body.sombre .fuel-split-modal-content h3 { color: #9fc7ff; }
 
 /* ---------- v1.18 (F85) : missions archivées ---------- */
-.menu-icone-archives { color: #7a5200; background: #fbeccd; }
-body.sombre .menu-icone-archives { color: #f0c46a; background: #2c2210; }
 .dialogue-archives { width: min(94vw, 560px); }
 .archives-liste { list-style: none; margin: 0 0 8px; padding: 0; max-height: 55vh; overflow-y: auto; }
 .archives-liste li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #e4e7ee; padding: 4px 0; }
@@ -801,3 +799,103 @@ body.sombre .archives-nas-etat { color: #b6bccb; }
 body.sombre .archives-nas-etat[data-etat="non-installe"], body.sombre .archives-nas-etat[data-etat="injoignable"] { color: #ffcf8a; }
 body.sombre .archive-progression { background: #2b2f3a; }
 body.sombre .archive-progression div { background: #7fa0ff; }
+
+/* ---------- v1.20 ---------- */
+/* F89 : Récapitulatif en « bulles » de même hauteur, alignées en colonnes. Téléphone (et iPad portrait) : deux
+   colonnes (route / heures à gauche, dixièmes / nuit à droite) ; iPad paysage : une ligne large par étape. */
+.recap-carte {
+  display: grid; grid-template-columns: auto minmax(0, 1.65fr) minmax(0, 1fr);
+  grid-template-areas: "num route dix" "num heures nuit"; gap: 6px 8px; align-items: center; padding: 8px 9px;
+}
+.recap-num { grid-area: num; align-self: center; width: 32px; height: 32px; font-size: 17px; }
+.recap-bulle {
+  display: flex; align-items: center; justify-content: center; min-width: 0; height: 38px; box-sizing: border-box;
+  padding: 0 8px; border: 1.5px solid; border-radius: 9px; white-space: nowrap; overflow: hidden; line-height: 1;
+}
+.recap-route { grid-area: route; background: #dfe8ff; border-color: #5b7fd6; color: var(--bleu); font-weight: 800; font-size: 21px; text-overflow: clip; letter-spacing: 0; }
+.recap-heures { grid-area: heures; background: #f1f2f5; border-color: #8d929e; color: #1b1d26; font-weight: 800; font-size: 21px; letter-spacing: 0; }
+.recap-heures.non-saisi { background: #f7f8fa; border-color: #d8dbe2; color: #9aa1b1; font-weight: 400; font-size: 15px; }
+.recap-dixiemes { grid-area: dix; min-width: 0; padding: 0 6px; background: #fff7b0; border-color: #d8c13c; color: #1b1f2a; font-weight: 800; font-size: 23px; }
+.recap-dixiemes.non-saisi { background: #f3f4f7; border-color: #d3d7e0; color: #9aa1b1; }
+.recap-nuit { grid-area: nuit; justify-content: space-between; gap: 4px; background: #e8e5fa; border-color: #786ebe; color: #28245a; font-weight: 800; font-size: 15px; }
+.recap-nuit .picto { width: 1.25em; height: 1.25em; flex: none; color: #f2c94c; }
+.recap-nuit-texte { min-width: 0; }
+.recap-nuit-vide { grid-area: nuit; display: flex; align-items: center; justify-content: center; min-height: 1px; }
+@media (max-width: 620px) {
+  .recap-carte { padding: 7px 7px; gap: 5px 7px; }
+  .recap-num { width: 28px; height: 28px; font-size: 16px; }
+  .recap-bulle { height: 34px; padding: 0 6px; }
+  .recap-route, .recap-heures { font-size: 19px; }
+  .recap-heures.non-saisi { font-size: 14px; }
+  .recap-dixiemes { font-size: 21px; }
+  .recap-nuit { font-size: 13px; }
+}
+@media (orientation: landscape) and (min-width: 900px) {
+  .recap { max-width: none; padding: 4px 24px 20px; }
+  .recap-carte {
+    grid-template-columns: 40px minmax(0, 266fr) minmax(0, 298fr) minmax(8px, 20fr) minmax(0, 240fr) minmax(0, 108fr);
+    grid-template-areas: "num route heures . nuit dix"; gap: 12px; padding: 10px 12px; margin-bottom: 8px;
+  }
+  .recap-num { width: 40px; height: 40px; font-size: 20px; }
+  .recap-bulle { height: 46px; padding: 0 12px; }
+  .recap-route { font-size: 27px; }
+  .recap-heures { font-size: 28px; }
+  .recap-heures.non-saisi { font-size: 18px; }
+  .recap-nuit { font-size: 25px; }
+  .recap-dixiemes { font-size: 26px; }
+  .recap-jour-bloc { display: grid; grid-template-columns: minmax(0, 270fr) minmax(0, 640fr) auto; grid-template-areas: "nom nuit total"; align-items: center; margin: 18px 4px 8px; }
+  .recap-jour-bloc .recap-jour { display: contents; }
+  .recap-jour-nom { grid-area: nom; font-size: 22px; }
+  .recap-jour-nuit { grid-area: nuit; margin-top: 0; font-size: 16px; }
+  .recap-jour-total { grid-area: total; min-width: 120px; }
+  .recap-total { display: grid; grid-template-columns: minmax(0, 270fr) minmax(0, 300fr) minmax(0, 340fr) auto; grid-template-areas: "titre att nuit valeur"; align-items: center; padding: 12px 20px; }
+  .recap-total-ligne, .recap-total-nuit { display: contents; }
+  .recap-total-ligne > span:first-child { grid-area: titre; }
+  .recap-total-valeur { grid-area: valeur; }
+  .recap-total-nuit .recap-att { grid-area: att; font-size: 17px; }
+  .recap-total-nuit .recap-nuit-jour { grid-area: nuit; font-size: 17px; }
+}
+/* F89 : bulles en mode sombre (F84) : fonds assombris mais reconnaissables, texte éclairci */
+body.sombre .recap-route { background: #1b2752; border-color: #5574d0; color: #d3dfff; }
+body.sombre .recap-heures { background: #272b34; border-color: #5d6474; color: #eef0f5; }
+body.sombre .recap-heures.non-saisi { background: #1e2128; border-color: #3a404e; color: #7c8394; }
+body.sombre .recap-nuit { background: #2d2956; border-color: #8a80d4; color: #e4dfff; }
+body.sombre .recap-dixiemes { background: #3a3510; border-color: #a08c22; color: #fff3a6; }
+body.sombre .recap-dixiemes.non-saisi { background: #1e2128; border-color: #3a404e; color: #7c8394; }
+
+/* F91 : menu ☰ : « Archiver la mission » bleu canard, « Missions archivées » ambre (ordre inchangé) */
+.menu-icone-archiver { color: #00767a; background: #d6f2f2; }
+.menu-icone-missions { color: #b06800; background: #fdedd0; }
+.menu .menu-archiver .menu-libelle { color: #00767a; }
+.menu .menu-archives .menu-libelle { color: #b06800; }
+body.sombre .menu-icone-archiver { color: #5fd3d6; background: #0f3132; }
+body.sombre .menu-icone-missions { color: #f2b45a; background: #35260c; }
+body.sombre .menu .menu-archiver .menu-libelle { color: #6fdadd; }
+body.sombre .menu .menu-archives .menu-libelle { color: #f4bb66; }
+
+/* F90 : flèche « Annuler » de la barre grise (aucune note ouverte, quelque chose à annuler), à gauche de la corbeille */
+.navigation .annuler-fiche { color: var(--bleu); margin-left: auto; }
+.navigation .annuler-fiche[hidden] { display: none; }
+.navigation .annuler-fiche svg { display: block; margin: 0 auto; }
+.navigation .message:not([hidden]) ~ .annuler-fiche { margin-left: 0; }
+.navigation .annuler-fiche:not([hidden]) ~ .corbeille { margin-left: 0; }
+body.en-recap .navigation .annuler-fiche { display: none; }
+@media (max-width: 960px) {
+  .navigation > .annuler-fiche, .navigation .message:not([hidden]) ~ .annuler-fiche { order: 8; margin-left: auto; }
+  .navigation .annuler-fiche:not([hidden]) ~ .corbeille { margin-left: 0; }
+}
+body.sombre .navigation .annuler-fiche { color: #a0b8ff; }
+/* F91 : « Nouvelle journée » en sombre : la règle claire, plus précise, l'emportait (fond rose clair, texte illisible) */
+body.sombre .menu .menu-choix.menu-nouvelle { background: #2e1515; border-color: #c43a3a; color: #ff7b7b; }
+body.sombre .menu .menu-choix.menu-nouvelle .menu-libelle { color: #ff7b7b; }
+/* F90 : avec la flèche, la barre grise tient toujours sur une ligne en iPad paysage (☰ jamais hors de l'écran) :
+   boutons de documents un peu resserrés seulement quand la place manque. */
+@media (min-width: 961px) and (max-width: 1240px) {
+  .navigation:has(> .annuler-fiche:not([hidden])) { gap: 6px; }
+  .navigation:has(> .annuler-fiche:not([hidden])) > .bouton:not(.icone-bouton):not(.fleche) { padding-left: 9px; padding-right: 9px; }
+}
+@media (min-width: 961px) and (max-width: 1060px) {
+  .navigation > .bouton:not(.icone-bouton):not(.fleche) { padding-left: 10px; padding-right: 10px; }
+  .navigation:has(> .annuler-fiche:not([hidden])) { gap: 5px; }
+  .navigation:has(> .annuler-fiche:not([hidden])) > .bouton:not(.icone-bouton):not(.fleche) { padding-left: 7px; padding-right: 7px; }
+}

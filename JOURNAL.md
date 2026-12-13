@@ -395,3 +395,19 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   message d'erreur ; état de chaque mission dans la liste (« sur cet appareil », « sur le NAS », « envoi en attente »).
   Messages au centre de l'écran, quelques secondes, fermés au toucher.
 - Nouveau cache hors ligne.
+
+## v1.20 — 13 décembre 2026
+- F89 : Récapitulatif plus lisible, en « bulles » de même hauteur alignées en colonnes : route (bleu pâle), heures bloc
+  « 08h06 – 08h48 » (gris clair), UNE bulle nuit lavande « lune 1.3 / 1 att. » (« lune 0.3 » sans atterrissage de
+  nuit, rien sans nuit), dixièmes (jaune) ; étape sans heures : « heures non saisies » et « — ». iPad en paysage :
+  toute la largeur, une ligne par étape, en-têtes de jour et TOTAL sur une ligne. Téléphone et iPad portrait : deux
+  colonnes (route / heures, dixièmes / nuit). Mode sombre assorti. Valeurs et calculs inchangés.
+- F90 : flèche Annuler / Rétablir : UN historique par fiche pour toutes ses notes (50 pas, ordre réel) : frappe,
+  styles, déplacement, COLLER une note, SUPPRIMER une note. Avant, l'historique était celui d'UNE note : une note
+  collée repartait d'un historique neuf, une note supprimée n'avait plus d'historique. Petite flèche ↶ dans la barre
+  grise quand aucune note n'est ouverte et qu'il y a quelque chose à annuler. Le bandeau « Note supprimée · Annuler »
+  fait la même chose (jamais deux fois). Historique gardé tant que l'app reste ouverte, vidé quand la synchro apporte
+  une version de la fiche venue d'un autre appareil.
+- F91 : menu ☰ : « Archiver la mission » bleu canard (icône boîte + flèche), « Missions archivées » ambre (icône pile de
+  dossiers) ; ordre inchangé ; en sombre, « Nouvelle journée » redevient lisible.
+- Nouveau cache hors ligne.
