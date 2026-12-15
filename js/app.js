@@ -867,7 +867,7 @@ function allerEtapeEnCours() {
   if (i >= 0) index = i;
   else { index = fiches.length - 1; recap = true; }
 }
-const fenetreOuverte = () => ['dlg-archives', 'dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => $(id) && !$(id).hidden);
+const fenetreOuverte = () => ['dlg-archives', 'dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-envoi-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => $(id) && !$(id).hidden);
 
 function allerA(i) {
   if (i < 0 || i >= fiches.length) return;
@@ -1011,6 +1011,15 @@ function rendreRecap() {
   mk('span', '', 'TOTAL', l1);
   mk('span', 'recap-total-valeur', texteDixiemes(total), l1);
   ligneResume('recap-total-nuit', totAppr, totAttJ, totAttN, totNuit, tot, pret && !!(totAttJ || totAttN));
+  // F119 : envoi de toutes les étapes pas encore envoyées au Carnet
+  if (fiches.length) {
+    const envoi = mk('div', 'recap-envoi', null, zone);
+    const b = mk('button', 'recap-envoyer', null, envoi);
+    b.type = 'button'; b.id = 'recap-envoyer';
+    b.addEventListener('click', envoyerTout);
+    mk('p', 'recap-envoi-note', null, envoi).id = 'recap-envoi-note';
+    majEnvoiGroupe();
+  }
   requestAnimationFrame(ajusterRecap);
 }
 // F106 : dans chaque jour, même largeur pour toutes les bulles d'une catégorie (la plus longue) ; si une carte ne tient
@@ -1290,7 +1299,9 @@ function confirmer(titre, texte, libelleOui, libelleNon = 'Annuler') {
     $('confirmer-oui').textContent = libelleOui;
     $('confirmer-non').textContent = libelleNon;
     $('confirmer-non').classList.toggle('bouton-fermer', libelleNon === 'Fermer');
-    $('confirmer-oui').classList.toggle('danger', libelleOui !== 'Oui');
+    $('confirmer-texte').hidden = !texte; // F119 : question simple, sans explication
+    $('confirmer-oui').classList.toggle('violet', libelleOui === 'Envoyer'); // F119 : envoi au Carnet (violet du Carnet)
+    $('confirmer-oui').classList.toggle('danger', libelleOui !== 'Oui' && libelleOui !== 'Envoyer');
     $('confirmer-oui').classList.toggle('principal', libelleOui === 'Oui');
     $('dlg-confirmer').hidden = false;
     const fin = (v) => { $('dlg-confirmer').hidden = true; $('confirmer-oui').onclick = $('confirmer-non').onclick = null; ok(v); };
@@ -2097,24 +2108,36 @@ function fermerCarnet() {
   $('carnet-missions-liste').replaceChildren();
 }
 
+// v1.29 (F119) : dépôt d'UNE étape au Carnet, commun à l'envoi à l'unité (panneau) et à l'envoi groupé (Récapitulatif) :
+// vol construit avec les valeurs du panneau de l'étape (conversion LOC comprise), même dépôt, même marque « envoyé ».
+// Renvoie le résultat de carnet.envoyerVol, ou { etat: 'saute', manque, erreur, message } si le vol ne peut pas être construit.
+async function deposerEtape(f) {
+  const { vol, manque, erreur } = carnet.construireVol(f);
+  if (!vol) return { etat: 'saute', manque: manque || [], erreur, message: erreur || `Il manque : ${(manque || []).join(' ; ')}.` };
+  const r = await carnet.envoyerVol(vol);
+  if (r.etat === 'envoye') {
+    const c = carnetDe(f);
+    c.envoyeLe = new Date().toISOString();
+    c.remplace = r.remplace;
+    carnet.memoriserDefauts(c);
+    await enregistrer(f);
+  }
+  return r;
+}
+
 async function envoyerCarnet() {
   const f = ficheCourante();
-  if (!f || envoiEnCours) return;
+  if (!f || envoiEnCours || envoiGroupe) return;
   const { vol, manque, erreur } = carnet.construireVol(f);
   if (!vol) { etatCarnet(erreur || `Il manque : ${manque.join(' ; ')}.`, 'alerte'); return; }
   envoiEnCours = true;
   $('carnet-envoyer').disabled = true;
   $('carnet-reessayer').hidden = true;
   etatCarnet('Envoi au Carnet de vol…');
-  const r = await carnet.envoyerVol(vol);
+  const r = await deposerEtape(f);
   envoiEnCours = false;
-  const c = carnetDe(f);
   $('carnet-etat').dataset.garde = '1';
   if (r.etat === 'envoye') {
-    c.envoyeLe = new Date().toISOString();
-    c.remplace = r.remplace;
-    carnet.memoriserDefauts(c);
-    await enregistrer(f);
     etatCarnet(r.message, 'ok');
     majMarqueCarnet();
     // F27 : le NAS a confirmé → la fenêtre se ferme seule, le message passe dans la barre grise.
@@ -2127,7 +2150,93 @@ async function envoyerCarnet() {
   $('carnet-envoyer').disabled = carnet.manquesCarnet(f).length > 0 || !carnet.accesAutorise();
 }
 
+// ---------- v1.29 (F119) : Récapitulatif : envoyer toutes les étapes pas encore envoyées au Carnet d'un coup ----------
+const etapesAEnvoyer = () => fiches.filter((f) => !(f.carnet && f.carnet.envoyeLe));
+const nEtapes = (n) => `${n} étape${n > 1 ? 's' : ''}`;
+let envoiGroupe = null; // { k, n } pendant l'envoi
+function majEnvoiGroupe() {
+  const b = $('recap-envoyer');
+  if (!b) return;
+  const note = $('recap-envoi-note');
+  const n = etapesAEnvoyer().length;
+  const acces = carnet.etatAcces();
+  let texte = `Envoyer au Carnet de vol (${nEtapes(n)})`, remarque = '', actif = true;
+  b.classList.toggle('fini', n === 0 && !envoiGroupe);
+  if (envoiGroupe) { texte = `Envoi au Carnet… ${envoiGroupe.k}/${envoiGroupe.n}`; actif = false; }
+  else if (n === 0) { texte = 'Tout est envoyé ✓'; actif = false; }
+  else if (navigator.onLine === false) { remarque = 'hors ligne'; actif = false; }
+  else if (acces === 'sans-reglages') { remarque = 'réglez d’abord l’adresse du NAS et la clé (☰ Réglages)'; actif = false; }
+  else if (acces === 'refusee') { remarque = carnet.MESSAGE_CLE_REFUSEE; actif = false; }
+  else if (acces === 'a-tester') { remarque = carnet.MESSAGE_A_TESTER; actif = false; }
+  b.textContent = texte;
+  b.disabled = !actif || envoiEnCours;
+  note.textContent = remarque;
+  note.hidden = !remarque;
+}
+// Raison courte d'une étape sautée ou en erreur (fenêtre de fin).
+function raisonSautee(f, r) {
+  if (!f.blocDep || !f.blocArr) return 'heures bloc manquantes';
+  if (r.erreur) return 'heures LOC : fuseau horaire du terrain inconnu';
+  return `il manque ${r.manque.join(', ')}`;
+}
+function raisonErreur(r) {
+  if (r.code === 401 || r.message === carnet.MESSAGE_CLE_REFUSEE) return 'clé refusée';
+  if (r.etat === 'injoignable' && !r.code) return navigator.onLine === false ? 'hors ligne' : 'NAS injoignable';
+  return r.message;
+}
+async function envoyerTout() {
+  if (envoiGroupe || envoiEnCours) return;
+  const liste = etapesAEnvoyer();
+  if (!liste.length || navigator.onLine === false || !carnet.accesAutorise()) { majEnvoiGroupe(); return; }
+  if (!(await confirmer(`Envoyer ${nEtapes(liste.length)} au Carnet ?`, '', 'Envoyer'))) return;
+  await chargerTerrains().catch(() => {}); // F103 : fuseaux des terrains (heures LOC → UTC)
+  const lignes = [];
+  let arret = false;
+  envoiGroupe = { k: 0, n: liste.length };
+  try {
+    for (const f of liste) { // ordre chronologique : chaque panneau reprend celui de l'étape d'avant (comme à l'ouverture)
+      envoiGroupe.k++;
+      majEnvoiGroupe();
+      const ligne = { num: f.etape || String(fiches.indexOf(f) + 1), route: `${f.dep || '????'} → ${f.arr || '????'}` };
+      lignes.push(ligne);
+      if (arret) { Object.assign(ligne, { genre: 'erreur', texte: 'erreur : non envoyée (clé refusée)' }); continue; }
+      const neuf = !f.carnet;
+      carnetDe(f); // valeurs du panneau de l'étape (comme à son ouverture)
+      const j2 = carnet.proposerJ2(fiches, f); // F100 : J.2 proposé le lendemain d'un J.1 (comme à l'ouverture)
+      const r = await deposerEtape(f);
+      if (r.etat === 'envoye') Object.assign(ligne, { genre: 'ok', texte: 'envoyée' });
+      else {
+        if (neuf || j2) await enregistrer(f);
+        if (r.etat === 'saute') Object.assign(ligne, { genre: 'saute', texte: `sautée : ${raisonSautee(f, r)}` });
+        else {
+          Object.assign(ligne, { genre: 'erreur', texte: `erreur : ${raisonErreur(r)}` });
+          // Clé refusée : arrêt immédiat de toute la série (pas d'autres essais)
+          if (r.code === 401 || carnet.etatAcces() === 'refusee') arret = true;
+        }
+      }
+    }
+  } finally {
+    envoiGroupe = null;
+  }
+  majMarqueCarnet();
+  if (recap) rendreRecap(); else majEnvoiGroupe();
+  const ul = $('envoi-carnet-liste');
+  ul.replaceChildren();
+  for (const l of lignes) {
+    const li = document.createElement('li');
+    const a = document.createElement('span'); a.className = 'envoi-num'; a.textContent = l.num;
+    const b = document.createElement('span'); b.className = 'envoi-route'; b.textContent = l.route;
+    const c = document.createElement('span'); c.className = `envoi-etat ${l.genre}`; c.textContent = l.texte;
+    li.append(a, b, c);
+    ul.appendChild(li);
+  }
+  $('dlg-envoi-carnet').hidden = false;
+}
+
 function installerCarnet() {
+  $('envoi-carnet-fermer').addEventListener('click', () => { $('dlg-envoi-carnet').hidden = true; });
+  window.addEventListener('online', majEnvoiGroupe);
+  window.addEventListener('offline', majEnvoiGroupe);
   $('btn-carnet').addEventListener('click', ouvrirCarnet);
   $('carnet-fermer').addEventListener('click', fermerCarnet);
   $('carnet-envoyer').addEventListener('click', envoyerCarnet);
@@ -2156,7 +2265,7 @@ function installerCarnet() {
     }[a];
   };
   // Clé refusée (envoi, missions, synchro) ou test réussi : volet Carnet et réglages à jour.
-  carnet.surChangementAcces(() => { if (!$('dlg-carnet').hidden) majVoletCarnet(); if (!$('dlg-reglages').hidden) etatReglages(); });
+  carnet.surChangementAcces(() => { majEnvoiGroupe(); if (!$('dlg-carnet').hidden) majVoletCarnet(); if (!$('dlg-reglages').hidden) etatReglages(); });
   $('btn-reglages').addEventListener('click', () => {
     const r = carnet.lireReglages();
     $('reglage-adresse').value = r.adresse || '';
@@ -2407,7 +2516,7 @@ async function demarrer() {
     message('Toutes les fiches ont été effacées.', 'info', 4000);
   });
   document.addEventListener('keydown', (e) => {
-    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => !$(id).hidden);
+    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-envoi-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => !$(id).hidden);
     if (ouverts || notesUI.enEdition()) {
       if (e.key === 'Escape') { fermerSaisie(); $('dlg-pdf').hidden = true; $('dlg-corbeille').hidden = true; $('dlg-divers').hidden = true; }
       return;
@@ -2444,6 +2553,7 @@ async function demarrer() {
     { id: 'dlg-saisie', fermer: toucher('saisie-annuler') },
     { id: 'fuel-split-modal', fermer: toucher('fuel-split-close-btn') },
     { id: 'dlg-carnet', fermer: toucher('carnet-fermer') },
+    { id: 'dlg-envoi-carnet', fermer: toucher('envoi-carnet-fermer') },
     { id: 'dlg-reglages', fermer: toucher('reglages-fermer') },
     { id: 'dlg-corbeille', fermer: toucher('corbeille-fermer') },
     { id: 'dlg-divers', fermer: toucher('divers-fermer') },

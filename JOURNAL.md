@@ -521,3 +521,17 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   tapées, petit « LOC » dans le Récapitulatif ; temps bloc calculé en UTC (différent seulement si les fuseaux diffèrent).
   Table des terrains : fuseau horaire ajouté (même table que le Carnet).
 - Nouveau cache hors ligne (js/fuseaux.js et js/glyphes-alt.js ajoutés).
+
+## v1.29 — 15 décembre 2026
+- F119 : Récapitulatif : sous le TOTAL, bouton violet (violet du Carnet) « Envoyer au Carnet de vol (N étapes) », N = étapes
+  pas encore envoyées ; « Tout est envoyé ✓ » grisé quand il n'en reste plus ; grisé avec « hors ligne » sans réseau (ou le
+  message d'accès au NAS : réglages, Tester, clé refusée). Appui : « Envoyer N étapes au Carnet ? » (Annuler / Envoyer).
+  Chaque étape pas encore envoyée part une par une, dans l'ordre, avec les valeurs de SON panneau Carnet (comme à son
+  ouverture : reprise de l'étape d'avant, J.2 proposé), conversion LOC comprise, par la MÊME fonction que l'envoi à l'unité
+  (deposerEtape) ; une étape déjà envoyée n'est jamais renvoyée. Sans heures bloc, terrain inconnu (LOC) ou champ manquant :
+  sautée sans bloquer les autres. Clé refusée : arrêt immédiat de la série (aucun autre essai). À la fin : fenêtre « Carnet
+  de vol », une ligne par étape (envoyée en vert, sautée : raison en orange, erreur : raison en rouge), bouton Fermer ;
+  marque « envoyé » posée comme à l'unité (visible dans la fenêtre Carnet de l'étape).
+- F118 : vol déposé d'une étape en « Heures saisies : LOC » : champ `"saisie": "loc"` en plus (heures toujours en UTC) ;
+  en UTC : pas de champ. Lu par le Carnet de vol v1.08 ; un Carnet plus ancien l'ignore.
+- Nouveau cache hors ligne.

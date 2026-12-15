@@ -280,6 +280,7 @@ export function construireVol(f, maintenant = new Date()) {
   vol.approches = Math.max(0, parseInt(c.approches, 10) || 0);
   vol.mission = String(c.mission || '').trim();
   if (FRAIS.includes(c.frais)) vol.frais = { type: c.frais }; // F100 : seulement si une case est cochée (jamais pays, le, auto…)
+  if (heuresLoc(f)) vol.saisie = 'loc'; // v1.29 (F118) : heures tapées en LOC (envoyées en UTC) ; en UTC : pas de champ
   return { vol };
 }
 

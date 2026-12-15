@@ -1026,3 +1026,35 @@ body.sombre .recap-att.nuit, body.sombre #recap-liste .recap-nuit, body.sombre #
 body.sombre .recap-r-appr { color: #7fdccf; }
 body.sombre .recap-total-nuit .recap-r-appr { color: #9ff0e4; }
 body.sombre .recap-loc { color: #a3a9b8; }
+
+/* ---------- v1.29 (F119) : Récapitulatif : envoyer toutes les étapes au Carnet d'un coup ---------- */
+.recap-envoi { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 18px 0 8px; }
+.recap-envoyer { min-height: 52px; max-width: 100%; padding: 10px 26px; border: 0; border-radius: 12px; background: #5b0a91; color: #fff; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
+.recap-envoyer:disabled { background: #c9c3d1; color: #fff; cursor: default; }
+.recap-envoyer.fini:disabled { background: #e4e6ec; color: #6b7080; }
+.recap-envoi-note { margin: 0; font-size: 14px; color: #6b7080; text-align: center; }
+.recap-envoi-note[hidden] { display: none; }
+body.consultation .recap-envoi { display: none; }
+.dialogue .bouton.violet { background: #5b0a91; border-color: #5b0a91; color: #fff; }
+.dialogue p[hidden] { display: none; }
+.dialogue.envoi-carnet { width: min(94vw, 520px); max-height: calc(100dvh - 40px); overflow-y: auto; }
+.envoi-carnet-liste { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: auto auto 1fr; gap: 8px 12px; font-size: 16px; font-weight: 700; }
+.envoi-carnet-liste li { display: contents; }
+.envoi-num, .envoi-route { color: var(--bleu); white-space: nowrap; }
+.envoi-etat.ok { color: #0a6b2b; }
+.envoi-etat.saute { color: #b35c00; }
+.envoi-etat.erreur { color: var(--rouge); }
+body.sombre .recap-envoyer { background: #7a2fc0; }
+body.sombre .recap-envoyer:disabled { background: #3a3346; color: #b9b2c6; }
+body.sombre .recap-envoyer.fini:disabled { background: #2a2d36; color: #9aa0ad; }
+body.sombre .recap-envoi-note { color: #9aa0ad; }
+body.sombre .dialogue .bouton.violet { background: #7a2fc0; border-color: #7a2fc0; }
+body.sombre .envoi-num, body.sombre .envoi-route { color: #9db6ff; }
+body.sombre .envoi-etat.ok { color: #7fdc9b; }
+body.sombre .envoi-etat.saute { color: #ffb366; }
+body.sombre .envoi-etat.erreur { color: #ff8a80; }
+@media (max-width: 480px) {
+  .recap-envoyer { width: 100%; font-size: 17px; padding: 10px 14px; }
+  .envoi-carnet-liste { grid-template-columns: auto 1fr; font-size: 15px; }
+  .envoi-etat { grid-column: 2; margin-top: -6px; }
+}
