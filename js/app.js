@@ -1038,10 +1038,34 @@ function ajusterRecap() {
       const deborde = liste.some((c) => [c, ...c.querySelectorAll('.recap-bas, .recap-bulle')].some((e) => e.scrollWidth > e.clientWidth + 0.5));
       if (!deborde) break;
     }
+    if (document.body.classList.contains('telephone')) agrandirHeures(liste); // F123
   }
+}
+// v1.32 (F123) : TÉLÉPHONE : texte des heures bloc agrandi au maximum qui tient dans la bulle ACTUELLE (largeur et
+// hauteur inchangées), petite marge intérieure ; même taille pour toutes les cartes du jour (celle de l'horaire le plus
+// long, « LOC » compris).
+const MARGE_HEURES = 3; // px de chaque côté, en plus du rembourrage de la bulle
+function agrandirHeures(liste) {
+  const bulles = liste.flatMap((c) => [...c.querySelectorAll('.recap-heures:not(.non-saisi)')]);
+  if (!bulles.length) return;
+  const f0 = parseFloat(getComputedStyle(bulles[0]).fontSize);
+  let r = Infinity;
+  for (const b of bulles) {
+    const cs = getComputedStyle(b);
+    const enfants = [...b.children];
+    const gap = (parseFloat(cs.columnGap) || 0) * Math.max(0, enfants.length - 1);
+    const texte = enfants.reduce((t, e) => t + e.getBoundingClientRect().width, 0);
+    const place = b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2 * MARGE_HEURES - gap;
+    if (texte > 0) r = Math.min(r, place / texte);
+    r = Math.min(r, (b.clientHeight - 2 * MARGE_HEURES) / (f0 * 1.2)); // hauteur de la bulle
+  }
+  if (!Number.isFinite(r) || r <= 1) return;
+  const f = Math.floor(f0 * r * 4) / 4;
+  for (const b of bulles) b.style.fontSize = `${f}px`;
 }
 function egaliser(liste) {
   const groupes = (cat) => liste.flatMap((c) => [...c.querySelectorAll(`.${cat}`)]);
+  for (const e of groupes('recap-heures')) e.style.fontSize = ''; // F123 : taille de départ (avant l'agrandissement)
   for (const cat of CATEGORIES_RECAP) for (const e of groupes(cat)) e.style.width = '';
   // emplacements vides (att / nuit) : largeur des bulles de la même colonne
   const larg = (cat) => Math.max(0, ...groupes(cat).map((e) => Math.ceil(e.getBoundingClientRect().width)));

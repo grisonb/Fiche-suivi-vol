@@ -564,3 +564,11 @@ TÉLÉPHONE seulement (iPad et PC inchangés : mêmes mesures que la v1.30 ; imp
 - Le recadrage « 1 seconde » de la v1.30 (F121) est retiré : la page ne dépasse plus de l'écran, il n'y a plus rien à
   recadrer (le décalage venait du glissement sur le côté, désormais impossible).
 - Nouveau cache hors ligne.
+
+## v1.32 — 15 décembre 2026
+TÉLÉPHONE seulement (iPad et PC inchangés).
+- F123 : Récapitulatif : texte des heures bloc agrandi au maximum qui tient dans sa bulle actuelle (bulle inchangée,
+  rien d'autre ne bouge), petite marge intérieure ; même taille sur toutes les cartes du jour (celle de l'horaire le plus
+  long, « LOC » compris) ; même graisse que le trajet. Avec un « LOC » qui fait déjà la largeur de la bulle : taille
+  inchangée (rien ne dépasse).
+- Nouveau cache hors ligne.
