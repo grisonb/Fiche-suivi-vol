@@ -33,7 +33,7 @@ export async function genererPdf({ PDFLib, fontkit, modele, fiches, lireOctets }
     for (const o of formesFiche(f)) {
       if (o.type === 'decalage') {
         // Zone d'origine effacée en blanc, puis le même morceau du modèle posé dy plus haut.
-        feuille.drawRectangle({ x: X(o.x), y: Y(o.y + o.h), width: o.l * S * K, height: o.h * S * K, color: couleur(o.fond || '#ffffff') });
+        if (!o.copie) feuille.drawRectangle({ x: X(o.x), y: Y(o.y + o.h), width: o.l * S * K, height: o.h * S * K, color: couleur(o.fond || '#ffffff') }); // v1.27 : copie = rien d'effacé
         // Même page du modèle (déjà incorporée : vectoriel, pas de copie), découpée à la zone d'arrivée.
         feuille.pushOperators(pushGraphicsState(), rectangle(X(o.x), Y(o.y + o.dy + o.h), o.l * S * K, o.h * S * K), clip(), endPath());
         feuille.drawPage(fond, { x: x0, y: -o.dy * S * K, width: PAGE_L * K, height: PAGE_H * K });

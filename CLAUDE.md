@@ -128,5 +128,8 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   « as MILAN7L » → 7L), cache hors ligne rempli avec « ?v=VERSION », F99 (Partager : téléchargement sur PC, partage sur iPad).
 - `outils/nodew.sh tests/v126.test.cjs` : F100 (frais d'escale du panneau Carnet : J.1 recopié au même jour, J.2 proposé le
   lendemain, une seule case, faux NAS : `frais: { type }` seulement si cochée, envoi normal) ; captures `v126-*`.
+- `outils/nodew.sh tests/v127.test.cjs` : F101 (téléphone : même largeur du modèle avec / sans note large, note atteinte en
+  glissant), F102 (approches 3 + 1 + 2 + 1 de nuit, jour 7, TOTAL 8, case nuit + petite case), F104 (2 dégagements alignés,
+  1 dégagement comme avant, PDF, valeur tapée gardée), import + envoi au Carnet ; captures `v127-*`.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

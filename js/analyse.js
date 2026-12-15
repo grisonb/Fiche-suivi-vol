@@ -2,7 +2,7 @@
 // Entrée : liste d'éléments { str, x, y, page } (x, y = position PDF, y vers le haut).
 // Sortie : { champs: {...}, manquants: [cles] }.
 
-import { CHAMPS_LOG } from './fiche.js';
+import { CHAMPS_LOG, CHAMPS_FACULTATIFS } from './fiche.js';
 
 const MOIS = {
   jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
@@ -137,17 +137,21 @@ export function analyserLog(elements) {
     if (n != null) c.altFuel = String(n);
   }
 
-  // Dégagement n° 1 : « ALTERNATE #1 CCCC / ROUTE: ... »
-  const iAlt = ls.findIndex((l) => /\bALTERNATE\s*#?\s*1\b/i.test(l.texte));
-  if (iAlt >= 0) {
-    m = /\bALTERNATE\s*#?\s*1\s+([A-Z]{4})\b/i.exec(ls[iAlt].texte);
-    if (m) c.altCode = m[1].toUpperCase();
-    // Distance : valeur REM (colonne DIST) de la première ligne du tableau du dégagement,
-    // c.-à-d. sur la ligne des coordonnées du premier point.
-    const enteteDist = els.find((e) => e.str.trim() === 'DIST');
-    const xDist = enteteDist ? enteteDist.x : null;
-    const reCoord = /^[NS]\d{2,4}(\.\d+)?\/[EW]\d{3,5}(\.\d+)?$/;
-    const lc = ls.slice(iAlt + 1, iAlt + 8).find((l) => reCoord.test(l.els[0].str.trim()));
+  // Dégagements : un bloc « ALTERNATE #n CCCC / ROUTE: ... » par dégagement (v1.27, F104 : 1 ou 2 dégagements).
+  // Distance : valeur REM (colonne DIST) de la ligne des coordonnées du premier point du bloc.
+  // Carburant (2 dégagements) : colonne USED de la dernière ligne du bloc (celle du terrain de dégagement) ; le tableau
+  // FUEL ne donne que celui du dégagement le plus lointain (« Alternate Fuel CCCC »).
+  const enteteDist = els.find((e) => e.str.trim() === 'DIST');
+  const xDist = enteteDist ? enteteDist.x : null;
+  const enteteUsed = els.find((e) => e.str.trim() === 'USED');
+  const xUsed = enteteUsed ? enteteUsed.x : null;
+  const reCoord = /^[NS]\d{2,4}(\.\d+)?\/[EW]\d{3,5}(\.\d+)?$/;
+  const debuts = [];
+  ls.forEach((l, i) => { const a = /\bALTERNATE\s*#?\s*(\d)\s+([A-Z]{4})\b/i.exec(l.texte); if (a) debuts.push({ i, n: +a[1], code: a[2].toUpperCase() }); });
+  const degagements = debuts.filter((d, k) => debuts.findIndex((x) => x.n === d.n) === k).sort((a, b) => a.n - b.n).slice(0, 2).map((d) => {
+    const fin = (debuts.find((x) => x.i > d.i) || { i: ls.length }).i;
+    const g = { code: d.code, dist: '', fuel: '' };
+    const lc = ls.slice(d.i + 1, Math.min(fin, d.i + 8)).find((l) => reCoord.test(l.els[0].str.trim()));
     if (lc) {
       const ents = lc.els.slice(1).filter((e) => entier(e.str) !== null);
       let choix = null;
@@ -161,17 +165,31 @@ export function analyserLog(elements) {
         const avant = ents.filter((e) => iDuree < 0 || lc.els.indexOf(e) < iDuree);
         choix = avant[avant.length - 1] || null;
       }
-      if (choix) c.altDist = String(entier(choix.str));
+      if (choix) g.dist = String(entier(choix.str));
     }
+    const derniere = ls.slice(d.i + 1, fin).filter((l) => l.els[0].str.trim().toUpperCase() === d.code && l.els.length > 4).pop();
+    if (derniere && xUsed !== null) {
+      const u = derniere.els.slice(1).filter((e) => entier(e.str) !== null && Math.abs(e.x - xUsed) < 15).sort((a, b) => Math.abs(a.x - xUsed) - Math.abs(b.x - xUsed))[0];
+      if (u) g.fuel = String(entier(u.str));
+    }
+    return g;
+  });
+  const fuelTableau = (code) => { const r = new RegExp('Alternate Fuel\\s+' + code + '\\s+(\\d+)', 'i').exec(tout); return r ? r[1] : ''; };
+  if (degagements.length === 2) {
+    // 1er dégagement : ligne du dessus ; 2e : ligne imprimée « ALT: »
+    const [d1, d2] = degagements;
+    c.altHautCode = d1.code; c.altHautDist = d1.dist; c.altHautFuel = d1.fuel || fuelTableau(d1.code);
+    c.altCode = d2.code; c.altDist = d2.dist; c.altFuel = fuelTableau(d2.code) || d2.fuel;
+  } else if (degagements.length === 1) {
+    // Un seul dégagement : comme avant (carburant du tableau FUEL, sinon celui du bloc)
+    c.altCode = degagements[0].code; c.altDist = degagements[0].dist;
+    if (!c.altFuel) c.altFuel = fuelTableau(c.altCode) || degagements[0].fuel;
   }
-  if (!c.altFuel && c.altCode) {
-    m = new RegExp('Alternate Fuel\\s+' + c.altCode + '\\s+(\\d+)', 'i').exec(tout);
-    if (m) c.altFuel = m[1];
-  }
+  if (degagements.length !== 2) { c.altHautCode = ''; c.altHautDist = ''; c.altHautFuel = ''; }
 
   const champs = {};
   for (const k of CHAMPS_LOG) champs[k] = c[k] ?? '';
-  const manquants = CHAMPS_LOG.filter((k) => !champs[k]);
+  const manquants = CHAMPS_LOG.filter((k) => !champs[k] && !CHAMPS_FACULTATIFS.includes(k));
   // Valeurs par défaut des cases « Mini Décollage pour » : kg = « Min required », OACI = destination.
   const defauts = { miniKg: c.miniKg || '', miniCode: c.arr || '' };
   return { champs, manquants, defauts };

@@ -485,3 +485,18 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - Envoi au Carnet : `"frais": { "type": … }` ajouté au vol seulement si une case est cochée (jamais de pays ni d'autre
   champ). Étape déjà envoyée : pas de renvoi automatique, comme pour les autres champs du panneau. Mode sombre.
 - Nouveau cache hors ligne.
+
+## v1.27 — 15 décembre 2026
+- F101 : téléphone : le modèle de la fiche garde toute la largeur de l'écran à toutes les étapes, avec ou sans notes. Une
+  note plus large (écrite sur un écran plus grand) garde sa vraie place et sa taille : on la voit en glissant sur le côté
+  ou au zoom aux doigts (plus de page réduite à ~93 %). iPad et ordinateur : inchangés.
+- F102 : Récapitulatif (téléphone et iPad) : case bleu canard « N appr. » (petit symbole d'approche dessiné par l'appli)
+  sous les dixièmes ; avec de la nuit, la case nuit (« 0.6 / 1 ») et une petite case « N » se partagent la place. Ligne du
+  jour et TOTAL « N appr. ». Nombre = valeur « Approches » du volet Carnet (1 par défaut en IFR, 0 en VFR ; volet jamais
+  ouvert : la valeur qu'il prendrait). Envoi au Carnet inchangé, rien d'imprimé, mode sombre.
+- F104 : deux dégagements dans le log : le 1er sur une ligne ajoutée au-dessus de « ALT: », le 2e sur la ligne imprimée ;
+  « / Nm / Kg » recopiés du modèle à l'identique ; colonnes alignées (unités sous unités). Un seul dégagement : comme
+  avant. Carburant de chaque dégagement lu dans son propre bloc « ALTERNATE #n » (le tableau FUEL ne donne que celui du
+  dégagement le plus lointain : avant, ce carburant était mis avec le 1er dégagement). Cases tapables, imprimées,
+  synchronisées ; une valeur tapée n'est jamais remplacée par un réimport ou « Actualiser ».
+- Nouveau cache hors ligne.

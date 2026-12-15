@@ -138,6 +138,10 @@ export const CHAMPS = [
   { cle: 'altCode', libelle: 'Dégagement (OACI)', source: 'log', type: 'oaci', zone: [76, 190, 110, 38] },
   { cle: 'altDist', libelle: 'Distance dégagement (Nm)', source: 'log', type: 'nombre', zone: [198, 190, 72, 38] },
   { cle: 'altFuel', libelle: 'Carburant dégagement (kg)', source: 'log', type: 'carburant', zone: [326, 190, 112, 38] },
+  // v1.27 (F104) : 2e ligne de dégagement, au-dessus de « ALT: » (1er des 2 dégagements du log ; facultative : jamais en orange)
+  { cle: 'altHautCode', libelle: 'Dégagement du dessus (OACI)', source: 'log', type: 'oaci', zone: [76, 164, 110, 26], facultatif: true },
+  { cle: 'altHautDist', libelle: 'Distance dégagement du dessus (Nm)', source: 'log', type: 'nombre', zone: [198, 164, 72, 26], facultatif: true },
+  { cle: 'altHautFuel', libelle: 'Carburant dégagement du dessus (kg)', source: 'log', type: 'carburant', zone: [326, 164, 112, 26], facultatif: true },
   { cle: 'fl', libelle: 'Niveau de vol (FL)', source: 'log', type: 'nombre', zone: [332, 258, 136, 56] },
   { cle: 'nm', libelle: 'Distance totale (Nm)', source: 'log', type: 'nombre', zone: [333, 325, 135, 43] },
   { cle: 'tempsVol', libelle: 'Temps de vol (h, dixièmes)', source: 'log', type: 'dixieme', zone: [332, 374, 135, 46] },
@@ -170,6 +174,14 @@ export const ZONES_CALCULEES = {
 };
 
 export const CHAMPS_LOG = CHAMPS.filter((c) => c.source === 'log').map((c) => c.cle);
+export const CHAMPS_FACULTATIFS = CHAMPS.filter((c) => c.facultatif).map((c) => c.cle); // v1.27 : jamais « non trouvés »
+// v1.27 (F104) : les 6 cases des dégagements (une valeur tapée à la main n'est jamais remplacée par un log)
+export const CHAMPS_DEGAGEMENTS = ['altHautCode', 'altHautDist', 'altHautFuel', 'altCode', 'altDist', 'altFuel'];
+// Ligne du dessus : remontée de DY_ALT_HAUT ; « / », « Nm / » et « Kg » du modèle recopiés tels quels (même police, taille,
+// couleur, position horizontale), sans rien effacer. Zones mesurées sur le modèle (encre de y ≈ 197 à 223,4 ; pointillé à 224).
+export const DY_ALT_HAUT = -30;
+const LIBELLES_ALT = [[185, 196.5, 19, 27.2], [277, 196.5, 68, 27.2], [436, 196.5, 36, 27.2]]; // « / », « Nm / », « Kg »
+const altHaut = (f) => !!(f && (f.altHautCode || f.altHautDist || f.altHautFuel));
 export const champ = (cle) => CHAMPS.find((c) => c.cle === cle);
 
 const deux = (n) => String(n).padStart(2, '0');
@@ -319,6 +331,8 @@ export function formesFiche(f) {
     ...ZONES_DECALEES.map((z) => ({ type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: DY_PAX })),
     // F76 : « H » du modèle remontés en exposant (effacés dans la couleur de la case, recopiés plus haut).
     ...H_DECALES.map((z) => ({ type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: z.dy, fond: z.fond })),
+    // v1.27 (F104) : 2e dégagement : « / Nm / Kg » recopiés une ligne plus haut (copie : rien d'effacé)
+    ...(altHaut(f) ? LIBELLES_ALT.map(([x, y, l, h]) => ({ type: 'decalage', copie: true, x, y, l, h, dy: DY_ALT_HAUT })) : []),
     { type: 'rect', x: ex, y: ey, l: el, h: eh, remplissage: '#ffffff' },
     { type: 'ellipse', cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, trait: NOIR, epaisseur: o.trait },
     ...(f ? CASES_JOUR.map((c) => ({ type: 'teinte', x: c.x, y: c.y, l: c.l, h: c.h, ...filtreJour(couleurJour(f)) })) : []),
@@ -384,9 +398,22 @@ export function textesFiche(f) {
   // F67 : n° d'étape centré sur l'encre dans le cadre jaune
   if (f.etape) { const ce = CENTRES_ENCRE.etape; pose('etape', f.etape, debutEncre(f.etape, 'hb', 30, ce.cx), baseEncre(f.etape, 'hb', 30, ce.cy), 30, 'g'); }
   pose('indicatif', f.indicatif, 414, 152, 24, 'c');
-  pose('altCode', f.altCode, 133, 220, 20, 'c');
-  pose('altDist', f.altDist, 231, 220, 20, 'c');
-  pose('altFuel', f.altFuel, 386, 220, 20, 'c');
+  if (!altHaut(f)) {
+    pose('altCode', f.altCode, 133, 220, 20, 'c');
+    pose('altDist', f.altDist, 231, 220, 20, 'c');
+    pose('altFuel', f.altFuel, 386, 220, 20, 'c');
+  } else {
+    // v1.27 (F104) : deux lignes ; dans chaque colonne, les deux valeurs alignées à droite sur le même bord (unités sous
+    // unités), l'ensemble centré sur la colonne d'origine.
+    const y2 = 220 + DY_ALT_HAUT;
+    for (const [k, cx] of [['Code', 133], ['Dist', 231], ['Fuel', 386]]) {
+      const h = f[`altHaut${k}`], b = f[`alt${k}`];
+      const lmax = Math.max(...[h, b].filter((v) => v !== '' && v != null).map((v) => largeur(String(v), STYLE.bleu.police, 20) / S), 0);
+      const bord = cx + lmax / 2;
+      pose(`altHaut${k}`, h, bord, y2, 20, 'd');
+      pose(`alt${k}`, b, bord, 220, 20, 'd');
+    }
+  }
   // F67 : hauteur centrée sur l'encre des chiffres (alignement horizontal inchangé)
   const yE = (cle, t, ancienne) => (t ? baseEncre(t, 'hb', 24, CENTRES_ENCRE[cle].cy) : ancienne);
   pose('fl', f.fl, 402, yE('fl', f.fl, 297), 24, 'c');

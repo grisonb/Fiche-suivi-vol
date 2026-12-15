@@ -2,11 +2,12 @@
 // Seules les valeurs venant du log sont remplacées ; tout ce qui a été tapé est gardé (étape, PAX, SLOT, cases
 // jaunes / vertes, FRET, mini décollage tapé à la main, notes, Carnet de vol et sa marque « envoyé »).
 
-import { CHAMPS_LOG } from './fiche.js';
+import { CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS } from './fiche.js';
 
 // Libellés courts pour la liste des changements (« FL 180 → 230 »).
 export const LIBELLES_LOG = {
-  date: 'Date', dep: 'Départ', arr: 'Arrivée', indicatif: 'Indicatif', altCode: 'Dégagement',
+  date: 'Date', dep: 'Départ', arr: 'Arrivée', indicatif: 'Indicatif', altCode: 'Dégagement', altHautCode: 'Dégagement du dessus',
+  altHautDist: 'Distance dégagement du dessus', altHautFuel: 'Carburant dégagement du dessus',
   altDist: 'Distance dégagement', altFuel: 'Carburant dégagement', fl: 'FL', nm: 'Nm', tempsVol: 'Temps de vol',
   etd: 'ETD', eta: 'ETA', conso: 'Délestage', fuelLdg: 'Carburant à l’atterrissage', fuelTO: 'Carburant au décollage',
   miniKg: 'Mini décollage', miniCode: 'Mini décollage pour',
@@ -24,8 +25,11 @@ export function changementsLog(f, champs, defauts = {}) {
   for (const k of CHAMPS_LOG) {
     // F40 : l'indicatif de la FDM gagne sur le log ; v1.24 (F98) : un indicatif tapé à la main n'est jamais écrasé
     if (k === 'indicatif' && (f.indicatifSource === 'fdm' || (f.indicatifSource === 'main' && f.indicatif))) continue;
+    if (CHAMPS_DEGAGEMENTS.includes(k) && f.altManuel && f.altManuel[k]) continue; // v1.27 (F104) : tapé à la main : gardé
     const v = champs[k] ?? '';
     if (v && v !== (f[k] ?? '')) out.push({ cle: k, libelle: LIBELLES_LOG[k], avant: f[k] || '—', apres: v });
+    // v1.27 : 2e ligne de dégagement que le nouveau log n'a plus : effacée (sauf si tapée à la main, voir plus haut)
+    else if (!v && CHAMPS_FACULTATIFS.includes(k) && f[k]) out.push({ cle: k, libelle: LIBELLES_LOG[k], avant: f[k], apres: '', apresTexte: '—' });
   }
   for (const k of ['miniKg', 'miniCode']) {
     const v = defauts[k] ?? '';
@@ -34,7 +38,7 @@ export function changementsLog(f, champs, defauts = {}) {
   return out;
 }
 
-export const texteChangement = (c) => `${c.libelle} ${c.avant} → ${c.apres}`;
+export const texteChangement = (c) => `${c.libelle} ${c.avant} → ${c.apresTexte || c.apres}`;
 
 // Met à jour la fiche avec le nouveau log (cleLog = empreinte du nouveau PDF gardé).
 export function appliquerLog(f, champs, defauts, cleLog) {

@@ -954,3 +954,34 @@ body.sombre.notes-etendues .page { background: transparent; box-shadow: none; }
 body.sombre .cases-frais button { color: #e3e6ee; }
 body.sombre .case-frais { background: #1c1f27; border-color: #6b7180; }
 body.sombre .cases-frais button[aria-checked="true"] .case-frais { background: #2f5be0; border-color: #2f5be0; }
+
+/* ---------- v1.27 ---------- */
+/* F102 : approches au Récapitulatif (bleu canard) : case sous les dixièmes ; avec de la nuit, la case nuit et une petite
+   case « N » se partagent la place ; lignes du jour et TOTAL « N appr. ». Jamais imprimé. */
+.recap-coin { grid-area: nuit; display: flex; align-items: center; gap: 5px; min-width: 0; }
+.recap-coin > .recap-nuit { flex: 1 1 auto; min-width: 0; }
+.recap-coin > .recap-nuit-vide { flex: none; }
+.recap-appr { flex: 1 1 auto; justify-content: space-between; gap: 4px; background: #dcf3ef; border-color: #2a9d8f; color: #0d6158; font-weight: 800; font-size: 17px; }
+.recap-appr.petit { flex: 0 0 auto; min-width: 30px; justify-content: center; padding: 0 6px; }
+.recap-appr .picto-appr { width: 1.25em; height: 1.25em; flex: none; }
+.recap-appr-ligne { display: inline-flex; align-items: center; gap: 6px; white-space: pre; color: #0d7a6e; font-weight: 700; }
+.recap-jour-nuit .recap-appr-ligne { margin-left: auto; }
+.recap-total-nuit .recap-appr-ligne { color: #9ff0e4; }
+.recap-court { display: none; }
+/* case nuit partagée avec la petite case des approches : « 0.6 / 1 » (maquette v9) ; iPad paysage : « / 1 att. » gardé */
+.recap-coin.partage .recap-att-mot { display: none; }
+@media (max-width: 620px) {
+  .recap-appr { font-size: 15px; }
+  .recap-total-nuit .recap-long { display: none; }
+  .recap-total-nuit .recap-court { display: inline; }
+}
+@media (orientation: landscape) and (min-width: 900px) {
+  .recap-appr { font-size: 23px; }
+  .recap-coin.partage .recap-att-mot { display: inline; }
+  .recap-total { grid-template-columns: minmax(0, 270fr) minmax(0, 300fr) minmax(0, 170fr) minmax(0, 300fr) auto; grid-template-areas: "titre att appr nuit valeur"; }
+  .recap-total-nuit .recap-appr-ligne { grid-area: appr; font-size: 17px; }
+  .recap-jour-nuit .recap-appr-ligne { margin-left: 22px; }
+}
+body.sombre .recap-appr { background: #0f2e2a; border-color: #2f9e90; color: #9ff0e4; }
+body.sombre .recap-appr-ligne { color: #7fdccf; }
+body.sombre .recap-total-nuit .recap-appr-ligne { color: #9ff0e4; }
