@@ -23,10 +23,22 @@ export const ZONE_NOTES = { gauche: 10, droite: 817, haut: 632, bas: 1e6 };
 // pas imprimée.
 export const BORDS_IMPRIMES = { gauche: 10, droite: 817 };
 export const ETENDUE = { e: 0 };
-export function definirEtendue(e) {
+// v1.31 (F122) : TÉLÉPHONE : la zone des notes peut être plus large que la page (notes écrites sur iPad, zone élargie
+// des deux côtés) : elle est alors RÉDUITE pour tenir dans la largeur de la page, alignée à gauche, même facteur pour
+// tout son contenu. VUE_NOTES : position à l'écran (unités de la page) = (ox + x·s, oy + y·s), avec la ligne noire du
+// haut de la zone (HAUT_ZONE_NOTES) comme point fixe. Les notes gardent leurs vraies coordonnées (synchro, iPad, PDF).
+// iPad, PC : zone = page, s = 1 (rien ne change).
+export const HAUT_ZONE_NOTES = 629.8;
+export const VUE_NOTES = { s: 1, ox: 0, oy: 0 };
+export function definirEtendue(e, eZone = e) {
   ETENDUE.e = Math.max(0, +(+e || 0).toFixed(2));
-  ZONE_NOTES.gauche = +(BORDS_IMPRIMES.gauche - ETENDUE.e).toFixed(2);
-  ZONE_NOTES.droite = +(BORDS_IMPRIMES.droite + ETENDUE.e).toFixed(2);
+  const z = Math.max(ETENDUE.e, +(+eZone || 0).toFixed(2));
+  ZONE_NOTES.gauche = +(BORDS_IMPRIMES.gauche - z).toFixed(2);
+  ZONE_NOTES.droite = +(BORDS_IMPRIMES.droite + z).toFixed(2);
+  if (z > ETENDUE.e + 0.01) {
+    const s = (827 + 2 * ETENDUE.e) / (827 + 2 * z);
+    Object.assign(VUE_NOTES, { s, ox: z * s - ETENDUE.e, oy: HAUT_ZONE_NOTES * (1 - s) });
+  } else Object.assign(VUE_NOTES, { s: 1, ox: 0, oy: 0 });
 }
 // Retour à la ligne d'une note : bord droit gardé dans la note (n.droite, posé sur l'appareil où elle a été écrite,
 // déplacée ou collée), sinon le bord imprimable (notes d'avant la v1.22) : même mise en page sur tous les appareils.

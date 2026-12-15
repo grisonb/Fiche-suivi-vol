@@ -141,5 +141,9 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   `WSLENV=ANCIEN_V129/p`) : F121 (téléphone : fiche bord à bord avec une note plus large des deux côtés, recadrage si le
   défilement est perdu, note atteignable), F120 (Récapitulatif téléphone 360 / 412, clair et sombre), iPad et PC = v1.29 ;
   captures `v130-*`.
+- `outils/nodew.sh tests/v131.test.cjs` (avec `ANCIEN_V130` = dossier de la v1.30 tiré par `git archive`, passé par
+  `WSLENV=ANCIEN_V130/p`) : F122 (téléphone 360 / 412 : note « iPad » entière à l'ouverture, zone réduite d'un seul
+  facteur, aucun glissement ; note créée puis déplacée : vraies coordonnées, même place sur iPad), iPad et PC = v1.30 ;
+  captures `v131-*`. (Les contrôles F121 du test v130 ne s'appliquent plus.)
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

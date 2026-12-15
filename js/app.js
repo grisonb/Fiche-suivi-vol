@@ -1,6 +1,7 @@
 // Fiche Suivi Vol — application principale. Tout se passe dans le navigateur.
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
+import { ZONE_NOTES } from './fiche.js';
 import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
@@ -465,51 +466,29 @@ function ajusterPage() {
   // réduite pour tenir dans l'écran (zoom aux doigts possible) ; aucune note n'est jamais hors d'atteinte.
   const k0 = l / 827;
   const eEcran = Math.max(0, ((w - 8) / k0 - 827) / 2);
-  const e = Math.max(eEcran, etendueNotes());
+  const tel = estTelephone();
+  document.body.classList.toggle('telephone', tel); // v1.30 (F120) : réglages propres au téléphone (Récapitulatif)
+  // v1.31 (F122) : TÉLÉPHONE : la page n'est plus élargie par les notes (le modèle reste bord à bord, plus de glissement
+  // sur le côté) ; c'est la zone des notes, plus large, qui est réduite pour tenir dans l'écran (definirEtendue).
+  const eNotes = etendueNotes(tel);
+  const e = tel ? eEcran : Math.max(eEcran, eNotes);
   const pxMax = Math.max(l, w - 8);
   const pxVoulu = (l * (827 + 2 * e)) / 827;
   // v1.27 (F101) : TÉLÉPHONE : la page n'est jamais réduite : le modèle garde sa largeur (celle de l'écran) à toutes les
-  // étapes ; la zone des notes garde sa vraie largeur et ce qui dépasse de l'écran se voit en glissant sur le côté ou
-  // au zoom aux doigts. iPad, ordinateur : inchangé (page réduite pour tout montrer).
-  const tel = estTelephone();
-  document.body.classList.toggle('telephone', tel); // v1.30 (F120) : réglages propres au téléphone (Récapitulatif)
+  // étapes. iPad, ordinateur : inchangé (page réduite pour tout montrer).
   const px = Math.floor(tel ? pxVoulu : Math.min(pxMax, pxVoulu));
   // pas réduite : étendue recalculée sur la largeur entière en px (le modèle garde exactement sa largeur l)
   const eFinal = px >= pxVoulu - 1 ? Math.max(0, (px / k0 - 827) / 2) : e;
-  const eAvant = ETENDUE.e;
-  definirEtendue(eFinal);
+  const eAvant = ETENDUE.e, zAvant = ZONE_NOTES.droite;
+  definirEtendue(eFinal, tel ? Math.max(eFinal, eNotes) : eFinal);
+  const zChange = Math.abs(ZONE_NOTES.droite - zAvant) > 0.01;
   notesUI.majHauteurPage();
   // F74 : largeur à 100 % ; la fiche zoomée (zoom-fiche.js) en garde le multiple.
   zoomFiche.definirBase(px);
-  // F101 : position de repos du défilement horizontal : le modèle cadré sur l'écran (la bande des notes à gauche hors
-  // de l'écran, atteinte en glissant) ; reprise à chaque étape et quand la page change de largeur.
-  const repos = tel && px > w + 1 ? Math.round(ETENDUE.e * k0) : 0;
-  zoomFiche.definirRepos(repos);
-  const vue = recap ? 'recap' : ficheCourante() ? ficheCourante().id : '';
-  if ((vue !== vueReposee || Math.abs(ETENDUE.e - eAvant) > 0.01) && zoomFiche.zoom() <= 1.001) { vueReposee = vue; poserRepos(repos); }
-  else if (reposVise) reposVise.x = repos;
-  if (Math.abs(ETENDUE.e - eAvant) > 0.01) { notesUI.apresRedimension(); placerBulle(); }
+  if (Math.abs(ETENDUE.e - eAvant) > 0.01 || zChange) { notesUI.apresRedimension(); placerBulle(); } // F122 : zone réduite autrement
 }
-let vueReposee = null;
-// v1.30 (F121) : cause du décalage : la page commence au bord GAUCHE de la zone des notes élargie (x = −e, notes écrites
-// sur iPad qui dépassent des deux côtés) ; le modèle n'était cadré à l'écran que par UN décalage horizontal (scrollLeft)
-// posé une seule fois à l'ouverture de l'étape. Sur le téléphone, ce décalage peut être perdu (page qui vient juste de
-// s'élargir : défilement pas encore prêt ; redessin qui le ramène à 0) et rien ne le reposait : la page restait à son
-// origine, la bande vide des notes à gauche. Désormais il est reposé à chaque image pendant 1 s après l'ouverture (et à
-// chaque nouvelle étape), tant que le doigt n'a pas touché la fiche : le modèle s'ouvre toujours bord à bord.
-let reposVise = null;
-function poserRepos(x) {
-  const sc = $('scene');
-  reposVise = { x, jusqua: performance.now() + 1000 };
-  const tenter = () => {
-    if (!reposVise) return;
-    if (zoomFiche.zoom() > 1.001) { reposVise = null; return; }
-    if (Math.abs(sc.scrollLeft - reposVise.x) > 1) sc.scrollLeft = reposVise.x;
-    if (performance.now() < reposVise.jusqua) requestAnimationFrame(tenter); else reposVise = null;
-  };
-  tenter();
-}
-const lacherRepos = () => { reposVise = null; }; // le doigt (ou la molette) prend la main : plus de recadrage
+// v1.31 (F122) : le recadrage « 1 seconde » de la v1.30 (F121) est retiré : sur le téléphone la page ne dépasse plus
+// jamais de l'écran à 100 % (plus de défilement sur le côté), il n'y a plus rien à recadrer.
 // v1.27 (F101) : téléphone = petit côté de l'écran de moins de 600 px CSS (iPad, ordinateur : au moins 744 px).
 function estTelephone() {
   const s = window.screen || {};
@@ -519,10 +498,12 @@ function estTelephone() {
 // F96 : place que demandent les notes de la fiche affichée hors de la largeur imprimable (unités) ; ne diminue pas
 // tant qu'on reste sur la même fiche (la page ne change pas d'échelle sous le doigt).
 let etendueFiche = { id: null, e: 0 };
-function etendueNotes() {
+// v1.31 (F122) : téléphone : aussi le bord droit de la zone de l'appareil où la note a été écrite (n.droite = 817 + e de
+// l'iPad) : la zone réduite reprend TOUTE la largeur de la zone des notes de l'iPad.
+function etendueNotes(tel = false) {
   const f = !recap ? ficheCourante() : null;
   if (!f) { etendueFiche = { id: null, e: 0 }; return 0; }
-  const e = Math.max(0, ...(f.notes || []).map((n) => Math.max(BORDS_IMPRIMES.gauche - n.x, n.x + n.l - BORDS_IMPRIMES.droite)));
+  const e = Math.max(0, ...(f.notes || []).map((n) => Math.max(BORDS_IMPRIMES.gauche - n.x, n.x + n.l - BORDS_IMPRIMES.droite, tel && +n.droite > BORDS_IMPRIMES.droite ? +n.droite - BORDS_IMPRIMES.droite : 0)));
   if (etendueFiche.id !== f.id) etendueFiche = { id: f.id, e: 0 };
   etendueFiche.e = Math.max(etendueFiche.e, Math.ceil(e));
   return etendueFiche.e;
@@ -2411,7 +2392,6 @@ async function demarrer() {
     rendreFond: rendreFondNet,
   });
   new ResizeObserver(ajusterPage).observe($('scene'));
-  for (const t of ['pointerdown', 'touchstart', 'wheel']) $('scene').addEventListener(t, lacherRepos, { capture: true, passive: true });
   ajusterPage();
   installerBalayage();
   installerCarburant();

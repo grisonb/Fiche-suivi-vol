@@ -40,9 +40,6 @@ export const zoom = () => Z;
 export const pinceRecente = () => Date.now() - pinceDepuis < 600;
 
 // Largeur à 100 % (appelée par l'appli quand l'écran change) : la fiche garde son zoom.
-// v1.27 (F101) : défilement horizontal « de repos » à 100 % (0, sauf téléphone avec des notes plus larges que l'écran)
-let reposX = 0;
-export function definirRepos(x) { reposX = x; }
 export function definirBase(l) {
   if (l === base) return;
   base = l;
@@ -65,7 +62,7 @@ function etatNormal() {
   const p = page();
   if (!geste || geste.type !== 'deux') p.style.transform = '';
   p.style.maxWidth = '';
-  scene().scrollLeft = reposX; // v1.27 (F101) : modèle cadré sur l'écran (téléphone, notes plus larges que l'écran)
+  scene().scrollLeft = 0;
   document.body.classList.remove('fiche-zoomee');
   afficherInfo(false);
 }
@@ -92,7 +89,7 @@ export function remettre() {
   doigts.clear();
   page().style.transform = '';
   if (Z !== 1) { Z = 1; appliquerLargeur(); }
-  scene().scrollLeft = reposX;
+  scene().scrollLeft = 0;
   afficherInfo(false);
 }
 

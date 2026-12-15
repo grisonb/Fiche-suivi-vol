@@ -549,3 +549,18 @@ TÉLÉPHONE seulement (iPad et PC inchangés : mêmes mesures que la v1.29).
   dixièmes seuls à droite, bulle à la taille du chiffre, centrée verticalement. Trajet et heures de même largeur. Règles
   de la v1.28 et bouton d'envoi de la v1.29 inchangés.
 - Nouveau cache hors ligne.
+
+## v1.31 — 15 décembre 2026
+TÉLÉPHONE seulement (iPad et PC inchangés : mêmes mesures que la v1.30 ; impression inchangée).
+- F122 : notes affichées en entier sans rien toucher. Le téléphone gère à part la partie haute (modèle, bord à bord,
+  comme avant) et la zone des notes : quand la zone des notes est plus large que la page (notes écrites sur iPad, zone
+  élargie des deux côtés, y compris le bord de retour à la ligne gardé dans la note), TOUTE sa largeur est réduite pour
+  tenir exactement dans la largeur de l'écran, alignée à gauche, un seul facteur pour tout (texte, positions, tracé,
+  guides), avec la ligne noire du haut de la zone comme point fixe. Les données ne bougent pas : les notes gardent leurs
+  vraies coordonnées (synchro, iPad, PC, PDF). Saisie, sélection, création, déplacement : coordonnées converties dans les
+  deux sens (une note créée ou déplacée sur le téléphone tombe au même endroit sur l'iPad) ; retour à la ligne d'une note
+  créée sur le téléphone inchangé. Plus de glissement de la page sur le côté à 100 % ; défilement vertical et zoom à deux
+  doigts gardés ; changer d'étape remet à 100 %.
+- Le recadrage « 1 seconde » de la v1.30 (F121) est retiré : la page ne dépasse plus de l'écran, il n'y a plus rien à
+  recadrer (le décalage venait du glissement sur le côté, désormais impossible).
+- Nouveau cache hors ligne.

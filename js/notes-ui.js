@@ -11,7 +11,7 @@
 // déplacement ; toucher une note = écrire dedans ; Entrée = nouvelle ligne. F53 : appui long = menu (sur une note :
 // Copier, Coller, Coller sur toutes les fiches, Supprimer la note ; sur le blanc : Nouvelle note, Coller ici, Coller
 // sur toutes les fiches ; retirés en v1.15 / v1.16). F55 : presse-papiers du système (collage natif pendant la saisie, Copier → texte brut).
-import { S, ZONE_NOTES, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, bordDroitNote } from './fiche.js';
+import { S, ZONE_NOTES, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, bordDroitNote, VUE_NOTES } from './fiche.js';
 import { ecran } from './sombre.js';
 import {
   COULEURS_NOTE, TAILLES_NOTE, STYLE_DEFAUT, MARGE, INTERLIGNE, TAILLE_MIN,
@@ -53,7 +53,12 @@ const nouvelId = () => (crypto.randomUUID && crypto.randomUUID()) || `${Date.now
 // v1.22 (F96) : la page va de −e à 827 + e unités (zone des notes élargie) ; positions HTML décalées de e.
 const largeurPageU = () => 827 + 2 * ETENDUE.e;
 const echelle = () => svg().getBoundingClientRect().width / largeurPageU(); // pixels écran par unité 827
-const xPx = (x, k) => (x + ETENDUE.e) * k; // abscisse (unités) → px depuis le bord gauche de la page
+// v1.31 (F122) : zone des notes réduite sur téléphone (VUE_NOTES ; s = 1 ailleurs) : vraie abscisse / ordonnée d'une
+// note (unités) → px depuis le bord gauche / haut de la page ; kN() = px écran par unité DANS la zone des notes.
+const xPx = (x, k) => (VUE_NOTES.ox + x * VUE_NOTES.s + ETENDUE.e) * k;
+const yPx = (y, k) => (VUE_NOTES.oy + y * VUE_NOTES.s) * k;
+const kN = () => echelle() * VUE_NOTES.s;
+const transformNotes = () => (VUE_NOTES.s === 1 ? null : `matrix(${VUE_NOTES.s} 0 0 ${VUE_NOTES.s} ${VUE_NOTES.ox} ${VUE_NOTES.oy})`);
 // Bord droit du retour à la ligne gardé dans la note : celui de la zone des notes de cet appareil quand elle est élargie
 // (note écrite, déplacée ou collée ici) ; sinon le bord imprimable (rien de gardé).
 function marquerBord(n) {
@@ -66,7 +71,9 @@ const borner = (v, a, b) => Math.max(a, Math.min(b, v));
 function versUnites(e) {
   const p = svg().createSVGPoint();
   p.x = e.clientX; p.y = e.clientY;
-  return p.matrixTransform(svg().getScreenCTM().inverse());
+  const q = p.matrixTransform(svg().getScreenCTM().inverse());
+  // F122 : point de la page → vraies coordonnées de la zone des notes (inverse de la réduction du téléphone)
+  return { x: (q.x - VUE_NOTES.ox) / VUE_NOTES.s, y: (q.y - VUE_NOTES.oy) / VUE_NOTES.s };
 }
 
 const notesFiche = () => { const f = ctx.fiche(); if (!f) return []; if (!f.notes) f.notes = []; return f.notes; };
@@ -130,7 +137,10 @@ export function majHauteurPage() {
   if (!k) return;
   const sc = $('scene');
   const demi = (sc ? sc.clientHeight / 2 : 400) / k;
-  const bas = ctx ? Math.max(0, ...notesFiche().map((n) => n.y + n.h)) : 0; // (appelée aussi avant l'installation)
+  const bas = ctx ? Math.max(0, ...notesFiche().map((n) => VUE_NOTES.oy + (n.y + n.h) * VUE_NOTES.s)) : 0; // (appelée aussi avant l'installation) ; F122 : bas affiché
+  // F122 : notes et outils (tracé, guides) dessinés dans la zone réduite du téléphone
+  const tr = transformNotes();
+  for (const id of ['calque-notes', 'calque-outils']) { const g = $(id); if (g) { if (tr) g.setAttribute('transform', tr); else g.removeAttribute('transform'); } }
   const h = +Math.max(PAGE_H_U, bas + demi).toFixed(1);
   const e = ETENDUE.e;
   const vb = `${-e} 0 ${827 + 2 * e} ${h}`;
@@ -170,7 +180,7 @@ function rendrePoignees() {
     d.dataset.id = n.id;
     // à gauche, juste au-dessus de la 1re ligne (ne cache pas le texte)
     d.style.left = `${Math.max(0, xPx(x, k) - DEMI_POIGNEE - 6)}px`;
-    d.style.top = `${y * k - DEMI_POIGNEE - 10}px`;
+    d.style.top = `${yPx(y, k) - DEMI_POIGNEE - 10}px`;
   }
 }
 
@@ -295,7 +305,7 @@ function dessinerGuides(lst) {
   outils.querySelectorAll('.guide').forEach((e) => e.remove());
   for (const g of lst) {
     if (g.axe === 'v') el('line', { class: 'guide', x1: g.pos, x2: g.pos, y1: ZONE_NOTES.haut, y2: ZONE_NOTES.bas }, outils);
-    else el('line', { class: 'guide', x1: -ETENDUE.e, x2: 827 + ETENDUE.e, y1: g.pos, y2: g.pos }, outils);
+    else el('line', { class: 'guide', x1: ZONE_NOTES.gauche - BORDS_IMPRIMES.gauche, x2: ZONE_NOTES.droite + BORDS_IMPRIMES.gauche, y1: g.pos, y2: g.pos }, outils);
   }
 }
 
@@ -427,10 +437,10 @@ function deplacerVers(e) {
   const n = noteParId(geste.id);
   if (!n) return;
   const dx = p.x - geste.p0.x, dy = p.y - geste.p0.y;
-  if (!geste.bouge && Math.hypot(dx, dy) * echelle() < 3) return;
+  if (!geste.bouge && Math.hypot(dx, dy) * kN() < 3) return;
   geste.bouge = true;
   const autres = notesFiche().filter((o) => o.id !== n.id);
-  const seuil = SEUIL_PX / echelle();
+  const seuil = SEUIL_PX / kN();
   const b = { ...geste.b0 };
   if (geste.type === 'deplace') {
     marquerBord(n); // F96 : la note déplacée garde le bord de la zone de cet appareil
@@ -576,7 +586,7 @@ function surPointerCancel(e) {
 }
 
 // ---------- Éditeur de texte riche ----------
-const pxDeTaille = (taille) => (taille / S) * echelle();
+const pxDeTaille = (taille) => (taille / S) * kN();
 
 function hexCouleur(rgb) {
   const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb || '');
@@ -597,7 +607,7 @@ function styleDeNoeud(noeud, racine) {
   const e = noeud.nodeType === 1 ? noeud : noeud.parentElement;
   const cs = getComputedStyle(e);
   const taillePx = parseFloat(cs.fontSize);
-  let taille = Math.round(taillePx / echelle() * S);
+  let taille = Math.round(taillePx / kN() * S);
   taille = TAILLES_NOTE.reduce((a, b) => (Math.abs(b - taille) < Math.abs(a - taille) ? b : a));
   let souligne = false;
   for (let x = e; x && x !== racine.parentElement; x = x.parentElement) {
@@ -709,10 +719,10 @@ function poserSelection(a, b) {
 function placerEditeur() {
   if (!editeur) return;
   const n = editeur.note;
-  const k = echelle();
+  const k0 = echelle(), k = kN(); // F122 : tailles réduites comme la zone des notes sur le téléphone
   // F52 : largeur = ligne la plus longue, retour à la ligne au bord droit imprimable de la fiche.
   Object.assign(editeur.el.style, {
-    left: `${xPx(n.x, k)}px`, top: `${n.y * k}px`, width: 'max-content', maxWidth: `${(bordDroitNote(n) - n.x) * k}px`,
+    left: `${xPx(n.x, k0)}px`, top: `${yPx(n.y, k0)}px`, width: 'max-content', maxWidth: `${(bordDroitNote(n) - n.x) * k}px`,
     minWidth: `${TAILLE_MIN.l * k}px`, minHeight: '0px',
     maxHeight: `${(ZONE_NOTES.bas - n.y) * k}px`, padding: `${MARGE * k}px`, lineHeight: String(INTERLIGNE),
     fontSize: `${pxDeTaille(STYLE_DEFAUT.taille)}px`, color: STYLE_DEFAUT.couleur,
