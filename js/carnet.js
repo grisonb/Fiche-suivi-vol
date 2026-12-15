@@ -120,14 +120,14 @@ export function memoriserDefauts(c) {
 }
 
 // Champs du volet propres à chaque étape (v1.6).
-export const CHAMPS_CARNET = ['avion', 'copi', 'fonction', 'regles', 'approches', 'atterrissages', 'mission'];
+export const CHAMPS_CARNET = ['avion', 'copi', 'fonction', 'regles', 'approches', 'atterrissages', 'mission', 'heures']; // v1.28 : + heures (UTC / LOC)
 
 // Volet « Carnet de vol » d'une fiche. À la première ouverture, il reprend les valeurs de l'étape précédente
 // (ordre chronologique) ; sans étape précédente : avion, copi et mission gardés de la dernière saisie, CDB, IFR, 1, 1.
 export function carnetDeFiche(f, precedente = null) {
   if (!f.carnet) {
     const d = lireDefauts();
-    f.carnet = { avion: d.avion, copi: d.copi, fonction: 'CDB', regles: 'IFR', approches: '1', atterrissages: '1', mission: d.mission, envoyeLe: '', remplace: false };
+    f.carnet = { avion: d.avion, copi: d.copi, fonction: 'CDB', regles: 'IFR', approches: '1', atterrissages: '1', mission: d.mission, heures: 'UTC', envoyeLe: '', remplace: false };
     const p = precedente && precedente.carnet;
     if (p) for (const k of CHAMPS_CARNET) if (p[k] != null) f.carnet[k] = p[k];
   }
@@ -236,20 +236,37 @@ export function idVol(f) {
   return `fiche-${a}${mo}${j}-${f.dep}-${f.arr}-${f.etd || f.blocDep}`;
 }
 
+// v1.28 (F103) : heures bloc tapées en heure locale (choix « Heures saisies : LOC » du panneau). La conversion en UTC
+// (fuseau de chaque terrain, même règle que le Carnet) est fournie par l'appli : convertir(f) → { date, dep, arr } en UTC,
+// ou null si un terrain (ou son fuseau) est inconnu.
+let convertirLoc = () => null;
+export function definirConversionLoc(fn) { convertirLoc = fn; }
+export const heuresLoc = (f) => !!f.carnet && f.carnet.heures === 'LOC';
+// Message si les heures LOC ne peuvent pas être converties (rien n'est envoyé) ; '' sinon.
+export function problemeLoc(f) {
+  if (!heuresLoc(f) || !f.blocDep || !f.blocArr) return '';
+  if (convertirLoc(f)) return '';
+  return `Heures saisies en LOC, mais le fuseau horaire de ${[f.dep, f.arr].filter(Boolean).join(' ou ') || 'ces terrains'} est inconnu (terrain absent de la table) : impossible de convertir en UTC, rien n’est envoyé. Tape les heures en UTC et choisis « UTC ».`;
+}
+
 export function construireVol(f, maintenant = new Date()) {
   const manque = manquesCarnet(f);
   if (manque.length) return { manque };
+  const loc = problemeLoc(f);
+  if (loc) return { manque: [], erreur: loc };
   const c = carnetDeFiche(f);
-  const [j, mo, a] = f.date.split('/');
+  // F103 : heures envoyées TOUJOURS en UTC (LOC converties ; la date suit le départ UTC)
+  const u = heuresLoc(f) ? convertirLoc(f) : { date: f.date, dep: f.blocDep, arr: f.blocArr };
+  const [j, mo, a] = u.date.split('/');
   const vol = {
     format: 'carnet-vol-npf',
     version: 2,
     id: idVol(f),
     exporteLe: iso(maintenant),
     date: `${a}-${mo}-${j}`,
-    blocDepart: hhmm(f.blocDep),
-    blocArrivee: hhmm(f.blocArr),
-    blocArriveeJ1: f.blocArr < f.blocDep,
+    blocDepart: hhmm(u.dep),
+    blocArrivee: hhmm(u.arr),
+    blocArriveeJ1: u.arr < u.dep,
     nomAvion: `M${normaliserAvion(c.avion)}`,
     depart: f.dep,
     arrivee: f.arr,

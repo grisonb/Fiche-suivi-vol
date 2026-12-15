@@ -5,6 +5,8 @@
 // interpolée sur le grand cercle départ → arrivée ; arrondi au dixième comme le carnet papier (reste de 0 à 2 min
 // en dessous, de 3 à 5 au-dessus), plafonné au temps bloc. Atterrissage de nuit : heure bloc arrivée, au terrain
 // d'arrivée. Fonctions recopiées du Carnet (js/nuit.js, js/temps.js) : ne pas les modifier sans lui.
+import { instantsUtc } from './fuseaux.js';
+
 const RAD = Math.PI / 180;
 
 // Hauteur du Soleil (degrés) à un instant (ms UTC) et un lieu. Précision ~0,01°.
@@ -84,9 +86,11 @@ export function chargerTerrains(url = 'ressources/terrains.txt') {
   if (!chargement) {
     chargement = fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text(); }).then((t) => {
       const m = new Map();
+      let zones = [];
       for (const l of t.split('\n')) {
-        const [c, la, lo] = l.split(' ');
-        if (c && lo !== undefined) m.set(c, { lat: +la / 1000, lon: +lo / 1000 });
+        if (l.startsWith('#Z ')) { zones = l.slice(3).trim().split(' '); continue; } // v1.28 (F103) : fuseaux horaires
+        const [c, la, lo, z] = l.split(' ');
+        if (c && lo !== undefined) m.set(c, { lat: +la / 1000, lon: +lo / 1000, tz: z !== undefined && z !== '' ? zones[+z] || null : null });
       }
       table = m;
       return m;
@@ -95,18 +99,31 @@ export function chargerTerrains(url = 'ressources/terrains.txt') {
   return chargement;
 }
 export const terrainsPrets = () => !!table;
+// v1.28 (F103) : heures bloc tapées en LOC → UTC (même règle que le Carnet) ; null si un terrain (ou son fuseau) est inconnu
+export function heuresUtc(f) {
+  const a = terrain(f.dep), b = terrain(f.arr);
+  if (!a || !b || !a.tz || !b.tz) return null;
+  return instantsUtc(f.date, f.blocDep, f.blocArr, a.tz, b.tz);
+}
 export const terrain = (code) => (table && table.get(String(code || '').trim().toUpperCase())) || null;
 
 // Une étape (date « JJ/MM/AAAA » UTC du départ, heures bloc « HHMM » UTC) : null si les heures RÉELLES manquent ;
 // sinon { bloc, nuit (minutes, multiple de 6), attNuit, inconnu } ; terrain inconnu : pas de calcul (comme le Carnet :
 // nuit 0, atterrissage compté de jour).
-export function nuitEtape(f) {
+// v1.28 (F103) : loc = heures tapées en heure locale : converties en UTC (fuseau de chaque terrain) avant le calcul ;
+// terrain inconnu (ou sans fuseau) : pas de calcul.
+export function nuitEtape(f, loc = false) {
   const d = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((f && f.date) || '');
   if (!d || !/^\d{4}$/.test(f.blocDep || '') || !/^\d{4}$/.test(f.blocArr || '')) return null;
   const h = (v) => +v.slice(0, 2) * 60 + +v.slice(2);
   if (h(f.blocDep) > 1439 || h(f.blocArr) > 1439 || +f.blocDep.slice(2) > 59 || +f.blocArr.slice(2) > 59) return null;
-  const ma = Date.UTC(+d[3], +d[2] - 1, +d[1]) + h(f.blocDep) * 60000;
+  let ma = Date.UTC(+d[3], +d[2] - 1, +d[1]) + h(f.blocDep) * 60000;
   let mb = Date.UTC(+d[3], +d[2] - 1, +d[1]) + h(f.blocArr) * 60000;
+  if (loc) {
+    const u = heuresUtc(f);
+    if (!u) return { bloc: 0, nuit: 0, attNuit: false, inconnu: true };
+    ({ ma, mb } = u);
+  }
   while (mb <= ma) mb += 864e5; // arrivée le lendemain
   if (mb - ma > 864e5) mb -= 864e5;
   const bloc = Math.round((mb - ma) / 60000);

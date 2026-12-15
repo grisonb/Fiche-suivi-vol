@@ -1,7 +1,7 @@
 // Fiche Suivi Vol — application principale. Tout se passe dans le navigateur.
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
-import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -18,7 +18,7 @@ import * as zoomFiche from './zoom-fiche.js';
 import * as sombre from './sombre.js';
 import * as archives from './archives.js';
 import * as archivesNas from './archives-nas.js';
-import { chargerTerrains, terrainsPrets, nuitEtape, texteNuit } from './nuit.js';
+import { chargerTerrains, terrainsPrets, nuitEtape, texteNuit, heuresUtc } from './nuit.js';
 import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure, lirePagesVol, idPageVol, lireWb, idWb } from './documents.js';
 
 const $ = (id) => document.getElementById(id);
@@ -409,7 +409,12 @@ function afficher() {
     e.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
     e.textContent = t.t;
   }
-  const orange = manquants(f).map((k) => [k, champ(k).zone]);
+  // v1.28 (F105) : zones de tap des dégagements sur une ou deux lignes
+  for (const k of CHAMPS_DEGAGEMENTS) {
+    const r = document.querySelector(`#calque-zones [data-cle="${k}"]`), [x, y, l, h] = zoneChamp(k, f);
+    if (r) { r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', l); r.setAttribute('height', h); }
+  }
+  const orange = manquants(f).map((k) => [k, zoneChamp(k, f)]);
   if (calculs(f).consoReelleInvalide) orange.push(['consoReelle', ZONES_CALCULEES.consoReelle]);
   for (const [k, [x, y, l, h]] of orange) el('rect', { x, y, width: l, height: h, rx: 10, class: 'manquant', 'data-cle': k }, gm);
   afficherMessageFiche();
@@ -895,11 +900,17 @@ function ouvrirRecap() {
 
 // v1.18 (F82) : pictogrammes dessinés (pas d'emoji) : lune (temps de nuit) et atterrissage
 const SVG_LUNE = '<svg class="picto" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3.2a8.6 8.6 0 1 0 5.3 15.1A7.2 7.2 0 0 1 15.5 3.2z" fill="currentColor"/></svg>';
-const SVG_ATT = '<svg class="picto" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l11 9M15 9.5V15H9.5M3 20.5h18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-// v1.27 (F102) : approche : trajectoire de descente en pointillés vers une piste
-const SVG_APPR = '<svg class="picto picto-appr" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 5.5L15.5 15.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-dasharray="0.1 4.2"/><path d="M13 19.5h9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
+// v1.28 (F106) : soleil dessiné (atterrissage de jour)
+const SVG_SOLEIL = '<svg class="picto picto-soleil" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6" fill="currentColor"/><g stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 1.8v2.6M12 19.6v2.6M1.8 12h2.6M19.6 12h2.6M4.8 4.8l1.8 1.8M17.4 17.4l1.8 1.8M4.8 19.2l1.8-1.8M17.4 6.6l1.8-1.8"/></g></svg>';
 // F102 : nombre d'approches d'une étape = valeur du volet Carnet ; volet jamais ouvert : celle qu'il prendrait à
 // l'ouverture (étape précédente déjà ouverte, sinon 1 : IFR par défaut).
+// F103 : heures bloc de l'étape tapées en heure locale (choix du panneau Carnet ; panneau jamais ouvert : celui qu'il
+// prendrait à l'ouverture)
+function heuresEnLoc(f) {
+  const i = fiches.indexOf(f);
+  const c = f.carnet || (i >= 0 ? (carnet.etapePrecedente(fiches, i) || {}).carnet : null);
+  return !!c && c.heures === 'LOC';
+}
 function approchesEtape(i) {
   const f = fiches[i];
   const c = f.carnet || (carnet.etapePrecedente(fiches, i) || {}).carnet;
@@ -907,27 +918,31 @@ function approchesEtape(i) {
   return Math.max(0, parseInt(c.approches, 10) || 0);
 }
 let terrainsDemandes = false;
+// v1.28 (F106 à F117) : Récapitulatif : par étape, de gauche à droite : n° · trajet (vert des cases carburant) · heures
+// bloc (gris) · grand espace · approches (« 2 appr », teal) · atterrissage (« 1 att » + soleil sur bleu clair, ou + lune
+// blanc sur noir) · nuit (« lune 0.6 » blanc sur noir, seulement s'il y a de la nuit ; sinon place vide) · dixièmes à
+// droite (bleu clair ; blanc sur noir si tout le vol est de nuit). Téléphone et iPad portrait : deux lignes (trajet +
+// dixièmes en haut, heures + autres bulles en bas). Dans un même jour, les bulles d'une même catégorie ont la même
+// largeur (la plus longue) : colonnes alignées. Ligne du jour et TOTAL : « 6 appr », « 3 att ☀ · 2 att ☾ », « nuit 2.1 ».
 function rendreRecap() {
   const zone = $('recap-liste');
   zone.replaceChildren();
   // F82 : table des terrains chargée à la première ouverture (hors ligne : service worker), puis le Récapitulatif redessiné
   if (!terrainsDemandes) { terrainsDemandes = true; chargerTerrains().then(() => { if (recap) rendreRecap(); }).catch(() => { terrainsDemandes = false; }); }
   const mk = (tag, cls, txt, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; };
-  // F102 : « N appr. » (jour : après la nuit ; TOTAL : entre les atterrissages et la nuit, comme la maquette)
-  const ligneAppr = (appr, parent) => { const p = mk('span', 'recap-appr-ligne', null, parent); p.innerHTML = SVG_APPR; mk('span', '', `${appr} appr.`, p); return p; };
-  const ligneNuit = (cls, attJ, attN, nuit, parent, total, appr, avecNuit = true) => {
+  const picto = (svg, parent) => { const s = mk('span', 'recap-picto', null, parent); s.innerHTML = svg; return s; };
+  // Ligne du jour / du TOTAL : approches, atterrissages (jour ☀ · nuit ☾), nuit
+  const ligneResume = (cls, appr, attJ, attN, nuit, parent, avecNuit) => {
     const l = mk('div', cls, null, parent);
+    mk('span', 'recap-r-appr', `${appr} appr`, l);
     if (avecNuit) {
-      const a = mk('span', 'recap-att', null, l); a.innerHTML = SVG_ATT;
-      if (total) { mk('span', 'recap-long', `Att. ${attJ} jour · ${attN} nuit`, a); mk('span', 'recap-court', `Att. ${attJ} j · ${attN} n`, a); }
-      else mk('span', '', `${attJ} jour   ${attN} nuit`, a);
+      const a = mk('span', 'recap-r-att', null, l);
+      mk('span', '', `${attJ} att`, a); picto(SVG_SOLEIL, a).classList.add('soleil');
+      mk('span', 'recap-r-sep', '·', a);
+      mk('span', '', `${attN} att`, a); picto(SVG_LUNE, a).classList.add('lune');
+      const n = mk('span', 'recap-r-nuit', null, l); picto(SVG_LUNE, n).classList.add('lune');
+      mk('span', '', `nuit ${texteNuit(nuit)}`, n);
     }
-    if (total) ligneAppr(appr, l);
-    if (avecNuit) {
-      const n = mk('span', 'recap-nuit-jour', null, l); n.innerHTML = SVG_LUNE;
-      mk('span', '', `${total ? 'Nuit' : 'nuit'} ${texteNuit(nuit)}`, n);
-    }
-    if (!total) ligneAppr(appr, l);
     return l;
   };
   const pret = terrainsPrets(); // table des terrains chargée
@@ -935,11 +950,13 @@ function rendreRecap() {
   let jour = null, pastilleJour = null, totalJour = 0, saisiJour = false, attJ = 0, attN = 0, nuitJour = 0, blocJour = null, apprJour = 0;
   const finirJour = () => {
     if (pastilleJour) pastilleJour.textContent = saisiJour ? texteDixiemes(totalJour) : '—';
-    if (blocJour) ligneNuit('recap-jour-nuit', attJ, attN, nuitJour, blocJour, false, apprJour, pret && saisiJour);
+    if (blocJour) ligneResume('recap-jour-nuit', apprJour, attJ, attN, nuitJour, blocJour, pret && saisiJour);
   };
+  let numJour = 0;
   fiches.forEach((f, i) => {
     if (f.date !== jour) {
       finirJour();
+      numJour++;
       jour = f.date; totalJour = 0; saisiJour = false; attJ = 0; attN = 0; nuitJour = 0; apprJour = 0;
       blocJour = mk('div', 'recap-jour-bloc', null, zone);
       const t = mk('div', 'recap-jour', null, blocJour);
@@ -952,43 +969,40 @@ function rendreRecap() {
     const carte = mk('button', 'recap-carte', null, zone);
     carte.type = 'button';
     carte.dataset.index = String(i);
-    // F89 : bulles alignées en colonnes : n° · route · heures bloc · nuit (lavande) · dixièmes (jaune)
+    carte.dataset.jour = String(numJour);
     mk('span', 'recap-num', f.etape || String(i + 1), carte);
     mk('span', 'recap-bulle recap-route', `${f.dep || '????'} → ${f.arr || '????'}`, carte);
+    const bas = mk('span', 'recap-bas', null, carte);
     const hd = heureRecap(f.blocDep), ha = heureRecap(f.blocArr);
     // F71 : tant que l'arrivée réelle manque, « heures non saisies » (l'estimation ne compte jamais)
-    if (hd && ha) mk('span', 'recap-bulle recap-heures', `${hd} – ${ha}`, carte);
-    else mk('span', 'recap-bulle recap-heures non-saisi', 'heures non saisies', carte);
-    // F82 : nuit de l'étape (heures bloc réelles seulement) ; F89 : UNE bulle « lune 1.3 / 1 att. », rien sans nuit
-    const n = pret ? nuitEtape(f) : null;
-    // F102 : case des approches sous les dixièmes ; avec de la nuit, la case nuit et une petite case « N » se partagent
-    // la place.
+    if (hd && ha) {
+      const h = mk('span', 'recap-bulle recap-heures', null, bas);
+      mk('span', '', `${hd} – ${ha}`, h);
+      if (heuresEnLoc(f)) mk('span', 'recap-loc', 'LOC', h); // F103 : heures tapées en heure locale
+    } else mk('span', 'recap-bulle recap-heures non-saisi', 'heures non saisies', bas);
+    // F102 : approches
     const appr = approchesEtape(i);
     apprJour += appr; totAppr += appr;
-    const coin = mk('span', 'recap-coin', null, carte);
-    let caseNuit = null;
-    if (n) {
-      if (n.inconnu) { caseNuit = mk('span', 'recap-nuit-vide', null, coin); mk('span', 'recap-inconnu', '?', caseNuit).title = 'Terrain inconnu : nuit non calculée'; attJ++; totAttJ++; }
-      else {
-        if (n.attNuit) { attN++; totAttN++; } else { attJ++; totAttJ++; }
-        nuitJour += n.nuit; totNuit += n.nuit;
-        if (n.nuit > 0 || n.attNuit) {
-          caseNuit = mk('span', 'recap-bulle recap-nuit', null, coin);
-          caseNuit.innerHTML = SVG_LUNE;
-          // F93 : chiffres et « / 1 att. » séparés (« att. » peut être un peu plus petit si la place manque)
-          const tx = mk('span', 'recap-nuit-texte', null, caseNuit);
-          mk('span', 'recap-nuit-chiffres', texteNuit(n.nuit), tx);
-          if (n.attNuit) { const at = mk('span', 'recap-nuit-att', ' / 1', tx); mk('span', 'recap-att-mot', ' att.', at); } // F102 : « att. » masqué si la case est partagée (téléphone)
-        }
-      }
-    }
-    const avecNuit = caseNuit && caseNuit.classList.contains('recap-nuit');
-    coin.classList.toggle('partage', !!avecNuit);
-    const ca = mk('span', `recap-bulle recap-appr${avecNuit ? ' petit' : ''}`, null, coin);
-    ca.title = `${appr} approche${appr > 1 ? 's' : ''}`;
-    if (avecNuit) mk('span', 'recap-appr-nombre', String(appr), ca);
-    else { ca.innerHTML = SVG_APPR; mk('span', 'recap-appr-nombre', `${appr} appr.`, ca); }
-    mk('span', 'recap-bulle recap-dixiemes' + (d === null ? ' non-saisi' : ''), d === null ? '—' : c, carte);
+    mk('span', 'recap-bulle recap-appr', `${appr} appr`, bas).title = `${appr} approche${appr > 1 ? 's' : ''}`;
+    // F82 : nuit de l'étape (heures bloc réelles seulement, en UTC : F103)
+    const n = pret ? nuitEtape(f, heuresEnLoc(f)) : null;
+    let toutNuit = false;
+    if (n && !n.inconnu) {
+      if (n.attNuit) { attN++; totAttN++; } else { attJ++; totAttJ++; }
+      nuitJour += n.nuit; totNuit += n.nuit;
+      const a = mk('span', `recap-bulle recap-att ${n.attNuit ? 'nuit' : 'jour'}`, null, bas);
+      mk('span', '', '1 att', a); picto(n.attNuit ? SVG_LUNE : SVG_SOLEIL, a).classList.add(n.attNuit ? 'lune' : 'soleil');
+      if (n.nuit > 0) {
+        const b = mk('span', 'recap-bulle recap-nuit', null, bas);
+        picto(SVG_LUNE, b).classList.add('lune'); mk('span', '', texteNuit(n.nuit), b);
+        toutNuit = d !== null && n.nuit >= d * 6;
+      } else mk('span', 'recap-nuit-vide', null, bas);
+    } else if (n && n.inconnu) {
+      attJ++; totAttJ++;
+      mk('span', 'recap-att-vide', null, bas);
+      const v = mk('span', 'recap-nuit-vide', null, bas); mk('span', 'recap-inconnu', '?', v).title = 'Terrain inconnu : nuit non calculée';
+    } else { mk('span', 'recap-att-vide', null, bas); mk('span', 'recap-nuit-vide', null, bas); }
+    mk('span', 'recap-bulle recap-dixiemes' + (d === null ? ' non-saisi' : '') + (toutNuit ? ' tout-nuit' : ''), d === null ? '—' : c, carte);
     carte.addEventListener('click', () => allerA(i));
   });
   finirJour();
@@ -996,46 +1010,37 @@ function rendreRecap() {
   const l1 = mk('div', 'recap-total-ligne', null, tot);
   mk('span', '', 'TOTAL', l1);
   mk('span', 'recap-total-valeur', texteDixiemes(total), l1);
-  ligneNuit('recap-total-nuit', totAttJ, totAttN, totNuit, tot, true, totAppr, pret && !!(totAttJ || totAttN));
-  requestAnimationFrame(ajusterHeuresRecap);
+  ligneResume('recap-total-nuit', totAppr, totAttJ, totAttN, totNuit, tot, pret && !!(totAttJ || totAttN));
+  requestAnimationFrame(ajusterRecap);
 }
-// F83 / F89 : rien ne chevauche ni n'est coupé : texte d'une bulle réduit juste assez si la place manque (360 px).
-function ajusterHeuresRecap() {
-  const paysage = matchMedia('(orientation: landscape) and (min-width: 900px)').matches;
-  for (const [sel, mini] of [['#recap-liste .recap-heures:not(.non-saisi)', 12], ['#recap-liste .recap-route', 12], ['#recap-liste .recap-nuit', 9], ['#recap-liste .recap-dixiemes', 12]]) {
-    for (const e of document.querySelectorAll(sel)) {
-      e.style.fontSize = '';
-      if (!paysage && e.classList.contains('recap-nuit')) { ajusterNuitTelephone(e); continue; }
-      let t = parseFloat(getComputedStyle(e).fontSize);
-      while (e.scrollWidth > e.clientWidth + 0.5 && t > mini) { t -= 0.5; e.style.fontSize = `${t}px`; }
+// F106 : dans chaque jour, même largeur pour toutes les bulles d'une catégorie (la plus longue) ; si une carte ne tient
+// pas (téléphone 360 px), tout le jour est réduit d'un cran jusqu'à ce que tout tienne (aucun texte coupé).
+const CATEGORIES_RECAP = ['recap-route', 'recap-heures', 'recap-appr', 'recap-att', 'recap-att-vide', 'recap-nuit', 'recap-nuit-vide', 'recap-dixiemes'];
+function ajusterRecap() {
+  const cartes = [...document.querySelectorAll('#recap-liste .recap-carte')];
+  const jours = new Map();
+  for (const c of cartes) { if (!jours.has(c.dataset.jour)) jours.set(c.dataset.jour, []); jours.get(c.dataset.jour).push(c); }
+  for (const liste of jours.values()) {
+    for (let k = 1; k >= 0.6; k -= 0.04) {
+      for (const c of liste) c.style.setProperty('--k', k.toFixed(2));
+      egaliser(liste);
+      const deborde = liste.some((c) => [c, ...c.querySelectorAll('.recap-bas, .recap-bulle')].some((e) => e.scrollWidth > e.clientWidth + 0.5));
+      if (!deborde) break;
     }
   }
 }
-// v1.21 (F93) : téléphone et iPad portrait : texte de la bulle nuit en gras, le plus grand possible jusqu'à la taille des
-// heures bloc (jamais moins de 15 px) ; s'il ne tient pas, « att. » descend d'abord jusqu'à 80 % des chiffres.
-const NUIT_MIN = 15;
-function ajusterNuitTelephone(e) {
-  const ch = e.querySelector('.recap-nuit-chiffres'), at = e.querySelector('.recap-nuit-att');
-  const h = document.querySelector('#recap-liste .recap-heures:not(.non-saisi)') || document.querySelector('#recap-liste .recap-route');
-  const max = Math.max(NUIT_MIN, h ? parseFloat(getComputedStyle(h).fontSize) : 19);
-  const lune = e.querySelector('.picto');
-  // place du texte = intérieur de la bulle − lune − écart, avec 3 px de sécurité (jamais collé au bord)
-  const deborde = () => {
-    const cs = getComputedStyle(e);
-    const dispo = e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (lune ? lune.getBoundingClientRect().width + parseFloat(cs.columnGap || cs.gap || 0) : 0);
-    const larg = (ch ? ch.getBoundingClientRect().width : 0) + (at ? at.getBoundingClientRect().width : 0);
-    return e.scrollWidth > e.clientWidth + 0.5 || larg > dispo - 3;
-  };
-  const poser = (tc, ta) => { e.style.fontSize = `${tc}px`; if (ch) ch.style.fontSize = ''; if (at) at.style.fontSize = `${ta}px`; };
-  let tc = max, ta = max;
-  poser(tc, ta);
-  while (deborde() && (tc > NUIT_MIN || (at && ta > tc * 0.8))) {
-    if (at && ta > tc * 0.8 + 0.01) ta = Math.max(tc * 0.8, ta - 0.5);
-    else { tc = Math.max(NUIT_MIN, tc - 0.5); ta = Math.min(ta, tc); }
-    poser(tc, ta);
-  }
+function egaliser(liste) {
+  const groupes = (cat) => liste.flatMap((c) => [...c.querySelectorAll(`.${cat}`)]);
+  for (const cat of CATEGORIES_RECAP) for (const e of groupes(cat)) e.style.width = '';
+  // emplacements vides (att / nuit) : largeur des bulles de la même colonne
+  const larg = (cat) => Math.max(0, ...groupes(cat).map((e) => Math.ceil(e.getBoundingClientRect().width)));
+  const w = Object.fromEntries(CATEGORIES_RECAP.map((cat) => [cat, larg(cat)]));
+  const poser = (cat, v) => { for (const e of groupes(cat)) e.style.width = `${v}px`; };
+  for (const cat of ['recap-route', 'recap-heures', 'recap-appr', 'recap-dixiemes']) poser(cat, w[cat]);
+  const att = Math.max(w['recap-att'], w['recap-att-vide']); poser('recap-att', att); poser('recap-att-vide', att);
+  const nuit = Math.max(w['recap-nuit'], w['recap-nuit-vide']); poser('recap-nuit', nuit); poser('recap-nuit-vide', nuit);
 }
-window.addEventListener('resize', () => { if (recap) ajusterHeuresRecap(); });
+window.addEventListener('resize', () => { if (recap) ajusterRecap(); });
 
 function griserDocuments() {
   for (const id of ['btn-log', 'btn-fdm', 'btn-crew', 'btn-flyops', 'btn-fuel', 'btn-gendec', 'btn-wb', 'btn-divers']) {
@@ -1978,19 +1983,22 @@ function majVoletCarnet() {
   if (document.activeElement !== $('carnet-copi')) $('carnet-copi').value = c.copi || '';
   majChoix('carnet-fonction', c.fonction);
   majChoix('carnet-regles', c.regles);
+  majChoix('carnet-heures', c.heures === 'LOC' ? 'LOC' : 'UTC'); // F103
   if (document.activeElement !== $('carnet-approches')) $('carnet-approches').value = c.approches;
   if (document.activeElement !== $('carnet-atterrissages')) $('carnet-atterrissages').value = c.atterrissages;
   if (document.activeElement !== $('carnet-mission')) $('carnet-mission').value = c.mission || '';
   document.querySelectorAll('#carnet-frais button').forEach((b) => b.setAttribute('aria-checked', String(c.frais === b.dataset.v))); // F100
   const manque = carnet.manquesCarnet(f);
+  const loc = carnet.problemeLoc(f); // F103 : heures LOC impossibles à convertir : pas d'envoi
   const acces = carnet.etatAcces();
   const sansReglages = acces !== 'ok';
-  $('carnet-envoyer').disabled = envoiEnCours || manque.length > 0 || sansReglages;
+  $('carnet-envoyer').disabled = envoiEnCours || manque.length > 0 || !!loc || sansReglages;
   if (!envoiEnCours && !$('carnet-etat').dataset.garde) {
     if (acces === 'sans-reglages') etatCarnet('Réglez d’abord l’adresse du NAS et la clé (menu ☰ → Réglages).', 'alerte');
     else if (acces === 'refusee') etatCarnet(carnet.MESSAGE_CLE_REFUSEE, 'erreur');
     else if (acces === 'a-tester') etatCarnet(carnet.MESSAGE_A_TESTER, 'alerte');
     else if (manque.length) etatCarnet(`Il manque : ${manque.join(' ; ')}.`, 'alerte');
+    else if (loc) etatCarnet(loc, 'alerte');
     else if (c.envoyeLe) etatCarnet(`${c.remplace ? 'Remplacé' : 'Envoyé'} au Carnet le ${dateCourte(c.envoyeLe)}. Un nouvel envoi remplace le vol.`, 'ok');
     else etatCarnet('Prêt à envoyer.');
   }
@@ -2040,6 +2048,7 @@ async function ouvrirCarnet() {
   const f = ficheCourante();
   if (!f) return;
   await notesUI.fermerEditeur();
+  await chargerTerrains().catch(() => {}); // F103 : fuseaux des terrains (heures LOC → UTC)
   carnetDe(f);
   carnet.proposerJ2(fiches, f); // F100 : lendemain d'un J.1 : J.2 proposé (modifiable)
   delete $('carnet-etat').dataset.garde;
@@ -2091,8 +2100,8 @@ function fermerCarnet() {
 async function envoyerCarnet() {
   const f = ficheCourante();
   if (!f || envoiEnCours) return;
-  const { vol, manque } = carnet.construireVol(f);
-  if (!vol) { etatCarnet(`Il manque : ${manque.join(' ; ')}.`, 'alerte'); return; }
+  const { vol, manque, erreur } = carnet.construireVol(f);
+  if (!vol) { etatCarnet(erreur || `Il manque : ${manque.join(' ; ')}.`, 'alerte'); return; }
   envoiEnCours = true;
   $('carnet-envoyer').disabled = true;
   $('carnet-reessayer').hidden = true;
@@ -2132,6 +2141,7 @@ function installerCarnet() {
   $('carnet-mission').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('carnet-mission')) $('carnet-missions-liste').replaceChildren(); }, 200));
   $('carnet-fonction').addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) champCarnetModifie('fonction', v); });
   $('carnet-regles').addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) champCarnetModifie('regles', v); });
+  $('carnet-heures').addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) champCarnetModifie('heures', v); }); // F103
   $('carnet-frais').addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button[data-v]'); if (b) fraisCarnetModifie(b.dataset.v); });
 
   // Réglages
@@ -2235,6 +2245,11 @@ function installerBalayage() {
 
 // ---------- Démarrage ----------
 async function demarrer() {
+  // v1.28 (F103) : heures bloc tapées en LOC → UTC (fuseau de chaque terrain, table chargée en arrière-plan)
+  const utcEtape = (f) => (heuresEnLoc(f) && terrainsPrets() ? heuresUtc(f) : null);
+  definirBlocUtc(utcEtape);
+  carnet.definirConversionLoc(utcEtape);
+  chargerTerrains().then(() => { if (document.body.dataset.pret === '1' && fiches.length) afficher(); }).catch(() => {});
   $('version').textContent = 'v' + VERSION;
   majMargeHaut();
   window.addEventListener('resize', majMargeHaut);

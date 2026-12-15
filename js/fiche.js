@@ -3,6 +3,7 @@
 // En points PDF : X = x × S, Y = 841.92 − y × S, avec S = 595.32 / 827 (Y = ligne de base).
 
 import { largeur, encre } from './polices.js';
+import { GLYPHES, CADRATIN } from './glyphes-alt.js';
 
 export const PAGE_L = 595.32;
 export const PAGE_H = 841.92;
@@ -177,11 +178,54 @@ export const CHAMPS_LOG = CHAMPS.filter((c) => c.source === 'log').map((c) => c.
 export const CHAMPS_FACULTATIFS = CHAMPS.filter((c) => c.facultatif).map((c) => c.cle); // v1.27 : jamais « non trouvés »
 // v1.27 (F104) : les 6 cases des dégagements (une valeur tapée à la main n'est jamais remplacée par un log)
 export const CHAMPS_DEGAGEMENTS = ['altHautCode', 'altHautDist', 'altHautFuel', 'altCode', 'altDist', 'altFuel'];
-// Ligne du dessus : remontée de DY_ALT_HAUT ; « / », « Nm / » et « Kg » du modèle recopiés tels quels (même police, taille,
-// couleur, position horizontale), sans rien effacer. Zones mesurées sur le modèle (encre de y ≈ 197 à 223,4 ; pointillé à 224).
-export const DY_ALT_HAUT = -30;
-const LIBELLES_ALT = [[185, 196.5, 19, 27.2], [277, 196.5, 68, 27.2], [436, 196.5, 36, 27.2]]; // « / », « Nm / », « Kg »
-const altHaut = (f) => !!(f && (f.altHautCode || f.altHautDist || f.altHautFuel));
+// v1.28 (F105) : deux dégagements : la ligne « ALT: » du modèle est masquée et redessinée en DEUX lignes « ALT 1 » / « ALT 2 »
+// (mêmes lettres que le modèle : contours de sa police intégrée, mêmes x, même taille 21 pt, noir), « / Nm / Kg » sur les
+// deux lignes, pointillé du modèle recopié sous la ligne du bas. Place mesurée sur le modèle : bas de la case MILAN 164,7 ;
+// haut de l'ovale FL 255,3 (colonne des kg) ; la ligne d'origine (valeurs à 220, pointillé 223,8 à 226,3).
+// Ligne 1 : valeurs à 202 (haut des chiffres ≈ 182 : 17 sous MILAN) ; ligne 2 : valeurs à 240 (pointillé 243,8 à 246,3 :
+// 9 au-dessus de l'ovale FL ; bas des kg à 15). Écart entre les lignes : 38 (18 entre l'encre des deux lignes).
+export const ALT_BASES = [202, 240];
+const ALT_MODELE = { base: 220, basePolice: (PAGE_H - 682.92) / S, taille: 21, x: [10.92, 135.98, 202.04, 316.48] }; // points PDF
+const ALT_MASQUE = [9, 195.5, 466, 33]; // ligne « ALT: » d'origine (lettres, valeurs, pointillé) ; rien d'autre dedans
+const ALT_POINTILLE = [14, 223.8, 455, 2.8];
+export const deuxDegagements = (f) => !!(f && (f.altHautCode || f.altHautDist || f.altHautFuel));
+// Contour d'un texte (lettres du modèle) : chemin SVG en unités 827, début x (points PDF), ligne de base y (unités).
+function cheminTexte(t, xPt, yBase, taille) {
+  const k = taille / S / CADRATIN;
+  let x = xPt / S, d = '';
+  for (const ch of t) {
+    const g = GLYPHES[ch];
+    if (!g) continue;
+    const x0 = x;
+    d += g.d.replace(/([MLQCZ])([^MLQCZ]*)/g, (m, c, a) => {
+      const v = a.trim() ? a.trim().split(/\s+/).map(Number) : [];
+      const p = [];
+      for (let i = 0; i < v.length; i += 2) p.push(`${+(x0 + v[i] * k).toFixed(2)} ${+(yBase - v[i + 1] * k).toFixed(2)}`);
+      return c + p.join(' ');
+    });
+    x += g.a * k;
+  }
+  return d;
+}
+function formesDeuxDegagements() {
+  const [mx, my, ml, mh] = ALT_MASQUE, [px, py, pl, ph] = ALT_POINTILLE, m = ALT_MODELE;
+  const out = [{ type: 'rect', x: mx, y: my, l: ml, h: mh, remplissage: '#ffffff', cle: 'altMasque' }];
+  ALT_BASES.forEach((b, i) => {
+    const y = m.basePolice + (b - m.base);
+    const d = [[`ALT ${i + 1}`, m.x[0]], ['/', m.x[1]], ['Nm /', m.x[2]], ['Kg', m.x[3]]].map(([t, x]) => cheminTexte(t, x, y, m.taille)).join('');
+    out.push({ type: 'chemin', d, remplissage: NOIR, cle: `altLigne${i + 1}` });
+  });
+  // pointillé du modèle sous la ligne du bas
+  out.push({ type: 'decalage', copie: true, x: px, y: py, l: pl, h: ph, dy: ALT_BASES[1] - m.base, cle: 'altPointille' });
+  return out;
+}
+// Zones de tap des cases de dégagement : deux lignes quand il y a deux dégagements.
+export function zoneChamp(cle, f) {
+  const c = champ(cle);
+  if (!c || !deuxDegagements(f) || !CHAMPS_DEGAGEMENTS.includes(cle)) return c && c.zone;
+  const [x, , l] = c.zone;
+  return cle.startsWith('altHaut') ? [x, 180, l, 27] : [x, 209, l, 37];
+}
 export const champ = (cle) => CHAMPS.find((c) => c.cle === cle);
 
 const deux = (n) => String(n).padStart(2, '0');
@@ -244,6 +288,10 @@ export function minutesEnDixiemes(minutes) {
 const minutesHeure = (v) => { const m = /^(\d{2})(\d{2})$/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : null; };
 
 // ---------- Valeurs calculées ----------
+// v1.28 (F103) : heures bloc tapées en LOC : temps bloc calculé sur les heures converties en UTC (différent seulement si
+// départ et arrivée n'ont pas le même fuseau). blocUtc(f) → { ma, mb } (ms UTC) ou null (heures prises telles quelles).
+let blocUtc = () => null;
+export function definirBlocUtc(fn) { blocUtc = fn; }
 export function calculs(f) {
   const c = {};
   const n = /^\d+$/.test(f.pax || '') ? +f.pax : null;
@@ -253,6 +301,8 @@ export function calculs(f) {
   c.pob = n === null ? '' : String(b + n + 2);
   const d = minutesHeure(f.blocDep), a = minutesHeure(f.blocArr);
   c.tempsBloc = d === null || a === null ? '' : minutesEnDixiemes((a - d + 1440) % 1440);
+  const u = c.tempsBloc !== '' ? blocUtc(f) : null;
+  if (u) c.tempsBloc = minutesEnDixiemes(Math.round((u.mb - u.ma) / 60000));
   const fd = /^\d+$/.test(f.fuelDep || '') ? +f.fuelDep : null;
   const fa = /^\d+$/.test(f.fuelArr || '') ? +f.fuelArr : null;
   c.consoReelleInvalide = fd !== null && fa !== null && fa > fd;
@@ -332,7 +382,7 @@ export function formesFiche(f) {
     // F76 : « H » du modèle remontés en exposant (effacés dans la couleur de la case, recopiés plus haut).
     ...H_DECALES.map((z) => ({ type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: z.dy, fond: z.fond })),
     // v1.27 (F104) : 2e dégagement : « / Nm / Kg » recopiés une ligne plus haut (copie : rien d'effacé)
-    ...(altHaut(f) ? LIBELLES_ALT.map(([x, y, l, h]) => ({ type: 'decalage', copie: true, x, y, l, h, dy: DY_ALT_HAUT })) : []),
+    ...(deuxDegagements(f) ? formesDeuxDegagements() : []), // v1.28 (F105)
     { type: 'rect', x: ex, y: ey, l: el, h: eh, remplissage: '#ffffff' },
     { type: 'ellipse', cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, trait: NOIR, epaisseur: o.trait },
     ...(f ? CASES_JOUR.map((c) => ({ type: 'teinte', x: c.x, y: c.y, l: c.l, h: c.h, ...filtreJour(couleurJour(f)) })) : []),
@@ -398,20 +448,20 @@ export function textesFiche(f) {
   // F67 : n° d'étape centré sur l'encre dans le cadre jaune
   if (f.etape) { const ce = CENTRES_ENCRE.etape; pose('etape', f.etape, debutEncre(f.etape, 'hb', 30, ce.cx), baseEncre(f.etape, 'hb', 30, ce.cy), 30, 'g'); }
   pose('indicatif', f.indicatif, 414, 152, 24, 'c');
-  if (!altHaut(f)) {
+  if (!deuxDegagements(f)) {
     pose('altCode', f.altCode, 133, 220, 20, 'c');
     pose('altDist', f.altDist, 231, 220, 20, 'c');
     pose('altFuel', f.altFuel, 386, 220, 20, 'c');
   } else {
     // v1.27 (F104) : deux lignes ; dans chaque colonne, les deux valeurs alignées à droite sur le même bord (unités sous
     // unités), l'ensemble centré sur la colonne d'origine.
-    const y2 = 220 + DY_ALT_HAUT;
+    const [yHaut, yBas] = ALT_BASES; // v1.28 (F105) : ligne 1 (dessus), ligne 2 (« ALT 2 », pointillé)
     for (const [k, cx] of [['Code', 133], ['Dist', 231], ['Fuel', 386]]) {
       const h = f[`altHaut${k}`], b = f[`alt${k}`];
       const lmax = Math.max(...[h, b].filter((v) => v !== '' && v != null).map((v) => largeur(String(v), STYLE.bleu.police, 20) / S), 0);
       const bord = cx + lmax / 2;
-      pose(`altHaut${k}`, h, bord, y2, 20, 'd');
-      pose(`alt${k}`, b, bord, 220, 20, 'd');
+      pose(`altHaut${k}`, h, bord, yHaut, 20, 'd');
+      pose(`alt${k}`, b, bord, yBas, 20, 'd');
     }
   }
   // F67 : hauteur centrée sur l'encre des chiffres (alignement horizontal inchangé)

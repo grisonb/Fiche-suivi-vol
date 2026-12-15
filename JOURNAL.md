@@ -500,3 +500,24 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
   dégagement le plus lointain : avant, ce carburant était mis avec le 1er dégagement). Cases tapables, imprimées,
   synchronisées ; une valeur tapée n'est jamais remplacée par un réimport ou « Actualiser ».
 - Nouveau cache hors ligne.
+
+## v1.28 — 15 décembre 2026
+- F105 : deux dégagements : la ligne « ALT: » du modèle est remplacée par deux lignes « ALT 1 » / « ALT 2 » plus basses
+  et plus aérées (place mesurée sur le modèle : 17 sous la case MILAN, 12 entre les lignes, pointillé à 9 au-dessus de
+  l'ovale FL). Lettres de « ALT », « / Nm / Kg » et « 2 » tirées de la police intégrée au modèle (mêmes formes, même
+  taille, noir) ; « 1 » absent de cette police : dessiné aux mêmes proportions. Pointillé du modèle sous la ligne du bas.
+  Colonnes alignées, cases tapables sur les deux lignes. Un seul dégagement : strictement comme avant. Écran = PDF.
+- F106 à F117 : Récapitulatif refait : n° · trajet (vert des cases carburant) · heures (gris) · grand espace ·
+  « 2 appr » (teal, sans point ni symbole) · « 1 att » + soleil (bleu clair) ou + lune (blanc sur noir) · « lune 0.6 »
+  (blanc sur noir, seulement s'il y a de la nuit ; place vide sinon) · dixièmes (bleu clair ; blanc sur noir si tout le
+  vol est de nuit). Dans un jour, même largeur par catégorie (colonnes alignées) ; réduction automatique si la place
+  manque (rien de coupé à 360 px). Ligne du jour et TOTAL : « 6 appr », « 3 att ☀ · 2 att ☾ », « nuit 2.1 ». Téléphone :
+  deux lignes (trajet + dixièmes, puis heures + autres bulles). Mode sombre : bulles noires avec un léger contour clair.
+- F103 : « Heures saisies : UTC / LOC » dans la fenêtre Carnet de vol (UTC par défaut ; par étape, recopié sur les
+  étapes suivantes, synchronisé, archivé). LOC : heures converties en UTC avant l'envoi au Carnet (fuseau et heure
+  d'été du terrain de départ pour le départ, de l'arrivée pour l'arrivée, changement de date compris : même règle que
+  le Carnet). Terrain inconnu : message clair, rien n'est envoyé. Le Carnet ne lit pas d'indicateur LOC sur un vol
+  déposé : seules les heures UTC sont envoyées. Nuit du Récapitulatif calculée en UTC ; heures affichées telles que
+  tapées, petit « LOC » dans le Récapitulatif ; temps bloc calculé en UTC (différent seulement si les fuseaux diffèrent).
+  Table des terrains : fuseau horaire ajouté (même table que le Carnet).
+- Nouveau cache hors ligne (js/fuseaux.js et js/glyphes-alt.js ajoutés).

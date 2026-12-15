@@ -131,5 +131,8 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - `outils/nodew.sh tests/v127.test.cjs` : F101 (téléphone : même largeur du modèle avec / sans note large, note atteinte en
   glissant), F102 (approches 3 + 1 + 2 + 1 de nuit, jour 7, TOTAL 8, case nuit + petite case), F104 (2 dégagements alignés,
   1 dégagement comme avant, PDF, valeur tapée gardée), import + envoi au Carnet ; captures `v127-*`.
+- `outils/nodew.sh tests/v128.test.cjs` : F105 (2 dégagements : écarts MILAN / ALT 1 / ALT 2 / ovale FL, 1 dégagement
+  comme la v1.27, PDF), Récapitulatif F106-F117 (couleurs, nuit, dixièmes noirs, colonnes, totaux ; iPad, 360, 412, clair
+  et sombre), F103 (LOC → UTC à l'envoi, fuseaux différents, recopie, terrain inconnu), import + envoi ; captures `v128-*`.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.
