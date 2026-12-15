@@ -472,6 +472,7 @@ function ajusterPage() {
   // étapes ; la zone des notes garde sa vraie largeur et ce qui dépasse de l'écran se voit en glissant sur le côté ou
   // au zoom aux doigts. iPad, ordinateur : inchangé (page réduite pour tout montrer).
   const tel = estTelephone();
+  document.body.classList.toggle('telephone', tel); // v1.30 (F120) : réglages propres au téléphone (Récapitulatif)
   const px = Math.floor(tel ? pxVoulu : Math.min(pxMax, pxVoulu));
   // pas réduite : étendue recalculée sur la largeur entière en px (le modèle garde exactement sa largeur l)
   const eFinal = px >= pxVoulu - 1 ? Math.max(0, (px / k0 - 827) / 2) : e;
@@ -485,10 +486,30 @@ function ajusterPage() {
   const repos = tel && px > w + 1 ? Math.round(ETENDUE.e * k0) : 0;
   zoomFiche.definirRepos(repos);
   const vue = recap ? 'recap' : ficheCourante() ? ficheCourante().id : '';
-  if ((vue !== vueReposee || Math.abs(ETENDUE.e - eAvant) > 0.01) && zoomFiche.zoom() <= 1.001) { vueReposee = vue; sc.scrollLeft = repos; }
+  if ((vue !== vueReposee || Math.abs(ETENDUE.e - eAvant) > 0.01) && zoomFiche.zoom() <= 1.001) { vueReposee = vue; poserRepos(repos); }
+  else if (reposVise) reposVise.x = repos;
   if (Math.abs(ETENDUE.e - eAvant) > 0.01) { notesUI.apresRedimension(); placerBulle(); }
 }
 let vueReposee = null;
+// v1.30 (F121) : cause du décalage : la page commence au bord GAUCHE de la zone des notes élargie (x = −e, notes écrites
+// sur iPad qui dépassent des deux côtés) ; le modèle n'était cadré à l'écran que par UN décalage horizontal (scrollLeft)
+// posé une seule fois à l'ouverture de l'étape. Sur le téléphone, ce décalage peut être perdu (page qui vient juste de
+// s'élargir : défilement pas encore prêt ; redessin qui le ramène à 0) et rien ne le reposait : la page restait à son
+// origine, la bande vide des notes à gauche. Désormais il est reposé à chaque image pendant 1 s après l'ouverture (et à
+// chaque nouvelle étape), tant que le doigt n'a pas touché la fiche : le modèle s'ouvre toujours bord à bord.
+let reposVise = null;
+function poserRepos(x) {
+  const sc = $('scene');
+  reposVise = { x, jusqua: performance.now() + 1000 };
+  const tenter = () => {
+    if (!reposVise) return;
+    if (zoomFiche.zoom() > 1.001) { reposVise = null; return; }
+    if (Math.abs(sc.scrollLeft - reposVise.x) > 1) sc.scrollLeft = reposVise.x;
+    if (performance.now() < reposVise.jusqua) requestAnimationFrame(tenter); else reposVise = null;
+  };
+  tenter();
+}
+const lacherRepos = () => { reposVise = null; }; // le doigt (ou la molette) prend la main : plus de recadrage
 // v1.27 (F101) : téléphone = petit côté de l'écran de moins de 600 px CSS (iPad, ordinateur : au moins 744 px).
 function estTelephone() {
   const s = window.screen || {};
@@ -1045,6 +1066,7 @@ function egaliser(liste) {
   const larg = (cat) => Math.max(0, ...groupes(cat).map((e) => Math.ceil(e.getBoundingClientRect().width)));
   const w = Object.fromEntries(CATEGORIES_RECAP.map((cat) => [cat, larg(cat)]));
   const poser = (cat, v) => { for (const e of groupes(cat)) e.style.width = `${v}px`; };
+  if (document.body.classList.contains('telephone')) { const r = Math.max(w['recap-route'], w['recap-heures']); w['recap-route'] = w['recap-heures'] = r; } // F120 : même colonne
   for (const cat of ['recap-route', 'recap-heures', 'recap-appr', 'recap-dixiemes']) poser(cat, w[cat]);
   const att = Math.max(w['recap-att'], w['recap-att-vide']); poser('recap-att', att); poser('recap-att-vide', att);
   const nuit = Math.max(w['recap-nuit'], w['recap-nuit-vide']); poser('recap-nuit', nuit); poser('recap-nuit-vide', nuit);
@@ -2389,6 +2411,7 @@ async function demarrer() {
     rendreFond: rendreFondNet,
   });
   new ResizeObserver(ajusterPage).observe($('scene'));
+  for (const t of ['pointerdown', 'touchstart', 'wheel']) $('scene').addEventListener(t, lacherRepos, { capture: true, passive: true });
   ajusterPage();
   installerBalayage();
   installerCarburant();

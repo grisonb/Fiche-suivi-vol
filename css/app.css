@@ -1058,3 +1058,20 @@ body.sombre .envoi-etat.erreur { color: #ff8a80; }
   .envoi-carnet-liste { grid-template-columns: auto 1fr; font-size: 15px; }
   .envoi-etat { grid-column: 2; margin-top: -6px; }
 }
+
+/* ---------- v1.30 (F120) : Récapitulatif sur TÉLÉPHONE seulement (body.telephone ; iPad et PC inchangés) ----------
+   Rangée des documents masquée ; carte : ligne du haut = trajet + appr + att, ligne du bas = heures (+ nuit à droite
+   s'il y en a) ; dixièmes seuls dans la colonne de droite, bulle à la taille du chiffre, centrée verticalement. */
+body.telephone.en-recap .navigation :is(#btn-log, #btn-fdm, #btn-crew, #btn-flyops, #btn-fuel, #btn-gendec, #btn-wb, #btn-divers) { display: none; }
+body.telephone #recap-liste .recap-carte {
+  display: grid; grid-template-columns: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "num route appr att . dix" "num heures nuit nuit . dix"; gap: 6px 6px; align-items: center;
+}
+body.telephone #recap-liste .recap-bas { display: contents; }
+body.telephone #recap-liste .recap-route { grid-area: route; }
+body.telephone #recap-liste .recap-heures { grid-area: heures; }
+body.telephone #recap-liste .recap-bas .recap-appr { grid-area: appr; margin-left: 0; }
+body.telephone #recap-liste :is(.recap-att, .recap-att-vide) { grid-area: att; }
+body.telephone #recap-liste :is(.recap-nuit, .recap-nuit-vide) { grid-area: nuit; justify-self: start; }
+body.telephone #recap-liste .recap-dixiemes { grid-area: dix; align-self: center; justify-self: end; }
+body.telephone #recap-liste .recap-num { grid-area: num; }

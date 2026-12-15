@@ -535,3 +535,17 @@ Remarques constatées sur iPad 9e génération (paysage, appli sur l'écran d'ac
 - F118 : vol déposé d'une étape en « Heures saisies : LOC » : champ `"saisie": "loc"` en plus (heures toujours en UTC) ;
   en UTC : pas de champ. Lu par le Carnet de vol v1.08 ; un Carnet plus ancien l'ignore.
 - Nouveau cache hors ligne.
+
+## v1.30 — 15 décembre 2026
+TÉLÉPHONE seulement (iPad et PC inchangés : mêmes mesures que la v1.29).
+- F121 : fiche décalée vers la droite (bande vide à gauche) sur une étape dont les notes, écrites sur iPad, dépassent le
+  modèle des deux côtés. Cause : la page commence au bord gauche de la zone des notes élargie ; le modèle n'était cadré à
+  l'écran que par un décalage horizontal posé UNE fois à l'ouverture de l'étape ; sur le téléphone ce décalage pouvait être
+  perdu (page qui vient juste de s'élargir, redessin) et rien ne le reposait. Il est maintenant reposé à chaque image
+  pendant 1 s après chaque ouverture d'étape, tant que le doigt n'a pas touché la fiche : la fiche s'ouvre toujours bord à
+  bord, comme sans note ; les notes restent à leur vraie place et s'atteignent en glissant ou en zoomant.
+- F120 : Récapitulatif sur téléphone : rangée des documents (LOG … DIVERS) masquée (revient sur une étape) ; carte : en
+  haut trajet + « N appr » + « 1 att ☀/☾ », en bas les heures bloc (+ bulle nuit à leur droite s'il y a de la nuit) ;
+  dixièmes seuls à droite, bulle à la taille du chiffre, centrée verticalement. Trajet et heures de même largeur. Règles
+  de la v1.28 et bouton d'envoi de la v1.29 inchangés.
+- Nouveau cache hors ligne.
