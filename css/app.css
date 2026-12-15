@@ -1075,3 +1075,11 @@ body.telephone #recap-liste :is(.recap-att, .recap-att-vide) { grid-area: att; }
 body.telephone #recap-liste :is(.recap-nuit, .recap-nuit-vide) { grid-area: nuit; justify-self: start; }
 body.telephone #recap-liste .recap-dixiemes { grid-area: dix; align-self: center; justify-self: end; }
 body.telephone #recap-liste .recap-num { grid-area: num; }
+
+/* ---------- v1.33 (F124) : heures bloc du Récapitulatif ---------- */
+/* « L » (heures tapées en LOC) : tout petit, SOUS le tiret, centré, sans largeur (téléphone, iPad, PC). */
+.recap-tiret { position: relative; }
+.recap-l { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); font-size: max(7px, 0.5em); line-height: 1; font-weight: 800; color: #6b7280; pointer-events: none; }
+body.sombre .recap-l { color: #a3a9b8; }
+/* Téléphone : marge intérieure de la bulle des heures réduite au minimum lisible (la bulle ne change pas de taille). */
+body.telephone #recap-liste .recap-heures:not(.non-saisi) { padding: 0 3px; }

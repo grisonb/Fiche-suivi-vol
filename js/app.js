@@ -979,8 +979,13 @@ function rendreRecap() {
     // F71 : tant que l'arrivée réelle manque, « heures non saisies » (l'estimation ne compte jamais)
     if (hd && ha) {
       const h = mk('span', 'recap-bulle recap-heures', null, bas);
-      mk('span', '', `${hd} – ${ha}`, h);
-      if (heuresEnLoc(f)) mk('span', 'recap-loc', 'LOC', h); // F103 : heures tapées en heure locale
+      // v1.33 (F124) : un seul texte ; téléphone : horaire compact « 11h18–12h06 » ; iPad, PC : « 11h18 – 12h06 » (comme avant).
+      // Heures tapées en LOC (F103) : petit « L » SOUS le tiret, centré, sans largeur (à la place du mot « LOC »).
+      const t = mk('span', 'recap-h', null, h);
+      t.append(hd);
+      const tiret = mk('span', 'recap-tiret', document.body.classList.contains('telephone') ? '–' : '\u00a0–\u00a0', t);
+      if (heuresEnLoc(f)) mk('span', 'recap-l', 'L', tiret).title = 'Heures saisies en LOC';
+      t.append(ha);
     } else mk('span', 'recap-bulle recap-heures non-saisi', 'heures non saisies', bas);
     // F102 : approches
     const appr = approchesEtape(i);
@@ -1044,7 +1049,7 @@ function ajusterRecap() {
 // v1.32 (F123) : TÉLÉPHONE : texte des heures bloc agrandi au maximum qui tient dans la bulle ACTUELLE (largeur et
 // hauteur inchangées), petite marge intérieure ; même taille pour toutes les cartes du jour (celle de l'horaire le plus
 // long, « LOC » compris).
-const MARGE_HEURES = 3; // px de chaque côté, en plus du rembourrage de la bulle
+const MARGE_HEURES = 1; // px de chaque côté, en plus du rembourrage de la bulle (v1.33, F124 : réduit au minimum)
 function agrandirHeures(liste) {
   const bulles = liste.flatMap((c) => [...c.querySelectorAll('.recap-heures:not(.non-saisi)')]);
   if (!bulles.length) return;
@@ -1059,8 +1064,12 @@ function agrandirHeures(liste) {
     if (texte > 0) r = Math.min(r, place / texte);
     r = Math.min(r, (b.clientHeight - 2 * MARGE_HEURES) / (f0 * 1.2)); // hauteur de la bulle
   }
+  // F124 : cible : la taille du texte du trajet (jamais plus grand)
+  const route = liste[0].querySelector('.recap-route');
+  const fTrajet = route ? parseFloat(getComputedStyle(route).fontSize) : Infinity;
   if (!Number.isFinite(r) || r <= 1) return;
-  const f = Math.floor(f0 * r * 4) / 4;
+  const f = Math.min(Math.floor(f0 * r * 4) / 4, fTrajet);
+  if (f <= f0) return;
   for (const b of bulles) b.style.fontSize = `${f}px`;
 }
 function egaliser(liste) {

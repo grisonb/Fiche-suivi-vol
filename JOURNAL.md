@@ -572,3 +572,11 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
   long, « LOC » compris) ; même graisse que le trajet. Avec un « LOC » qui fait déjà la largeur de la bulle : taille
   inchangée (rien ne dépasse).
 - Nouveau cache hors ligne.
+
+## v1.33 — 15 décembre 2026
+- F124 : Récapitulatif : heures bloc encore plus grandes sur TÉLÉPHONE, sans agrandir la bulle ni rien déplacer : horaire
+  compact « 11h18–12h06 », marge intérieure réduite au minimum, taille = la plus grande qui tient, même taille sur la
+  journée, au plus celle du texte du trajet (atteinte à 360 et 412 px). Heures tapées en LOC (F103) : le mot « LOC » est
+  remplacé par un tout petit « L » SOUS le tiret, centré, sans largeur (il ne réduit plus la taille des heures) ; même
+  repère sur iPad et PC (rien d'autre n'y change ; une bulle d'heures qui était élargie par « LOC » ne l'est plus).
+- Nouveau cache hors ligne.
