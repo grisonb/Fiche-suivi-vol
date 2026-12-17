@@ -2,7 +2,7 @@
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
 import { ZONE_NOTES } from './fiche.js';
-import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -79,8 +79,10 @@ function nouvelId() {
   return (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+// v1.35 (F132) : ordre du log (jamais l'heure tapée à la main) : voir ordonnerEtapes.
 function trier() {
-  fiches.sort((a, b) => cleTri(a).localeCompare(cleTri(b)) || (a.cree || 0) - (b.cree || 0));
+  const o = ordonnerEtapes(fiches);
+  fiches.splice(0, fiches.length, ...o);
 }
 
 // ---------- v1.34 (F128) : chevauchement des horaires prévus ----------
@@ -621,7 +623,8 @@ async function archiverMission() {
   if (!enregs || !enregs.length) { toast('Aucune mission en cours à archiver.', 'info', 3500); return null; }
   const etapes = enregs.filter((x) => !estDoc(x));
   const ordre = new Map(fiches.map((f, i) => [f.id, i]));
-  etapes.sort((a, b) => (ordre.get(a.id) ?? 1e9) - (ordre.get(b.id) ?? 1e9) || cleTri(a).localeCompare(cleTri(b)));
+  const parOrdre = ordonnerEtapes(etapes); // v1.35 (F132)
+  etapes.sort((a, b) => (ordre.get(a.id) ?? 1e9) - (ordre.get(b.id) ?? 1e9) || parOrdre.indexOf(a) - parOrdre.indexOf(b));
   let a;
   try {
     a = await archives.archiver(enregs, etapes, lireReprise());
@@ -2680,6 +2683,9 @@ async function demarrer() {
   // F84 : mode sombre automatique, suivi en direct
   sombre.surChangement(appliquerTheme);
   await appliquerTheme();
+  // v1.35 (F132) : fiches d'avant la v1.34 sans valeurs du log gardées : relues une fois dans leur PDF, pour que l'ordre
+  // suive l'heure de départ ORIGINALE (fiches déjà mélangées par une heure tapée : remises en ordre ici).
+  for (const f of fiches) if (!f.valeursLog && f.log) await valeursLogDe(f);
   await trierEtNumeroter();
   allerEtapeEnCours();
   afficher();

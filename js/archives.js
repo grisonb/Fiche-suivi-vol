@@ -3,7 +3,7 @@
 // Gardée sur l'appareil seulement (IndexedDB, jamais synchronisée) ; « Exporter » en fait UN fichier .json
 // (PDF en base64) qu'on peut réimporter sans doublon (même mission = même identifiant).
 import * as stock from './stockage.js';
-import { cleTri } from './fiche.js';
+import { ordonnerEtapes } from './fiche.js';
 
 export const FORMAT = 'fiche-suivi-vol-mission';
 const TYPES_DOCS = ['fdm', 'flyops', 'fuel', 'gendec', 'crew', 'wb', 'divers'];
@@ -133,7 +133,7 @@ export const texteTaille = (o) => (o >= 1048576 ? `${(o / 1048576).toFixed(1).re
 
 // v1.19 (F87) : fiche descriptive envoyée au NAS avec l'archive (liste de tous les appareils).
 export function metaArchive(a) {
-  const etapes = (a.enregs || []).filter((x) => !estDoc(x)).sort((x, y) => cleTri(x).localeCompare(cleTri(y)) || (x.cree || 0) - (y.cree || 0));
+  const etapes = ordonnerEtapes((a.enregs || []).filter((x) => !estDoc(x))); // v1.35 (F132) : ordre du log
   const docs = (a.enregs || []).filter(estDoc);
   const dates = [...new Set(etapes.map((f) => f.date).filter((d) => cleDate(d)))].sort((x, y) => cleDate(x).localeCompare(cleDate(y)));
   const fdm = [...new Set(docs.filter((d) => d.type === 'fdm' && d.fdm).map((d) => d.fdm))];

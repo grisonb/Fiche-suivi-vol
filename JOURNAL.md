@@ -601,3 +601,15 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
 - F131 : défilement automatique pendant le déplacement d'une note : vitesse maximale divisée par 2, démarrage
   progressif (~0,6 s) ; zone du bord inchangée.
 - Nouveau cache hors ligne.
+
+## v1.35 — 18 décembre 2026
+- F132 (bogue v1.34) : une heure modifiée à la main changeait l'ordre des étapes. Cause : les étapes étaient triées par
+  date puis par heure de départ prévue, celle de la fiche, donc la valeur tapée. Désormais, ordre unique partout (flèches,
+  « Étape N / M », boutons du bas, Récapitulatif, Carnet, F128, J.1 / J.2, synchro, archives, impression) : par
+  journée, numéro d'étape quand toutes les étapes du jour ont un numéro de la FDM ou tapé, sinon heure de départ
+  ORIGINALE du log (valeurs du log gardées à part). Une heure tapée (ETD, ETA, bloc…) ne déplace plus rien ; seule
+  l'alerte F128 la signale. Fiches déjà mélangées : remises en ordre à l'ouverture (valeurs du log relues une fois dans
+  le PDF), sans perte de saisie ni de notes ; la synchro suit le même ordre.
+- F128 : départ prévu de l'étape suivante plus tôt que celui de l'étape tapée : signalé (n'est plus pris pour le
+  lendemain, sauf écart de plus de 12 h).
+- Nouveau cache hors ligne.

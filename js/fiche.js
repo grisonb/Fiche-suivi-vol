@@ -308,7 +308,7 @@ export function conflitsHoraires(fiches) {
     if (eA === null || dB === null) continue;
     const base = dA === null ? eA : dA;
     const fin = eA < base ? eA + 1440 : eA; // arrivée après minuit
-    const debut = dB < base ? dB + 1440 : dB;
+    const debut = dB < base - 720 ? dB + 1440 : dB; // v1.35 : lendemain seulement si plus de 12 h avant
     if (fin > debut) out.push({ a, b, eta: a.eta, etd: b.etd });
   }
   return out;
@@ -652,11 +652,29 @@ export function valeurPourSaisie(type, v) {
   return String(v);
 }
 
-// Clé de tri : date du vol puis heure de départ.
+// v1.35 (F132) : ordre des étapes = celui du log. Une heure tapée à la main (ETD, ETA, heures bloc…) ne change JAMAIS
+// l'ordre : on prend l'heure de départ ORIGINALE du log (valeurs du log gardées à part, F127), pas la valeur tapée.
+export const etdOrigine = (f) => (f && f.valeursLog && f.valeursLog.etd) || (f && f.etd) || '9999';
+const cleJour = (f) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((f && f.date) || ''); return m ? `${m[3]}${m[2]}${m[1]}` : '99999999'; };
+// Clé de tri : date du vol puis heure de départ ORIGINALE du log.
 export function cleTri(f) {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(f.date || '');
-  const d = m ? `${m[3]}${m[2]}${m[1]}` : '99999999';
-  return `${d}-${f.etd || '9999'}`;
+  return `${cleJour(f)}-${etdOrigine(f)}`;
+}
+// Ordre des étapes (le même partout : flèches, « Étape N / M », boutons, Récapitulatif, Carnet, F128, J.1/J.2, archives,
+// impression) : par journée ; dans une journée, le numéro d'étape quand TOUTES les étapes du jour ont un numéro venu de
+// la FDM ou tapé (tous différents), sinon l'heure de départ originale du log ; enfin l'ordre de création.
+// Renvoie une NOUVELLE liste (la liste donnée n'est pas modifiée).
+export function ordonnerEtapes(liste) {
+  const parJour = new Map();
+  for (const f of liste) { const j = cleJour(f); if (!parJour.has(j)) parJour.set(j, []); parJour.get(j).push(f); }
+  const out = [];
+  for (const j of [...parJour.keys()].sort()) {
+    const jour = parJour.get(j);
+    const nums = jour.map((f) => (f.etapeManuelle && /^\d+$/.test(f.etape || '') ? +f.etape : null));
+    const parNumero = nums.every((n) => n !== null) && new Set(nums).size === nums.length;
+    out.push(...jour.slice().sort((a, b) => (parNumero ? +a.etape - +b.etape : 0) || etdOrigine(a).localeCompare(etdOrigine(b)) || (a.cree || 0) - (b.cree || 0)));
+  }
+  return out;
 }
 
 // Numéro d'étape automatique : 1, 2, 3… dans l'ordre des fiches (déjà triées par date puis heure de départ),
