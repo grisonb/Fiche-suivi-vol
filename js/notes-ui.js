@@ -11,7 +11,7 @@
 // déplacement ; toucher une note = écrire dedans ; Entrée = nouvelle ligne. F53 : appui long = menu (sur une note :
 // Copier, Coller, Coller sur toutes les fiches, Supprimer la note ; sur le blanc : Nouvelle note, Coller ici, Coller
 // sur toutes les fiches ; retirés en v1.15 / v1.16). F55 : presse-papiers du système (collage natif pendant la saisie, Copier → texte brut).
-import { S, ZONE_NOTES, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, bordDroitNote, VUE_NOTES } from './fiche.js';
+import { S, ZONE_NOTES, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, bordDroitNote, VUE_NOTES, HAUT_ZONE_NOTES } from './fiche.js';
 import { ecran } from './sombre.js';
 import {
   COULEURS_NOTE, TAILLES_NOTE, STYLE_DEFAUT, MARGE, INTERLIGNE, TAILLE_MIN,
@@ -465,9 +465,85 @@ function deplacerVers(e) {
     Object.assign(b, { x: gauche, y: haut, l: Math.max(TAILLE_MIN.l, droite - gauche), h: Math.max(TAILLE_MIN.h, bas - haut) });
   }
   Object.assign(n, b);
+  if (geste.type === 'deplace') suivreChevauchement(n);
   placerEditeur();
   rendreNotes();
   dessinerGuides(guides(b, autres));
+}
+
+// ---------- v1.34 (F130) : plus de notes qui se chevauchent ----------
+// Note tenue sur une autre ~2 s : l'autre glisse (animation douce) juste en dessous, à une ligne d'écart ; les notes
+// plus bas qu'elle chevaucherait descendent aussi (en cascade). Lâchée avant 2 s sur une autre : la note lâchée se
+// place juste sous l'autre (cascade aussi). Un seul pas d'annulation (↶) : la mémoire est prise au lâcher.
+const ATTENTE_POUSSEE = 2000; // ms
+const LIGNE_NOTE = (STYLE_DEFAUT.taille / S) * INTERLIGNE; // une ligne de texte standard (unités 827)
+const seCroisent = (a, b) => a.x < b.x + b.l && b.x < a.x + a.l && a.y < b.y + b.h && b.y < a.y + a.h;
+let animPoussee = 0;
+const ciblesPoussee = new Map(); // id → y visé (animation)
+function suivreChevauchement(n) {
+  const sous = notesFiche().find((o) => o.id !== n.id && seCroisent(n, o));
+  if (!sous) { clearTimeout(geste.minuteriePoussee); geste.sousId = null; return; }
+  if (geste.sousId === sous.id) return;
+  clearTimeout(geste.minuteriePoussee);
+  geste.sousId = sous.id;
+  const g = geste;
+  g.minuteriePoussee = setTimeout(() => {
+    if (geste !== g || g.sousId !== sous.id) return;
+    const tenue = noteParId(g.id);
+    if (!tenue || !seCroisent(tenue, sous)) return;
+    g.sousId = null;
+    animerVers(cascade(tenue, notesFiche()));
+  }, ATTENTE_POUSSEE);
+}
+// Positions finales sans chevauchement : la note « fixe » ne bouge pas ; toute note qui en croise une déjà placée
+// descend juste sous elle (une ligne d'écart), de haut en bas. Renvoie Map id → nouvel y (notes qui bougent).
+export function cascade(fixe, notes) {
+  const places = [{ ...fixe }];
+  const nouv = new Map();
+  const reste = notes.filter((o) => o.id !== fixe.id).map((o) => ({ ...o, y: ciblesPoussee.get(o.id) ?? o.y }))
+    .sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const o of reste) {
+    let y = o.y;
+    for (let tour = 0; tour < 200; tour++) {
+      const gene = places.filter((p) => seCroisent({ ...o, y }, p));
+      if (!gene.length) break;
+      y = Math.max(...gene.map((p) => p.y + p.h)) + LIGNE_NOTE;
+    }
+    places.push({ ...o, y });
+    if (Math.abs(y - o.y) > 1e-6 || ciblesPoussee.has(o.id)) nouv.set(o.id, y);
+  }
+  return nouv;
+}
+function animerVers(cibles) {
+  if (!cibles.size) return;
+  for (const [id, y] of cibles) ciblesPoussee.set(id, y);
+  cancelAnimationFrame(animPoussee);
+  const departs = new Map([...ciblesPoussee.keys()].map((id) => [id, noteParId(id)?.y]));
+  const t0 = performance.now(), DUREE = 280;
+  const pas = (t) => {
+    const u = Math.min(1, (t - t0) / DUREE), e = 1 - (1 - u) ** 3;
+    for (const [id, y] of ciblesPoussee) { const o = noteParId(id); const y0 = departs.get(id); if (o && y0 !== undefined) { o.y = y0 + (y - y0) * e; marquerBord(o); } }
+    rendreNotes();
+    if (u < 1) animPoussee = requestAnimationFrame(pas);
+    else { animPoussee = 0; ciblesPoussee.clear(); }
+  };
+  animPoussee = requestAnimationFrame(pas);
+}
+// Fin d'animation tout de suite (lâcher, annulation) : positions finales posées.
+function finirPoussee() {
+  if (animPoussee) cancelAnimationFrame(animPoussee);
+  animPoussee = 0;
+  for (const [id, y] of ciblesPoussee) { const o = noteParId(id); if (o) { o.y = y; marquerBord(o); } }
+  ciblesPoussee.clear();
+}
+// Lâcher : la note lâchée qui en chevauche une autre se place juste dessous ; puis cascade vers le bas.
+function placerAuLacher(n) {
+  finirPoussee();
+  const notes = notesFiche();
+  const gene = notes.filter((o) => o.id !== n.id && seCroisent(n, o));
+  if (gene.length) n.y = Math.max(...gene.map((o) => o.y + o.h)) + LIGNE_NOTE; // les notes plus bas descendent (cascade)
+  for (const [id, y] of cascade(n, notes)) { const o = noteParId(id); if (o) { o.y = y; marquerBord(o); } }
+  return true;
 }
 
 // ---------- F65 : défilement automatique pendant le déplacement d'une note ----------
@@ -475,9 +551,19 @@ function deplacerVers(e) {
 // défile dans ce sens, plus vite près du bord ; la note reste sous le doigt. Arrêt quand le doigt s'éloigne du bord,
 // au bout de la fiche, ou quand le doigt se lève.
 const BORD_PX = 38; // ≈ 1 cm
-const VITESSE_MAX = 18; // px par image
+// v1.34 (F131) : vitesse maximale réduite de moitié (18 → 9 px par image) et démarrage progressif (~0,6 s) ; même bord.
+const VITESSE_MAX = 9; // px par image
+const MONTEE_MS = 600;
 let defilAuto = 0;
-function vitesseBord(d) { return d >= BORD_PX ? 0 : Math.ceil(VITESSE_MAX * (1 - Math.max(0, d) / BORD_PX)); }
+function vitesseBord(d) { return d >= BORD_PX ? 0 : VITESSE_MAX * (1 - Math.max(0, d) / BORD_PX); }
+const rampe = () => 0.15 + 0.85 * (geste && geste.defilDebut ? Math.min(1, (performance.now() - geste.defilDebut) / MONTEE_MS) : 0);
+// v1.34 (F129) : haut de la zone des notes (ligne noire) à l'écran : la page ne remonte jamais au-dessus pendant un
+// déplacement de note (la note bute sur ce haut : contraindre).
+function hautZoneEcran() {
+  const p = svg().createSVGPoint();
+  p.x = 0; p.y = VUE_NOTES.oy + HAUT_ZONE_NOTES * VUE_NOTES.s;
+  return p.matrixTransform(svg().getScreenCTM()).y;
+}
 function bordsVisibles() {
   const v = vue();
   const vv = window.visualViewport;
@@ -495,16 +581,23 @@ function pasDefilement() {
   let dy = 0, dx = 0;
   dy -= vitesseBord(y - r.haut); dy += vitesseBord(r.bas - y);
   dx -= vitesseBord(x - r.gauche); dx += vitesseBord(r.droite - x);
-  return { dx, dy };
+  // F129 : jamais vers la partie haute : vers le haut, au plus jusqu'à ce que la ligne noire arrive en haut de l'écran
+  if (dy < 0) dy = Math.max(dy, Math.min(0, hautZoneEcran() - r.haut));
+  if (!dx && !dy) return { dx: 0, dy: 0 };
+  const k = rampe();
+  const arrondi = (v) => Math.sign(v) * Math.ceil(Math.abs(v) * k);
+  // vers le haut : jamais plus que la place qui reste jusqu'à la ligne noire
+  return { dx: arrondi(dx), dy: dy < 0 ? -Math.min(Math.ceil(-dy * k), Math.floor(-dy)) : arrondi(dy) };
 }
 function majDefilementAuto() {
   if (defilAuto) return;
+  if (geste && !geste.defilDebut) geste.defilDebut = performance.now(); // F131 : départ de la montée en vitesse
   const { dx, dy } = pasDefilement();
-  if (!dx && !dy) return;
+  if (!dx && !dy) { if (geste) geste.defilDebut = 0; return; }
   const tour = () => {
     defilAuto = 0;
     const { dx: ddx, dy: ddy } = pasDefilement();
-    if (!ddx && !ddy) return;
+    if (!ddx && !ddy) { if (geste) geste.defilDebut = 0; return; }
     const sc = $('scene');
     const avant = [sc.scrollTop, sc.scrollLeft, window.scrollX, window.scrollY];
     if (ddy) sc.scrollTop += ddy;
@@ -571,7 +664,13 @@ async function surPointerUp(e) {
     editeur.el.focus();
     if (selectionSauvee) { try { poserSelection(selectionSauvee.a, selectionSauvee.b); } catch (_) {} }
   }
-  if (g.bouge) { memoriser(n); await ctx.enregistrer(ctx.fiche()); } // F78 : déplacement / taille = un pas
+  clearTimeout(g.minuteriePoussee);
+  if (g.bouge) { // F78 : déplacement / taille = un pas (F130 : notes poussées comprises)
+    if (g.type === 'deplace') { placerAuLacher(n); placerEditeur(); rendreNotes(); }
+    else finirPoussee();
+    memoriser(n);
+    await ctx.enregistrer(ctx.fiche());
+  }
 }
 
 function surPointerCancel(e) {
@@ -579,6 +678,8 @@ function surPointerCancel(e) {
   arreterDefilementAuto();
   if (geste && e.pointerId === geste.pointer) {
     if (geste.type === 'trace') $('trace')?.remove();
+    clearTimeout(geste.minuteriePoussee);
+    if (geste.type === 'deplace' && geste.bouge) { const n = noteParId(geste.id); if (n) placerAuLacher(n); }
     geste = null;
     dessinerGuides([]);
     rendreNotes();

@@ -1083,3 +1083,13 @@ body.telephone #recap-liste .recap-num { grid-area: num; }
 body.sombre .recap-l { color: #a3a9b8; }
 /* Téléphone : marge intérieure de la bulle des heures réduite au minimum lisible (la bulle ne change pas de taille). */
 body.telephone #recap-liste .recap-heures:not(.non-saisi) { padding: 0 3px; }
+
+/* ---------- v1.34 ---------- */
+/* F127 : rappel de la valeur du log sous le champ de saisie */
+.rappel-log { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0 0; font-size: 15px; color: #4b5563; }
+.rappel-log[hidden] { display: none; }
+.rappel-log .rappel-texte { font-weight: 600; }
+.rappel-log .bouton { padding: 6px 12px; font-size: 14px; }
+body.sombre .rappel-log { color: #c4c9d4; }
+/* F128 : horaires prévus qui se chevauchent (écran seulement) */
+.fiche .chevauchement { fill: none; stroke: var(--orange); stroke-width: 4; pointer-events: none; }

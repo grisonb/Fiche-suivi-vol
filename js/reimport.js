@@ -40,8 +40,13 @@ export function changementsLog(f, champs, defauts = {}) {
 
 export const texteChangement = (c) => `${c.libelle} ${c.avant} → ${c.apresTexte || c.apres}`;
 
+// v1.34 (F127) : valeurs lues dans le log (préparées : roulage, arrivée prévue), gardées À PART dans la fiche
+// (f.valeursLog) : jamais perdues quand une case est modifiée à la main ; synchronisées avec la fiche.
+export const valeursDuLog = (champs) => Object.fromEntries(CHAMPS_LOG.filter((k) => champs[k]).map((k) => [k, champs[k]]));
+
 // Met à jour la fiche avec le nouveau log (cleLog = empreinte du nouveau PDF gardé).
-export function appliquerLog(f, champs, defauts, cleLog) {
+export function appliquerLog(f, champs, defauts, cleLog, purs = null) {
+  if (purs) f.valeursLog = valeursDuLog(purs);
   for (const c of changementsLog(f, champs, defauts)) {
     f[c.cle] = c.apres;
     if (c.cle === 'miniKg' || c.cle === 'miniCode') f[`${c.cle}Auto`] = true;

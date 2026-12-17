@@ -289,6 +289,30 @@ export const previsionFuelArr = (f) => {
   const r = +f.fuelDep - +f.conso;
   return r >= 0 ? String(r) : '';
 };
+// v1.34 (F126) : ovales de droite : carburant de départ tapé → « Fuel TO » = cette valeur ; « Qté Atterrissage si Fuel TO »
+// = cette valeur − carburant d'étape (ovale central bas, même calcul que F80, sans roulage). Case verte vide : valeurs du log.
+export function ovalesCarburant(f) {
+  if (!f || !/^\d+$/.test(f.fuelDep || '')) return { fuelTO: f ? f.fuelTO : '', fuelLdg: f ? f.fuelLdg : '', recalcules: false };
+  const r = /^\d+$/.test(f.conso || '') ? +f.fuelDep - +f.conso : null;
+  return { fuelTO: String(+f.fuelDep), fuelLdg: r !== null && r >= 0 ? String(r) : '', recalcules: true };
+}
+// v1.34 (F128) : chevauchement des horaires prévus : pour chaque paire d'étapes consécutives d'une même journée
+// (fiches triées), arrivée prévue de N (ETA) après le départ prévu de N+1 (ETD). Passage de minuit compris.
+const minutesHHMM = (v) => { const m = /^(\d{2})(\d{2})$/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : null; };
+export function conflitsHoraires(fiches) {
+  const out = [];
+  for (let i = 0; i + 1 < fiches.length; i++) {
+    const a = fiches[i], b = fiches[i + 1];
+    if (!a || !b || a.type || b.type || a.date !== b.date) continue;
+    const dA = minutesHHMM(a.etd), eA = minutesHHMM(a.eta), dB = minutesHHMM(b.etd);
+    if (eA === null || dB === null) continue;
+    const base = dA === null ? eA : dA;
+    const fin = eA < base ? eA + 1440 : eA; // arrivée après minuit
+    const debut = dB < base ? dB + 1440 : dB;
+    if (fin > debut) out.push({ a, b, eta: a.eta, etd: b.etd });
+  }
+  return out;
+}
 export const estimationArrivee = (f) => (f && f.blocDep && !f.blocArr ? arriveePrevue(f.blocDep, f.tempsVol) : '');
 
 // Minutes → dixièmes d'heure, arrondi SUPÉRIEUR (1h18 → 1.3 ; 1h12 → 1.2).
@@ -499,8 +523,11 @@ export function textesFiche(f) {
     const g = placementDelta(c.delta);
     pose('delta', g.t, g.xTexte, DELTA.base, DELTA.taille, 'g', { police: 'hb', couleur: g.couleur });
   }
-  pose('fuelLdg', f.fuelLdg, 759, 510.7, 22, 'd', STYLE.prevu); // ovale du haut
-  pose('fuelTO', f.fuelTO, 756, 592, 22, 'd', STYLE.prevu); // ovale du bas
+  // v1.34 (F126) : carburant de départ tapé (case verte de gauche) : ovales recalculés (affichage et impression ; les
+  // valeurs du log restent gardées dans la fiche et reviennent quand la case verte est vidée).
+  const ov = ovalesCarburant(f);
+  pose('fuelLdg', ov.fuelLdg, 759, 510.7, 22, 'd', STYLE.prevu); // ovale du haut
+  pose('fuelTO', ov.fuelTO, 756, 592, 22, 'd', STYLE.prevu); // ovale du bas
   // Mini décollage (v1.6 : rouge ; rempli par défaut depuis le log : « Min required » et destination)
   pose('miniKg', f.miniKg, 111, 518, 22, 'd', STYLE.prevuRouge);
   pose('miniCode', f.miniCode, 78, 597.4, 22, 'c', STYLE.prevuRouge);

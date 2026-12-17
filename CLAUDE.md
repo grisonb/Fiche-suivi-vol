@@ -149,5 +149,7 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   Récapitulatif téléphone agrandies dans leur bulle, 360 / 412, clair et sombre, avec et sans LOC) ; captures `v132-*`.
 - `outils/nodew.sh tests/v133.test.cjs` (avec `ANCIEN_V132` = dossier de la v1.32, `WSLENV=ANCIEN_V132/p`) : F124 (heures
   compactes à la taille du trajet sur téléphone, « L » sous le tiret ; iPad et PC sans LOC inchangés) ; captures `v133-*`.
+- `outils/nodew.sh tests/v134.test.cjs` (avec `ANCIEN_V133` = dossier de la v1.33, `WSLENV=ANCIEN_V133/p`) : F126 à F131
+  (ovales carburant recalculés, valeur du log, chevauchement des horaires, notes : butée, poussée, vitesse) ; captures `v134-*`.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

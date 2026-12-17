@@ -580,3 +580,24 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
   remplacé par un tout petit « L » SOUS le tiret, centré, sans largeur (il ne réduit plus la taille des heures) ; même
   repère sur iPad et PC (rien d'autre n'y change ; une bulle d'heures qui était élargie par « LOC » ne l'est plus).
 - Nouveau cache hors ligne.
+
+## v1.34 — 17 décembre 2026
+- F126 : carburant de départ tapé (case verte de gauche) → ovales de droite recalculés : « Fuel TO » = valeur tapée ;
+  « Qté Atterrissage si Fuel TO » = valeur tapée − carburant d'étape (même calcul que F80, sans roulage). Même écriture
+  (Black Ops One violet), recalcul immédiat, imprimé. Les valeurs du log restent gardées dans la fiche : case verte vidée
+  → elles reviennent ; « Actualiser Fiche » et le réimport ne changent pas les ovales tant que la case verte est remplie.
+- F127 : case venant du log modifiée à la main : la fenêtre de saisie (et celle du carburant) affiche sous le champ
+  « Valeur du log : 11h15 » + bouton « Remettre la valeur du log » (absents si rien n'a changé ou sans log). Valeurs du
+  log gardées à part dans la fiche (valeursLog, synchronisées) ; anciennes fiches : relues une fois dans leur PDF.
+- F128 : chevauchement des horaires prévus (arrivée prévue de l'étape N après le départ prévu de N+1, même jour) :
+  bulle de message à la saisie qui crée ou révèle le conflit (plusieurs : un seul message qui les liste), à l'ouverture
+  de l'appli, après import / Actualiser ; ovales ETA de N et ETD de N+1 cerclés d'orange tant que le conflit existe
+  (écran seulement). Rien n'est décalé.
+- F129 : note déplacée vers le haut : elle bute sur le haut de la zone des notes ; le défilement automatique ne remonte
+  jamais au-dessus de la ligne noire.
+- F130 : note tenue ~2 s sur une autre : l'autre glisse (animation douce) juste en dessous, à une ligne d'écart, les
+  suivantes en cascade ; lâchée avant 2 s : la note lâchée se place juste sous l'autre (cascade aussi). Un seul ↶ annule
+  tout ; positions enregistrées et synchronisées (téléphone : réduction F122 prise en compte).
+- F131 : défilement automatique pendant le déplacement d'une note : vitesse maximale divisée par 2, démarrage
+  progressif (~0,6 s) ; zone du bord inchangée.
+- Nouveau cache hors ligne.

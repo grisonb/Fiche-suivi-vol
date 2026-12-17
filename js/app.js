@@ -2,7 +2,7 @@
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
 import { ZONE_NOTES } from './fiche.js';
-import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -11,7 +11,7 @@ import * as notesUI from './notes-ui.js';
 import * as carnet from './carnet.js';
 import * as synchro from './synchro.js';
 import * as clavier from './clavier.js';
-import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini } from './reimport.js';
+import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini, valeursDuLog } from './reimport.js';
 import { ouvrirVisionneuse, installerVisionneuse, fermerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
 import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm } from './fdm.js';
 import { installerRetour } from './retour.js';
@@ -82,6 +82,29 @@ function nouvelId() {
 function trier() {
   fiches.sort((a, b) => cleTri(a).localeCompare(cleTri(b)) || (a.cree || 0) - (b.cree || 0));
 }
+
+// ---------- v1.34 (F128) : chevauchement des horaires prévus ----------
+// Fiches triées (date puis ETD) : chaque paire d'étapes consécutives d'un même jour est contrôlée.
+const conflitsActuels = () => conflitsHoraires(fiches.filter((x) => !x.type));
+function ovalesEnConflit(f) {
+  const out = new Set();
+  for (const c of conflitsActuels()) { if (c.a === f) out.add('eta'); if (c.b === f) out.add('etd'); }
+  return out;
+}
+const hhmm = (v) => `${String(v).slice(0, 2)}h${String(v).slice(2)}`;
+const texteConflit = (c) => `Arrivée prévue ${hhmm(c.eta)} après le départ prévu de l’étape ${c.b.etape || '?'} (${hhmm(c.etd)})`;
+// Bulle (style F94) quand une saisie crée ou révèle un conflit (avant = conflits déjà là : null = tout dire).
+// Plusieurs conflits : un seul message qui les liste.
+const cleConflit = (c) => `${c.a.id}>${c.b.id}>${c.eta}>${c.etd}`;
+function signalerConflits(avant = null) {
+  const tous = conflitsActuels();
+  if (!tous.length) return false;
+  if (avant && tous.every((c) => avant.has(cleConflit(c)))) return false;
+  const textes = tous.map(texteConflit);
+  message(textes.length === 1 ? `${textes[0]}.` : `Horaires prévus qui se chevauchent : ${textes.join(' ; ')}.`, 'alerte', 10000);
+  return true;
+}
+const clesConflits = () => new Set(conflitsActuels().map(cleConflit));
 
 // Tri + numéros d'étape automatiques ; les fiches renumérotées sont enregistrées.
 async function trierEtNumeroter() {
@@ -418,6 +441,12 @@ function afficher() {
   const orange = manquants(f).map((k) => [k, zoneChamp(k, f)]);
   if (calculs(f).consoReelleInvalide) orange.push(['consoReelle', ZONES_CALCULEES.consoReelle]);
   for (const [k, [x, y, l, h]] of orange) el('rect', { x, y, width: l, height: h, rx: 10, class: 'manquant', 'data-cle': k }, gm);
+  // v1.34 (F128) : horaires prévus qui se chevauchent : ovale ETA de l'étape N et ovale ETD de l'étape N+1 cerclés
+  // d'orange (écran seulement : ce calque n'est jamais imprimé), tant que le conflit existe.
+  for (const k of ovalesEnConflit(f)) {
+    const [x, y, l, h] = champ(k).zone;
+    el('ellipse', { cx: x + l / 2, cy: y + h / 2, rx: l / 2 + 4, ry: h / 2 + 4, class: 'chevauchement', 'data-cle': k }, gm);
+  }
   afficherMessageFiche();
 }
 
@@ -1201,6 +1230,7 @@ function ouvrirSaisie(cle) {
   $('saisie-aide').textContent = aides[c.type] || '';
   inp.value = valeurPourSaisie(c.type, f[cle]);
   $('dlg-saisie').hidden = false;
+  rappelLog('saisie-log', cle, () => saisieCle, (v) => { const k = saisieCle; fermerSaisie(); poserValeur(k, v); });
   // focus() dans le même geste pour que le clavier de l'iPad s'ouvre.
   inp.focus();
   inp.select();
@@ -1215,6 +1245,7 @@ function fermerSaisie() {
 async function poserValeur(cle, valeur) {
   const f = ficheCourante();
   if (!f) return;
+  const conflitsAvant = clesConflits(); // F128
   f[cle] = valeur;
   const id = f.id;
   // Mini décollage tapé à la main : jamais remplacé par un log réimporté.
@@ -1244,9 +1275,46 @@ async function poserValeur(cle, valeur) {
     renumerotees = numeroterEtapes(fiches);
     index = fiches.findIndex((x) => x.id === id);
   }
+  // v1.34 (F127) : valeur remise égale à celle du log : la case redevient « du log » (dégagement, arrivée prévue)
+  const vLog = f.valeursLog && f.valeursLog[cle];
+  if (vLog && valeur === vLog) {
+    if (cle === 'eta') f.etaManuelle = false;
+    if (f.altManuel && f.altManuel[cle]) { f.altManuel = { ...f.altManuel }; delete f.altManuel[cle]; }
+  }
   afficher(); // affichage immédiat, enregistrement ensuite
+  signalerConflits(conflitsAvant); // F128
   await enregistrer(f);
   for (const x of new Set([...renumerotees, ...recopiees])) if (x !== f) await enregistrer(x);
+}
+
+// ---------- v1.34 (F127) : rappel de la valeur du log dans les fenêtres de saisie ----------
+// Valeurs du log gardées à part (f.valeursLog). Fiche plus ancienne sans elles : relues une fois dans son PDF.
+async function valeursLogDe(f) {
+  if (f.valeursLog) return f.valeursLog;
+  if (!f.log) return null;
+  try {
+    const enreg = await lirePdf(f.log);
+    if (!enreg) return null;
+    const { champs } = analyserLog(await lireElementsPdf(await pdfjs(), new Uint8Array(enreg.octets)));
+    f.valeursLog = valeursDuLog(preparerLog(champs));
+    if (!consultation) await enregistrer(f);
+    return f.valeursLog;
+  } catch (_) { return null; }
+}
+const texteLog = (type, v) => (type === 'heure' ? hhmm(v) : String(v));
+// Ligne « Valeur du log : … » + bouton, sous le champ ; absents si valeur actuelle = valeur du log ou sans log.
+async function rappelLog(boite, cle, lireActuelle, remettre) {
+  const p = $(boite);
+  p.hidden = true;
+  const f = ficheCourante();
+  if (!f || champ(cle).source !== 'log') return;
+  const vl = await valeursLogDe(f);
+  if (ficheCourante() !== f) return;
+  const v = vl && vl[cle];
+  if (!v || v === (f[cle] ?? '') || lireActuelle() !== cle) return;
+  p.querySelector('.rappel-texte').textContent = `Valeur du log : ${texteLog(champ(cle).type, v)}`;
+  p.querySelector('button').onclick = () => remettre(v);
+  p.hidden = false;
 }
 
 async function validerSaisie(ev) {
@@ -1286,6 +1354,7 @@ function ouvrirCarburant(cle) {
   const t = $('fuel-split-total');
   t.value = chiffres(f[cle]);
   $('fuel-split-modal').hidden = false;
+  rappelLog('fuel-split-log', cle, () => carburantCle, (v) => { const k = carburantCle; fermerCarburant(); poserValeur(k, v); });
   // focus immédiat : indispensable sur iPad pour ouvrir le clavier
   t.focus({ preventScroll: false });
   t.select();
@@ -1420,6 +1489,7 @@ const etiquetteEtape = (f) => `Étape ${f.etape || '?'} — ETD ${f.etd ? `${f.e
 // dans n'importe quel ordre. Une FDM est rattachée à sa journée par la date du vol écrite dedans.
 async function importer(fichiers) {
   if (!fichiers.length) return;
+  const conflitsAvant = clesConflits(); // F128
   message(`Lecture de ${fichiers.length} PDF…`);
   const lib = await pdfjs();
   const ajoutees = [];
@@ -1437,7 +1507,7 @@ async function importer(fichiers) {
   const fdmsRemplacees = new Set();
   const nouvelleFiche = async (champs, defauts, cleLog, pdfGarde, nom) => {
     await stock.enregistrerLog(cleLog, pdfGarde, nom);
-    const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', ...defautsMini(defauts), notes: [], log: cleLog, logNom: nom };
+    const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', ...defautsMini(defauts), notes: [], log: cleLog, logNom: nom, valeursLog: valeursDuLog(champs) };
     fiches.push(f);
     ajoutees.push(f);
     await enregistrer(f);
@@ -1571,6 +1641,7 @@ async function importer(fichiers) {
         if (v === 'nouvelle') { await nouvelleFiche(champs, defauts, cleLog, pdfGarde, fic.name); continue; }
         cible = memes.find((x) => x.id === v);
       }
+      const purs = { ...champs }; // F127 : valeurs du log telles quelles (gardées à part)
       if (cible.etaManuelle) { const rel = analyserLog(els).champs; preparerLog(rel, cible); if (!('eta' in rel)) delete champs.eta; }
       const ch = changementsLog(cible, champs, defauts);
       const envoye = cible.carnet && cible.carnet.envoyeLe;
@@ -1585,7 +1656,7 @@ async function importer(fichiers) {
       if (v === 'annuler') continue;
       if (v === 'nouvelle') { await nouvelleFiche(champs, defauts, cleLog, pdfGarde, fic.name); continue; }
       await stock.enregistrerLog(cleLog, pdfGarde, fic.name);
-      appliquerLog(cible, champs, defauts, cleLog);
+      appliquerLog(cible, champs, defauts, cleLog, purs);
       cible.logNom = fic.name;
       await enregistrer(cible);
       misesAJour.push(cible);
@@ -1636,8 +1707,12 @@ async function importer(fichiers) {
   if (logsDeja.length) parties.push(`Log déjà importé : ${logsDeja.join(', ')}.`);
   if (docsDeja.length) parties.push(`Déjà importé : ${docsDeja.join(', ')}.`);
   if (erreurs.length) parties.push(erreurs.join(' ; ') + '.');
+  // F128 : conflits d'horaires prévus créés ou révélés par l'import (dans le même message)
+  const conflits = conflitsActuels();
+  const nouveauConflit = conflits.some((c) => !conflitsAvant.has(cleConflit(c)));
+  if (nouveauConflit) parties.push(`${conflits.length === 1 ? '' : 'Horaires prévus qui se chevauchent : '}${conflits.map(texteConflit).join(' ; ')}.`);
   if (!parties.length) { afficherMessageFiche(); return; }
-  message(parties.join(' '), erreurs.length ? 'erreur' : incompletes.length ? 'alerte' : 'info', erreurs.length || incompletes.length ? 0 : 6000);
+  message(parties.join(' '), erreurs.length ? 'erreur' : incompletes.length || nouveauConflit ? 'alerte' : 'info', erreurs.length || incompletes.length || nouveauConflit ? 0 : 6000);
 }
 
 // ---------- F42 : FLYOPS et FUEL ----------
@@ -1897,6 +1972,8 @@ async function ouvrirLog() {
 async function actualiserAvecLog(f, octets) {
   if (!await confirmer('Actualiser la fiche avec le log ?', '', 'Oui', 'Fermer')) return;
   const { champs, defauts } = analyserLog(await lireElementsPdf(await pdfjs(), octets.slice()));
+  f.valeursLog = valeursDuLog(preparerLog({ ...champs })); // F127
+  const conflitsAvant = clesConflits(); // F128
   preparerLog(champs, f);
   if (champs.eta) f.etaManuelle = false;
   for (const k of CHAMPS_LOG) {
@@ -1913,6 +1990,7 @@ async function actualiserAvecLog(f, octets) {
   await fermerVisionneuse();
   afficher();
   message('Fiche actualisée avec le log.', 'info', 5000);
+  signalerConflits(conflitsAvant); // F128
 }
 
 async function ouvrirFdm() {
@@ -2605,6 +2683,7 @@ async function demarrer() {
   await trierEtNumeroter();
   allerEtapeEnCours();
   afficher();
+  signalerConflits(); // F128 : contrôle à l'ouverture de l'appli
   // F79 : retour dans l'appli après plus de 30 min en arrière-plan : étape en cours (rien après un retour rapide).
   let cacheeDepuis = 0;
   document.addEventListener('visibilitychange', () => {
