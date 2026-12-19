@@ -958,6 +958,13 @@ let terrainsDemandes = false;
 // droite (bleu clair ; blanc sur noir si tout le vol est de nuit). Téléphone et iPad portrait : deux lignes (trajet +
 // dixièmes en haut, heures + autres bulles en bas). Dans un même jour, les bulles d'une même catégorie ont la même
 // largeur (la plus longue) : colonnes alignées. Ligne du jour et TOTAL : « 6 appr », « 3 att ☀ · 2 att ☾ », « nuit 2.1 ».
+// v1.36 (F133) : règles de vol qui seront envoyées au Carnet pour la fiche i : choix de sa fenêtre Carnet ; jamais
+// ouverte : même règle que l'envoi (carnetDeFiche : reprise de l'étape précédente déjà remplie, sinon IFR), sans rien
+// enregistrer. L'envoi groupé remplit les étapes dans l'ordre : une étape non ouverte reprend la même valeur.
+function reglesEnvoyees(f, i) {
+  const c = f.carnet || (carnet.etapePrecedente(fiches, i) || {}).carnet;
+  return c && c.regles === 'VFR' ? 'VFR' : 'IFR';
+}
 function rendreRecap() {
   const zone = $('recap-liste');
   zone.replaceChildren();
@@ -1041,7 +1048,13 @@ function rendreRecap() {
       mk('span', 'recap-att-vide', null, bas);
       const v = mk('span', 'recap-nuit-vide', null, bas); mk('span', 'recap-inconnu', '?', v).title = 'Terrain inconnu : nuit non calculée';
     } else { mk('span', 'recap-att-vide', null, bas); mk('span', 'recap-nuit-vide', null, bas); }
-    mk('span', 'recap-bulle recap-dixiemes' + (d === null ? ' non-saisi' : '') + (toutNuit ? ' tout-nuit' : ''), d === null ? '—' : c, carte);
+    const bd = mk('span', 'recap-bulle recap-dixiemes' + (d === null ? ' non-saisi' : '') + (toutNuit ? ' tout-nuit' : ''), d === null ? '—' : null, carte);
+    if (d !== null) {
+      // v1.36 (F133) : règles de vol de l'étape en petit sous la durée : exactement la valeur envoyée au Carnet.
+      bd.classList.add('avec-regles');
+      mk('span', 'recap-duree', c, bd);
+      mk('span', 'recap-regles', reglesEnvoyees(f, i), bd);
+    }
     carte.addEventListener('click', () => allerA(i));
   });
   finirJour();
@@ -1077,6 +1090,20 @@ function ajusterRecap() {
     }
     if (document.body.classList.contains('telephone')) agrandirHeures(liste); // F123
   }
+  hauteurDixiemes(cartes);
+}
+// v1.36 (F133) : bulle des dixièmes (durée + IFR / VFR dessous) : un peu plus haute seulement si nécessaire, la même
+// hauteur pour toutes les cartes ; la durée garde sa taille.
+function hauteurDixiemes(cartes) {
+  const bulles = cartes.flatMap((c) => [...c.querySelectorAll('.recap-dixiemes')]);
+  for (const b of bulles) b.style.height = '';
+  const besoin = Math.max(0, ...bulles.filter((b) => b.classList.contains('avec-regles')).map((b) => {
+    const cs = getComputedStyle(b);
+    const h = [...b.children].reduce((t, e) => t + e.getBoundingClientRect().height, 0) + (parseFloat(cs.rowGap) || 0) * (b.children.length - 1);
+    return Math.ceil(h + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) + 4); // 2 px de marge en haut et en bas
+  }));
+  const actuelle = Math.max(0, ...bulles.map((b) => b.getBoundingClientRect().height));
+  if (besoin > actuelle + 0.5) for (const b of bulles) b.style.height = `${besoin}px`;
 }
 // v1.32 (F123) : TÉLÉPHONE : texte des heures bloc agrandi au maximum qui tient dans la bulle ACTUELLE (largeur et
 // hauteur inchangées), petite marge intérieure ; même taille pour toutes les cartes du jour (celle de l'horaire le plus

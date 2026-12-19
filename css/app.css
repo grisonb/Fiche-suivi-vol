@@ -1093,3 +1093,8 @@ body.telephone #recap-liste .recap-heures:not(.non-saisi) { padding: 0 3px; }
 body.sombre .rappel-log { color: #c4c9d4; }
 /* F128 : horaires prévus qui se chevauchent (écran seulement) */
 .fiche .chevauchement { fill: none; stroke: var(--orange); stroke-width: 4; pointer-events: none; }
+
+/* ---------- v1.36 (F133) : IFR / VFR sous la durée (Récapitulatif) ---------- */
+#recap-liste .recap-dixiemes.avec-regles { flex-direction: column; gap: 1px; }
+.recap-dixiemes .recap-duree { line-height: 1; }
+.recap-dixiemes .recap-regles { font-size: max(8px, 0.4em); line-height: 1; letter-spacing: 0.02em; }

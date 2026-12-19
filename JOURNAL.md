@@ -613,3 +613,12 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
 - F128 : départ prévu de l'étape suivante plus tôt que celui de l'étape tapée : signalé (n'est plus pris pour le
   lendemain, sauf écart de plus de 12 h).
 - Nouveau cache hors ligne.
+
+## v1.36 — 19 décembre 2026
+- F133 : Récapitulatif : dans la bulle des dixièmes de chaque étape, « IFR » ou « VFR » en petit SOUS la durée :
+  exactement la valeur envoyée au Carnet (choix de la fenêtre Carnet de vol de l'étape, f.carnet.regles ; fenêtre jamais
+  ouverte : même règle que l'envoi, reprise de l'étape précédente déjà remplie, sinon IFR ; rien n'est enregistré). Même
+  police et couleur que la durée, 40 % de sa taille, au moins 8 px, centré (blanc sur l'étape tout de nuit). La durée garde sa taille ; la bulle grandit un peu en
+  hauteur seulement si nécessaire, même hauteur pour toutes les cartes. Rien pour une étape sans heures ; ligne du
+  jour et TOTAL inchangés. iPad et téléphone ; écran seulement.
+- Nouveau cache hors ligne.
