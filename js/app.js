@@ -298,7 +298,7 @@ async function apresDistant(bilan) {
 }
 setInterval(() => { if (rechargementEnAttente && !notesUI.enEdition() && !consultation) apresDistant(rechargementEnAttente); }, 1000);
 
-// Voyant discret de la synchro dans la barre (rien tant que l'adresse du NAS et la clé ne sont pas réglées).
+// Voyant discret de la synchro dans la barre (rien tant que la clé du NAS n'est pas réglée).
 function voyantSynchro(etat, texte) {
   const v = $('voyant-synchro');
   v.hidden = !etat;
@@ -2149,7 +2149,7 @@ function majVoletCarnet() {
   const sansReglages = acces !== 'ok';
   $('carnet-envoyer').disabled = envoiEnCours || manque.length > 0 || !!loc || sansReglages;
   if (!envoiEnCours && !$('carnet-etat').dataset.garde) {
-    if (acces === 'sans-reglages') etatCarnet('Réglez d’abord l’adresse du NAS et la clé (menu ☰ → Réglages).', 'alerte');
+    if (acces === 'sans-reglages') etatCarnet('Tapez d’abord la clé du NAS (menu ☰ → Réglages).', 'alerte');
     else if (acces === 'refusee') etatCarnet(carnet.MESSAGE_CLE_REFUSEE, 'erreur');
     else if (acces === 'a-tester') etatCarnet(carnet.MESSAGE_A_TESTER, 'alerte');
     else if (manque.length) etatCarnet(`Il manque : ${manque.join(' ; ')}.`, 'alerte');
@@ -2309,7 +2309,7 @@ function majEnvoiGroupe() {
   if (envoiGroupe) { texte = `Envoi au Carnet… ${envoiGroupe.k}/${envoiGroupe.n}`; actif = false; }
   else if (n === 0) { texte = 'Tout est envoyé ✓'; actif = false; }
   else if (navigator.onLine === false) { remarque = 'hors ligne'; actif = false; }
-  else if (acces === 'sans-reglages') { remarque = 'réglez d’abord l’adresse du NAS et la clé (☰ Réglages)'; actif = false; }
+  else if (acces === 'sans-reglages') { remarque = 'tapez d’abord la clé du NAS (☰ Réglages)'; actif = false; }
   else if (acces === 'refusee') { remarque = carnet.MESSAGE_CLE_REFUSEE; actif = false; }
   else if (acces === 'a-tester') { remarque = carnet.MESSAGE_A_TESTER; actif = false; }
   b.textContent = texte;
@@ -2412,7 +2412,6 @@ function installerCarnet() {
   carnet.surChangementAcces(() => { majEnvoiGroupe(); if (!$('dlg-carnet').hidden) majVoletCarnet(); if (!$('dlg-reglages').hidden) etatReglages(); });
   $('btn-reglages').addEventListener('click', () => {
     const r = carnet.lireReglages();
-    $('reglage-adresse').value = r.adresse || '';
     $('reglage-cle').value = r.cle || '';
     $('reglage-roulage').value = lireRoulage().toFixed(1);
     $('reglage-affichage').value = affichageFiche();
@@ -2420,19 +2419,18 @@ function installerCarnet() {
     etatReglages();
     $('dlg-reglages').hidden = false;
   });
-  // F31 : « Tester » : UN appel au NAS avec l'adresse et la clé tapées ; réussi → réglages enregistrés, envoi et
+  // F31 : « Tester » : UN appel au NAS (adresse intégrée, F135) avec la clé tapée ; réussi → clé enregistrée, envoi et
   // synchro permis sur cet appareil.
   $('reglages-tester').addEventListener('click', async () => {
     const b = $('reglages-tester');
     if (b.disabled) return;
     b.disabled = true;
     resultatTest('Test en cours…', 'en-cours');
-    const adresse = $('reglage-adresse').value, cle = $('reglage-cle').value;
-    const r = await carnet.testerConnexion(adresse, cle);
+    const cle = $('reglage-cle').value;
+    const r = await carnet.testerConnexion(cle);
     b.disabled = false;
     if (r.etat === 'ok') {
-      carnet.ecrireReglages(adresse, cle);
-      $('reglage-adresse').value = carnet.lireReglages().adresse;
+      carnet.ecrireReglages(cle);
       resultatTest('Connexion OK', 'ok');
       etatReglages();
       synchro.reglagesChanges();
@@ -2443,7 +2441,7 @@ function installerCarnet() {
   });
   $('form-reglages').addEventListener('submit', async (e) => {
     e.preventDefault();
-    carnet.ecrireReglages($('reglage-adresse').value, $('reglage-cle').value);
+    carnet.ecrireReglages($('reglage-cle').value);
     $('dlg-reglages').hidden = true;
     const a = carnet.etatAcces();
     if (a === 'ok') message('Réglages du NAS enregistrés sur cet appareil.', 'info', 3000);
@@ -2467,9 +2465,8 @@ function installerCarnet() {
   });
   $('recuperer-fermer').addEventListener('click', () => { $('dlg-recuperer').hidden = true; });
   $('reglages-oublier').addEventListener('click', async () => {
-    if (!await confirmer('Oublier les réglages', 'Effacer l’adresse du NAS et la clé de cet appareil ?', 'Oublier')) return;
+    if (!await confirmer('Oublier les réglages', 'Effacer la clé du NAS de cet appareil ?', 'Oublier')) return;
     carnet.oublierReglages();
-    $('reglage-adresse').value = '';
     $('reglage-cle').value = '';
     $('reglages-etat').textContent = 'Aucun réglage enregistré.';
     synchro.reglagesChanges();
@@ -2498,6 +2495,7 @@ function installerBalayage() {
 
 // ---------- Démarrage ----------
 async function demarrer() {
+  carnet.migrerAdresseNas(); // v1.37 (F135) : adresse intégrée ; ancienne adresse effacée, clé et états gardés (avant tout)
   // v1.28 (F103) : heures bloc tapées en LOC → UTC (fuseau de chaque terrain, table chargée en arrière-plan)
   const utcEtape = (f) => (heuresEnLoc(f) && terrainsPrets() ? heuresUtc(f) : null);
   definirBlocUtc(utcEtape);
@@ -2733,7 +2731,7 @@ async function demarrer() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   document.body.dataset.pret = '1';
-  // Synchro entre les appareils par le NAS (seulement si l'adresse du NAS et la clé sont réglées).
+  // Synchro entre les appareils par le NAS (seulement si la clé du NAS est réglée).
   $('voyant-synchro').addEventListener('click', () => { const v = $('voyant-synchro'); if (v.title) message(v.title, ['erreur', 'refusee'].includes(v.dataset.etat) ? 'erreur' : v.dataset.etat === 'a-tester' ? 'alerte' : 'info', 6000); });
   carnet.migrerAcces(); // v1.9 : appareils déjà synchronisés = déjà testés
   synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro, demanderEffacement });

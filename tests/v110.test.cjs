@@ -156,7 +156,7 @@ async function synchroniser(pg) {
 async function brancherNas(pg, adresse, cle) {
   await menu(pg, '#btn-reglages');
   await pg.waitForSelector('#dlg-reglages:not([hidden])');
-  await pg.fill('#reglage-adresse', adresse);
+  await pg.evaluate((a) => { window.__adresseNasTest = a; }, adresse); /* v1.37 : adresse du NAS intégrée (faux NAS) */
   await pg.fill('#reglage-cle', cle);
   await pg.tap('#reglages-tester');
   await pg.waitForFunction(() => { const p = document.querySelector('#reglages-test'); return p.textContent && p.dataset.etat !== 'en-cours'; }, null, { timeout: 40000 });

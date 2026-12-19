@@ -10,13 +10,46 @@ export const DELAI_MS = 15000;
 const lireJson = (k, def) => { try { return JSON.parse(localStorage.getItem(k) || '') || def; } catch (_) { return def; } };
 const ecrireJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
 
-// ---------- Réglages (adresse du NAS + clé) ----------
-export const lireReglages = () => lireJson(CLE_REGLAGES, { adresse: '', cle: '' });
-export function ecrireReglages(adresse, cle) {
-  ecrireJson(CLE_REGLAGES, { adresse: normaliserAdresse(adresse), cle: String(cle || '') });
+// ---------- Réglages (clé ; v1.37 (F135) : adresse du NAS écrite dans l'appli) ----------
+// Adresse du NAS commune à toutes les PWA qui lui parlent : dossier des services de la Fiche (carnet.php : dépôt au
+// Carnet et liste des missions ; fiche-sync.php : synchro des fiches ; fiche-archives.php : archives). Plus rien à
+// taper : seule la clé est demandée (une fois par appareil, gardée sur l'appareil). Tests : serveur simulé
+// (faux NAS du serveur local, ou window.__adresseNasTest), jamais le vrai NAS.
+export const ADRESSE_NAS = 'https://grisonb.synology.me/carnet-api';
+// Sécurité des tests : appli servie en local (127.0.0.1 / localhost : serveur de test) → faux NAS du serveur local,
+// jamais le vrai NAS.
+const enLocal = () => typeof location !== 'undefined' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+export const adresseNas = () => (typeof window !== 'undefined' && window.__adresseNasTest) || (enLocal() ? `${location.origin}/faux-nas` : ADRESSE_NAS);
+export const lireReglages = () => ({ adresse: adresseNas(), cle: String(lireJson(CLE_REGLAGES, {}).cle || '') });
+export function ecrireReglages(cle) {
+  ecrireJson(CLE_REGLAGES, { cle: String(cle || '') });
 }
 export const oublierReglages = () => { try { localStorage.removeItem(CLE_REGLAGES); } catch (_) {} oublierAcces(); };
-export const reglagesComplets = () => { const r = lireReglages(); return !!(r.adresse && r.cle); };
+export const reglagesComplets = () => !!lireReglages().cle;
+// Empreinte courte d'une adresse (synchro : un autre NAS = nouvelle première synchro).
+export function empreinteAdresse(a) {
+  a = String(a || '');
+  let h = 5381;
+  for (let i = 0; i < a.length; i++) h = (Math.imul(h, 33) ^ a.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+// v1.37 (F135) : appareil réglé avant (adresse tapée + clé) : passage à l'adresse intégrée SANS rien demander. La clé
+// est gardée ; l'ancienne adresse est effacée ; les états liés à l'adresse (connexion testée ou clé refusée, synchro
+// déjà faite, archives) sont reportés sur l'adresse intégrée : ni nouveau test, ni nouvelle première synchro.
+export function migrerAdresseNas() {
+  const r = lireJson(CLE_REGLAGES, null);
+  if (!r || !('adresse' in r)) return false;
+  const cle = String(r.cle || ''), ancienne = normaliserAdresse(r.adresse), neuve = adresseNas();
+  const sigA = signatureReglages(ancienne, cle), sigN = signatureReglages(neuve, cle);
+  const a = lireJson(CLE_ACCES, null);
+  if (a) ecrireJson(CLE_ACCES, { ...a, teste: a.teste && a.teste === sigA ? sigN : a.teste, refus: a.refus && a.refus === sigA ? sigN : a.refus });
+  const s = lireJson('fsv-synchro', null);
+  if (s && s.nas && s.nas === empreinteAdresse(ancienne)) ecrireJson('fsv-synchro', { ...s, nas: empreinteAdresse(neuve) });
+  const ar = lireJson('fsv-archives-nas', null);
+  if (ar && ar.refus && ar.refus === sigA) ecrireJson('fsv-archives-nas', { ...ar, refus: sigN });
+  if (cle) ecrireJson(CLE_REGLAGES, { cle }); else { try { localStorage.removeItem(CLE_REGLAGES); } catch (_) {} }
+  return true;
+}
 export function normaliserAdresse(a) {
   let v = String(a || '').trim().replace(/\/+$/, '').replace(/\/carnet\.php$/i, '');
   if (v && !/^https?:\/\//i.test(v)) v = 'https://' + v;
@@ -70,17 +103,17 @@ export function migrerAcces() {
   ecrireAcces({ teste: s && s.derniere ? signatureReglages() : '', refus: '' });
 }
 
-// Bouton « Tester » (F31) : UN appel à carnet.php (action « test », POST, adresse et clé tapées). Si la demande
+// Bouton « Tester » (F31) : UN appel à carnet.php (action « test », POST, adresse intégrée et clé tapée). Si la demande
 // n'aboutit pas du tout, une seconde demande SANS clé (rien n'est compté sur le NAS) distingue « le serveur répond
 // mais l'adresse est fausse » de « NAS injoignable ».
 // Renvoie { etat: 'ok' | 'cle' | 'injoignable' | 'adresse' | 'attente' | 'erreur', message }.
-export async function testerConnexion(adresseTapee, cleTapee) {
+export async function testerConnexion(cleTapee, adresseTapee = adresseNas()) {
   const adresse = normaliserAdresse(adresseTapee);
   const cle = String(cleTapee || '');
   let u = null;
   try { u = new URL(adresse); } catch (_) { u = null; }
   if (!u || !/^https?:$/.test(u.protocol) || !u.hostname || !cle) {
-    return { etat: 'adresse', message: !cle && u ? 'Clé absente : tape la clé du Carnet.' : 'Adresse incorrecte : vérifie l’adresse du NAS.' };
+    return { etat: 'adresse', message: !cle ? 'Clé absente : tape la clé du Carnet.' : 'Le NAS ne répond pas comme prévu : réessaie plus tard.' };
   }
   if (navigator.onLine === false) return { etat: 'injoignable', message: 'Pas de réseau sur cet appareil : réessaie quand il revient.' };
   const r = await appeler(`${adresse}/carnet.php?action=test&v=2`, { method: 'POST', headers: { 'X-Carnet-Cle': cle } });
@@ -93,14 +126,14 @@ export async function testerConnexion(adresseTapee, cleTapee) {
       const min = Math.max(1, Math.ceil((Number(d.attente) || 60) / 60));
       return { etat: 'attente', message: `Trop d’essais de clé : le NAS attend environ ${min} min avant d’accepter un nouvel essai.` };
     }
-    if (code === 403 || d.erreur === 'origine' || d.erreur === 'action' || code === 404) return { etat: 'adresse', message: 'Adresse incorrecte : vérifie l’adresse du NAS.' };
+    if (code === 403 || d.erreur === 'origine' || d.erreur === 'action' || code === 404) return { etat: 'adresse', message: 'Le NAS ne répond pas comme prévu : réessaie plus tard.' };
     return { etat: 'erreur', message: messageErreur(d.erreur, code, d.detail) };
   }
-  if (!r.injoignable) return { etat: 'adresse', message: 'Adresse incorrecte : vérifie l’adresse du NAS.' }; // réponse sans JSON (page d'erreur)
+  if (!r.injoignable) return { etat: 'adresse', message: 'Le NAS ne répond pas comme prévu : réessaie plus tard.' }; // réponse sans JSON (page d'erreur)
   // Rien de lisible : le serveur répond-il (adresse fausse, page sans autorisation) ou rien du tout (NAS éteint) ?
   const repond = await sonder(`${adresse}/carnet.php?action=etat`);
   return repond
-    ? { etat: 'adresse', message: 'Adresse incorrecte : vérifie l’adresse du NAS.' }
+    ? { etat: 'adresse', message: 'Le NAS ne répond pas comme prévu : réessaie plus tard.' }
     : { etat: 'injoignable', message: 'NAS injoignable (il est éteint de 23 h 59 à 6 h).' };
 }
 async function sonder(url) {
@@ -290,7 +323,7 @@ export function messageErreur(erreur, code, detail) {
   const e = String(erreur || '');
   const c = Number(code) || 0;
   if (c === 401 || e === 'mot-de-passe') return 'Clé du Carnet refusée par le NAS (absente ou fausse) : corrige-la dans les réglages (⚙).';
-  if (c === 403 || e === 'origine') return 'Le NAS refuse cette appli (origine non autorisée) : vérifie l’adresse du NAS.';
+  if (c === 403 || e === 'origine') return 'Le NAS refuse cette appli (origine non autorisée).';
   if (c === 405 || e === 'methode') return 'Le NAS refuse ce type de demande (méthode) : carnet.php est peut-être à mettre à jour.';
   if (c === 429 || e === 'trop-d-essais') return 'Trop d’essais de clé : le NAS attend un peu, réessaie plus tard.';
   if (c === 413 || e === 'trop-gros') return 'Vol trop gros pour le NAS.';
@@ -338,7 +371,7 @@ export async function envoyerVol(vol) {
     return { etat: 'erreur', message, erreur: String(d.erreur), code };
   }
   // Pas de JSON : page d'erreur du serveur web (souvent un appel sans « &v=2 » ou une mauvaise adresse).
-  return { etat: 'injoignable', message: `Réponse illisible du NAS (HTTP ${r.statut}) : vérifie l’adresse dans les réglages, ou réessaie plus tard.` };
+  return { etat: 'injoignable', message: `Réponse illisible du NAS (HTTP ${r.statut}) : réessaie plus tard.` };
 }
 
 // ---------- Liste des missions ----------

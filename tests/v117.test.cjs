@@ -348,7 +348,7 @@ const valeur = (pg, cle) => pg.evaluate((cle) => new Promise((ok) => { const r =
   await pI.click('#btn-prec'); await pI.waitForTimeout(300);
   if (await pI.isHidden('#menu')) await pI.click('#btn-menu');
   await pI.click('#btn-reglages'); await pI.waitForSelector('#dlg-reglages:not([hidden])');
-  await pI.fill('#reglage-adresse', NAS); await pI.fill('#reglage-cle', FAUX_NAS.cle);
+  await pI.evaluate((a) => { window.__adresseNasTest = a; }, NAS); /* v1.37 : adresse du NAS intégrée (faux NAS) */ await pI.fill('#reglage-cle', FAUX_NAS.cle);
   await pI.click('#reglages-tester');
   await pI.waitForFunction(() => { const p = document.querySelector('#reglages-test'); return p.textContent && p.dataset.etat !== 'en-cours'; }, null, { timeout: 40000 });
   if (await pI.isVisible('#dlg-reglages')) await pI.click('#reglages-fermer');

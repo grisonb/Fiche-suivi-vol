@@ -66,7 +66,7 @@ export function etat() {
   return e.etat;
 }
 export const TEXTES_ETAT = {
-  'sans-reglages': 'Archives NAS : réglages du NAS absents (☰ Réglages) : archives gardées sur cet appareil.',
+  'sans-reglages': 'Archives NAS : clé du NAS absente (☰ Réglages) : archives gardées sur cet appareil.',
   'a-tester': 'Archives NAS : connexion à tester (☰ Réglages, Tester) : archives gardées sur cet appareil.',
   refusee: 'Archives NAS : clé refusée : archives gardées sur cet appareil.',
   'non-installe': 'Archives NAS non installées : les archives restent sur cet appareil.',

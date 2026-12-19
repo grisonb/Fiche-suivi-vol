@@ -279,7 +279,7 @@ const colonnes = (pg) => pg.evaluate(() => {
   vrai('F90 : quelque chose à annuler (flèche visible)', await pg.isVisible('#btn-annuler-fiche'));
   FAUX_SYNC.remettre();
   await menu(pg, '#btn-reglages'); await pg.waitForSelector('#dlg-reglages:not([hidden])');
-  await pg.fill('#reglage-adresse', BASE + 'faux-nas'); await pg.fill('#reglage-cle', FAUX_NAS.cle);
+  await pg.evaluate((a) => { window.__adresseNasTest = a; }, BASE + 'faux-nas'); /* v1.37 : adresse du NAS intégrée (faux NAS) */ await pg.fill('#reglage-cle', FAUX_NAS.cle);
   await pg.click('#reglages-tester');
   await pg.waitForFunction(() => { const p = document.querySelector('#reglages-test'); return p.textContent && p.dataset.etat !== 'en-cours'; }, null, { timeout: 40000 });
   if (await pg.isVisible('#dlg-reglages')) await pg.click('#reglages-fermer');

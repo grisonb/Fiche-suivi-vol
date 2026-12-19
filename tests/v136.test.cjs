@@ -145,7 +145,7 @@ async function preparer(nav, base, vue, mobile) {
       verif('F133 : rien enregistré par le Récapitulatif (étapes 1, 3, 4 sans volet)', await volets(), [null, 'VFR', null, null, 'VFR']);
       // Envoi groupé (faux NAS) : règles déposées = celles affichées ; le Récapitulatif ne change pas
       await menu(pg, '#btn-reglages'); await pg.waitForSelector('#dlg-reglages:not([hidden])');
-      await pg.fill('#reglage-adresse', BASE + 'faux-nas'); await pg.fill('#reglage-cle', FAUX_NAS.cle);
+      await pg.evaluate((a) => { window.__adresseNasTest = a; }, BASE + 'faux-nas'); /* v1.37 : adresse du NAS intégrée (faux NAS) */ await pg.fill('#reglage-cle', FAUX_NAS.cle);
       await pg.click('#reglages-tester');
       await pg.waitForFunction(() => { const p = document.querySelector('#reglages-test'); return p.textContent && p.dataset.etat !== 'en-cours'; }, null, { timeout: 40000 });
       if (await pg.isVisible('#dlg-reglages')) await pg.click('#reglages-fermer');

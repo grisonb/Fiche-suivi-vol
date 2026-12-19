@@ -2,7 +2,7 @@
 
 PWA iPad (Safari, écran d'accueil) qui importe des logs de nav PDF (DH8D) et remplit la fiche de suivi de vol GASC.
 Tout se passe dans le navigateur, aucune bibliothèque ni police chargée depuis un CDN.
-**Seules exceptions réseau**, toujours vers le NAS de l'utilisateur et seulement si ses réglages sont remplis :
+**Seules exceptions réseau**, toujours vers le NAS de l'utilisateur (adresse intégrée) et seulement si la clé est réglée :
 le volet « Carnet de vol » (`js/carnet.js`) — envoi d'un vol sur appui du bouton, lecture de la liste des missions —
 et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`). Aucun autre appel réseau ne doit être ajouté.
 
@@ -12,12 +12,18 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - **Aucune donnée de vol ni donnée personnelle dans le dépôt** : les logs de nav et les valeurs attendues vont dans
   `donnees-privees/` (ignoré par git). Les sorties de test (`tests/sorties/`) sont ignorées aussi.
   Les exemples dans le code et les tests sont fictifs. Le modèle `modele/modele.pdf` est sans métadonnées.
-- **Jamais dans le dépôt** : adresse du NAS, clé du Carnet, trigrammes réels, missions réelles, liste des avions.
-- **Tests : jamais le vrai NAS**, uniquement le faux NAS local de `tests/commun.cjs` (`/faux-nas/carnet.php`, `/faux-nas/fiche-sync.php`).
+- **Jamais dans le dépôt** : clé du Carnet / du NAS et tout mot de passe (ni dans les tests, le journal, les captures),
+  trigrammes réels, missions réelles, liste des avions.
+- **Adresse du NAS AUTORISÉE** (v1.37, F135, décidé le 19/12) : `https://grisonb.synology.me/carnet-api` est écrite dans
+  l'appli (`ADRESSE_NAS`, `js/carnet.js` ; services `carnet.php`, `fiche-sync.php`, `fiche-archives.php`). Le mot
+  nom de la marque du NAS n'est permis que dans cette adresse. Les tests posent `window.__adresseNasTest` (faux NAS local).
+- **Tests : jamais le vrai NAS**, uniquement le faux NAS local de `tests/commun.cjs` (`/faux-nas/carnet.php`, `/faux-nas/fiche-sync.php`,
+  `/faux-nas/fiche-archives.php`) : appli servie en local → adresse du faux NAS automatiquement (`js/carnet.js`).
 - Le projet NPF-Q400 TEST se consulte en **lecture seule** ; dire à l'utilisateur ce qui en est repris.
 - **Jamais de `--force`** (push, etc.).
-- Avant chaque push : vérifier les fichiers suivis (aucun log, nom, clé, adresse du NAS, trigramme ou mission réels,
-  métadonnées PDF), montrer ce qui part et attendre le « OK » tapé par l'utilisateur.
+- Avant chaque push : lancer `outils/verifier-confidentialite.sh` (adresse du NAS acceptée ; clés, mots de passe,
+  nom du NAS, chemins et noms personnels, e-mail, OACI réels dans tests / doc bloqués) et vérifier qu'aucun log ni
+  métadonnée PDF ne part ; montrer ce qui part et attendre le « OK » tapé par l'utilisateur.
 - Mise en page de la fiche (coordonnées, polices, couleurs) : validée, **ne pas changer** sans demande (`js/fiche.js`).
 - L'écran et le PDF doivent rester strictement identiques : les largeurs de texte sont mesurées avec les mêmes
   polices (`js/polices.js`) pour l'écran et le PDF.
@@ -43,9 +49,9 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   modifié ; même adresse et même clé). Actions `etat`, `synchro` (modifs, suppressions, « journée », curseur `rev`),
   `pdf-presents`, `pdf-envoyer` (morceaux de 256 Ko), `pdf-lire`. Plus récent `maj` gagne, marques de suppression
   30 jours. File d'attente dans localStorage `fsv-synchro`. Paquet d'installation NAS (script, installateur, retour
-  arrière, guide) : `donnees-privees/nas-fiche-sync/` (ignoré par git : il contient l'adresse du NAS).
+  arrière, guide) : `donnees-privees/nas-fiche-sync/` (ignoré par git).
   `fiche-sync.php` v2 (v1.9) : compteur d'essais de clé à lui (`fiche-sync/essais.json`), séparé de `carnet.php`.
-- Accès au NAS (v1.9, `js/carnet.js`) : localStorage `fsv-nas-acces` = `{teste, refus}` (empreinte adresse + clé).
+- Accès au NAS (v1.9, `js/carnet.js`) : localStorage `fsv-nas-acces` = `{teste, refus}` (empreinte adresse intégrée + clé ; réglages `fsv-carnet-reglages` = `{cle}` seulement depuis la v1.37).
   `etatAcces()` → `sans-reglages` | `a-tester` | `refusee` | `ok` ; envoi, missions et synchro seulement si `ok`.
   « Tester » (`testerConnexion`, POST `carnet.php?action=test&v=2`) → `ok` ; un 401 n'importe où → `refusee` (plus
   aucun appel). Migration : réglages présents + `fsv-synchro.derniere` → déjà testé.
@@ -155,5 +161,8 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   ordre, import normal, envoi groupé au Carnet dans l'ordre) ; captures `v135-*`.
 - `outils/nodew.sh tests/v136.test.cjs` (avec `ANCIEN_V135` = dossier de la v1.35, `WSLENV=ANCIEN_V135/p`) : F133 (IFR / VFR
   sous la durée du Récapitulatif, iPad paysage et portrait, téléphone 360 / 412) ; captures `v136-*`.
+- `outils/nodew.sh tests/v137.test.cjs` : F135 (adresse du NAS intégrée, Réglages : la clé seule, appareil déjà réglé
+  migré sans nouvelle saisie : synchro, archives et Carnet sur le faux NAS ; zéro appel au vrai NAS) ; captures `v137-*`.
+  Les anciens tests posent `window.__adresseNasTest` à la place de la case d'adresse.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

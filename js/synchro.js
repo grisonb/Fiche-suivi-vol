@@ -17,7 +17,7 @@
 // - Plus d'une fiche à effacer d'un coup : question « Effacer N fiches venant d'un autre appareil ? » ; « Non » =
 //   gardées et renvoyées au NAS. Tout ce que la synchro efface est copié 7 jours (stockage.js, Réglages).
 import * as stock from './stockage.js';
-import { lireReglages, messageErreur, DELAI_MS, etatAcces, noterCleRefusee, surChangementAcces, MESSAGE_CLE_REFUSEE, MESSAGE_A_TESTER } from './carnet.js';
+import { lireReglages, empreinteAdresse, messageErreur, DELAI_MS, etatAcces, noterCleRefusee, surChangementAcces, MESSAGE_CLE_REFUSEE, MESSAGE_A_TESTER } from './carnet.js';
 
 const CLE_ETAT = 'fsv-synchro';
 const APRES_MODIF_MS = 4000;
@@ -30,12 +30,7 @@ const SUPPRESSION_MAX_MS = 24 * 3600 * 1000; // suppressions / Nouvelle journée
 
 const etatVide = () => ({ curseur: 0, attente: {}, supprimes: {}, journee: 0, pdfEnvoyes: {}, init: false, derniere: '', nas: '' });
 // Empreinte courte de l'adresse du NAS (pas l'adresse elle-même) : un autre NAS = nouvelle première synchro.
-function empreinteNas() {
-  const a = String(lireReglages().adresse || '');
-  let h = 5381;
-  for (let i = 0; i < a.length; i++) h = (Math.imul(h, 33) ^ a.charCodeAt(i)) >>> 0;
-  return h.toString(36);
-}
+const empreinteNas = () => empreinteAdresse(lireReglages().adresse);
 function lireEtat() {
   try { return { ...etatVide(), ...JSON.parse(localStorage.getItem(CLE_ETAT) || '{}') }; } catch (_) { return etatVide(); }
 }

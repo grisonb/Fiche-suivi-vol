@@ -622,3 +622,16 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
   hauteur seulement si nécessaire, même hauteur pour toutes les cartes. Rien pour une étape sans heures ; ligne du
   jour et TOTAL inchangés. iPad et téléphone ; écran seulement.
 - Nouveau cache hors ligne.
+
+## v1.37 — 19 décembre 2026
+- F135 : adresse du NAS écrite dans l'appli (règle commune aux PWA qui parlent au NAS) :
+  https://grisonb.synology.me/carnet-api, services `carnet.php` (dépôt au Carnet, liste des missions, bouton Tester),
+  `fiche-sync.php` (synchro des fiches) et `fiche-archives.php` (archives). Réglages : la case « Adresse du NAS »
+  disparaît, il ne reste que la clé (tapée une fois par appareil, gardée sur l'appareil) ; « Tester » essaie
+  l'adresse intégrée avec la clé. Appareil déjà réglé : passage à l'adresse intégrée sans rien demander, clé gardée,
+  ancienne adresse effacée, connexion « testée », synchro et archives reportées (ni nouveau Tester, ni nouvelle
+  première synchro). Messages « réglez l'adresse du NAS et la clé » → « tapez la clé du NAS ».
+- Appli servie en local (serveur de test) : faux NAS du serveur, jamais le vrai.
+- Confidentialité : l'adresse du NAS est désormais permise dans le dépôt ; les clés et mots de passe restent
+  interdits. Nouveau script `outils/verifier-confidentialite.sh` (adresse acceptée, clés bloquées).
+- Nouveau cache hors ligne.

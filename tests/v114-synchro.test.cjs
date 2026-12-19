@@ -59,7 +59,7 @@ async function repondre(pg, oui) {
 async function brancher(pg, nas) {
   if (await pg.isHidden('#menu')) await pg.tap('#btn-menu');
   await pg.tap('#btn-reglages');
-  await pg.fill('#reglage-adresse', nas);
+  await pg.evaluate((a) => { window.__adresseNasTest = a; }, nas); /* v1.37 : adresse du NAS intégrée (faux NAS) */
   await pg.fill('#reglage-cle', FAUX_NAS.cle);
   await pg.tap('#reglages-tester');
   await pg.waitForFunction(() => document.querySelector('#reglages-test').textContent === 'Connexion OK', null, { timeout: 30000 });

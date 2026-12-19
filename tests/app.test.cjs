@@ -715,9 +715,9 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg.tap('#carnet-fermer');
   verif('Aucune requête au NAS sans réglages', FAUX_NAS.requetes.length, 0);
   await menu(pg, '#btn-reglages');
-  await pg.fill('#reglage-adresse', BASE + 'faux-nas');
+  await pg.evaluate((a) => { window.__adresseNasTest = a; }, BASE + 'faux-nas'); /* v1.37 : adresse du NAS intégrée (faux NAS) */
   await pg.fill('#reglage-cle', FAUX_NAS.cle);
-  verif('Réglages : saisie masquée', await pg.$$eval('#reglage-adresse, #reglage-cle', (x) => x.map((i) => i.type)), ['password', 'password']);
+  verif('Réglages : saisie masquée (v1.37 : clé seule)', await pg.$$eval('#reglage-cle', (x) => x.map((i) => i.type)), ['password']);
   await pg.tap('#reglages-enregistrer');
   await pg.waitForTimeout(800);
   verif('v1.9 : réglages enregistrés sans Tester → aucun appel au NAS', FAUX_NAS.requetes.length, 0);

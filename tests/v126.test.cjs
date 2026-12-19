@@ -28,7 +28,7 @@ const menu = async (pg, id) => { if (await pg.isHidden('#menu')) await pg.click(
   await pg.goto(BASE); await pg.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
   verif('Version affichée', await pg.textContent('#version'), 'v1.26');
   await menu(pg, '#btn-reglages'); await pg.waitForSelector('#dlg-reglages:not([hidden])');
-  await pg.fill('#reglage-adresse', BASE + 'faux-nas'); await pg.fill('#reglage-cle', FAUX_NAS.cle);
+  await pg.evaluate((a) => { window.__adresseNasTest = a; }, BASE + 'faux-nas'); /* v1.37 : adresse du NAS intégrée (faux NAS) */ await pg.fill('#reglage-cle', FAUX_NAS.cle);
   await pg.click('#reglages-tester');
   await pg.waitForFunction(() => { const p = document.querySelector('#reglages-test'); return p.textContent && p.dataset.etat !== 'en-cours'; }, null, { timeout: 40000 });
   if (await pg.isVisible('#dlg-reglages')) await pg.click('#reglages-fermer');

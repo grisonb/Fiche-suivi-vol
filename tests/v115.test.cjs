@@ -389,7 +389,7 @@ async function mesurerCentrage(nav, racine, nom, logs) {
   // Carnet (faux NAS) + PDF
   await menu(pT, '#btn-reglages');
   await pT.waitForSelector('#dlg-reglages:not([hidden])');
-  await pT.fill('#reglage-adresse', NAS);
+  await pT.evaluate((a) => { window.__adresseNasTest = a; }, NAS); /* v1.37 : adresse du NAS intégrée (faux NAS) */
   await pT.fill('#reglage-cle', FAUX_NAS.cle);
   await pT.tap('#reglages-tester');
   await pT.waitForFunction(() => { const p = document.querySelector('#reglages-test'); return p.textContent && p.dataset.etat !== 'en-cours'; }, null, { timeout: 40000 });
