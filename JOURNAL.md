@@ -635,3 +635,15 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
 - Confidentialité : l'adresse du NAS est désormais permise dans le dépôt ; les clés et mots de passe restent
   interdits. Nouveau script `outils/verifier-confidentialite.sh` (adresse acceptée, clés bloquées).
 - Nouveau cache hors ligne.
+
+## v1.38 — 19 décembre 2026
+- F136 : Réglages : connexion / déconnexion au NAS. « Clé » devient « Mot de passe NAS » (mot de passe du Carnet,
+  envoyé et vérifié comme avant) ; « Tester » devient « Connexion » ; texte d'explication sous la case supprimé.
+  Non connecté : case + « Connexion ». Connecté (ou appareil déjà testé en v1.37, sans rien retaper) : « Connecté au
+  NAS » + « Déconnexion ». Déconnexion (« Se déconnecter du NAS sur cet appareil ? » Oui / Annuler) : mot de passe
+  effacé sur cet appareil seulement, plus aucun appel automatique (synchro, archives, Carnet) ; fiches, notes,
+  documents et files d'attente gardés (rien d'effacé ni noté comme supprimé), envoyés après la prochaine connexion.
+  Mot de passe refusé plus tard : retour à la case avec « Mot de passe NAS refusé : retape-le dans ☰ Réglages puis
+  touche Connexion. ». Bouton « Oublier » remplacé par « Déconnexion » ; « Enregistrer » n'efface jamais le mot de
+  passe. Messages « clé » → « mot de passe NAS », « Tester » → « Connexion ». Voyant de synchro inchangé.
+- Nouveau cache hors ligne.

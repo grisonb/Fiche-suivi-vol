@@ -86,8 +86,8 @@ export function etatAcces() {
   return a.teste === sig ? 'ok' : 'a-tester';
 }
 export const accesAutorise = () => etatAcces() === 'ok';
-export const MESSAGE_CLE_REFUSEE = 'Clé refusée : corrige-la dans ☰ Réglages puis touche Tester.';
-export const MESSAGE_A_TESTER = 'Connexion au NAS à tester : ☰ Réglages, puis Tester.';
+export const MESSAGE_CLE_REFUSEE = 'Mot de passe NAS refusé : retape-le dans ☰ Réglages puis touche Connexion.';
+export const MESSAGE_A_TESTER = 'Pas connecté au NAS : ☰ Réglages, puis Connexion.';
 // Clé refusée par le NAS (synchro, missions ou envoi) : plus aucun appel automatique jusqu'au prochain test réussi.
 export function noterCleRefusee() {
   if (!reglagesComplets()) return;
@@ -113,7 +113,7 @@ export async function testerConnexion(cleTapee, adresseTapee = adresseNas()) {
   let u = null;
   try { u = new URL(adresse); } catch (_) { u = null; }
   if (!u || !/^https?:$/.test(u.protocol) || !u.hostname || !cle) {
-    return { etat: 'adresse', message: !cle ? 'Clé absente : tape la clé du Carnet.' : 'Le NAS ne répond pas comme prévu : réessaie plus tard.' };
+    return { etat: 'adresse', message: !cle ? 'Mot de passe NAS absent : tape-le puis touche Connexion.' : 'Le NAS ne répond pas comme prévu : réessaie plus tard.' };
   }
   if (navigator.onLine === false) return { etat: 'injoignable', message: 'Pas de réseau sur cet appareil : réessaie quand il revient.' };
   const r = await appeler(`${adresse}/carnet.php?action=test&v=2`, { method: 'POST', headers: { 'X-Carnet-Cle': cle } });
@@ -121,10 +121,10 @@ export async function testerConnexion(cleTapee, adresseTapee = adresseNas()) {
   if (d && d.ok === true) { noterTestReussi(adresse, cle); return { etat: 'ok', message: 'Connexion OK' }; }
   if (d && d.erreur) {
     const code = Number(d.code) || r.statut;
-    if (code === 401 || d.erreur === 'mot-de-passe') return { etat: 'cle', message: 'Clé refusée : vérifie la clé du Carnet.' };
+    if (code === 401 || d.erreur === 'mot-de-passe') return { etat: 'cle', message: 'Mot de passe NAS refusé : vérifie-le puis touche Connexion.' };
     if (code === 429 || d.erreur === 'trop-d-essais') {
       const min = Math.max(1, Math.ceil((Number(d.attente) || 60) / 60));
-      return { etat: 'attente', message: `Trop d’essais de clé : le NAS attend environ ${min} min avant d’accepter un nouvel essai.` };
+      return { etat: 'attente', message: `Trop d’essais de mot de passe : le NAS attend environ ${min} min avant d’accepter un nouvel essai.` };
     }
     if (code === 403 || d.erreur === 'origine' || d.erreur === 'action' || code === 404) return { etat: 'adresse', message: 'Le NAS ne répond pas comme prévu : réessaie plus tard.' };
     return { etat: 'erreur', message: messageErreur(d.erreur, code, d.detail) };
@@ -322,10 +322,10 @@ export function construireVol(f, maintenant = new Date()) {
 export function messageErreur(erreur, code, detail) {
   const e = String(erreur || '');
   const c = Number(code) || 0;
-  if (c === 401 || e === 'mot-de-passe') return 'Clé du Carnet refusée par le NAS (absente ou fausse) : corrige-la dans les réglages (⚙).';
+  if (c === 401 || e === 'mot-de-passe') return 'Mot de passe NAS refusé (absent ou faux) : retape-le dans ☰ Réglages puis touche Connexion.';
   if (c === 403 || e === 'origine') return 'Le NAS refuse cette appli (origine non autorisée).';
   if (c === 405 || e === 'methode') return 'Le NAS refuse ce type de demande (méthode) : carnet.php est peut-être à mettre à jour.';
-  if (c === 429 || e === 'trop-d-essais') return 'Trop d’essais de clé : le NAS attend un peu, réessaie plus tard.';
+  if (c === 429 || e === 'trop-d-essais') return 'Trop d’essais de mot de passe : le NAS attend un peu, réessaie plus tard.';
   if (c === 413 || e === 'trop-gros') return 'Vol trop gros pour le NAS.';
   if (c >= 500 || e === 'stockage') return 'Le NAS ne peut pas enregistrer pour l’instant (stockage), réessaie plus tard. Rien n’est perdu.';
   if (e === 'action') return 'Le NAS ne connaît pas cette action : carnet.php est à mettre à jour.';

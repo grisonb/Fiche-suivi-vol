@@ -220,12 +220,18 @@
   <div id="dlg-reglages" class="fond-dialogue" hidden>
     <form id="form-reglages" class="dialogue" autocomplete="off" novalidate>
       <h2>Réglages</h2>
-      <label class="ligne-reglage" for="reglage-cle">Clé de dépôt du Carnet</label>
-      <input id="reglage-cle" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Clé">
-      <p class="aide">Gardée sur cet appareil uniquement (à taper une seule fois). Elle sert à l’envoi au Carnet de vol, à la synchronisation des fiches entre vos appareils et aux archives ; elle n’est jamais imprimée ni envoyée ailleurs qu’au NAS (adresse écrite dans l’appli).</p>
-      <div class="ligne-tester">
-        <button type="button" id="reglages-tester" class="bouton bouton-tester">Tester</button>
-        <p id="reglages-test" class="resultat-test" role="status" aria-live="polite"></p>
+      <!-- v1.38 (F136) : non connecté : mot de passe + Connexion ; connecté : « Connecté au NAS » + Déconnexion -->
+      <div id="reglages-deconnecte">
+        <label class="ligne-reglage" for="reglage-cle">Mot de passe NAS</label>
+        <input id="reglage-cle" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Mot de passe NAS">
+        <div class="ligne-tester">
+          <button type="button" id="reglages-tester" class="bouton bouton-tester">Connexion</button>
+          <p id="reglages-test" class="resultat-test" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div id="reglages-connecte" class="ligne-tester" hidden>
+        <p class="connecte-nas">Connecté au NAS</p>
+        <button type="button" id="reglages-deconnexion" class="bouton bouton-tester">Déconnexion</button>
       </div>
       <p id="reglages-etat" class="aide"></p>
       <!-- v1.15 (F70) -->
@@ -249,7 +255,6 @@
       <!-- v1.16 (F62 bis) : PDF de test fictif pour vérifier les gestes de la visionneuse -->
       <p class="ligne-test-gestes"><button type="button" id="reglages-test-gestes" class="lien-discret">Test gestes</button></p>
       <div class="boutons">
-        <button type="button" id="reglages-oublier" class="bouton danger">Oublier</button>
         <button type="button" id="reglages-fermer" class="bouton bouton-fermer">Fermer</button>
         <button type="submit" id="reglages-enregistrer" class="bouton principal">Enregistrer</button>
       </div>

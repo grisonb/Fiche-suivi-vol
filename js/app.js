@@ -2149,7 +2149,7 @@ function majVoletCarnet() {
   const sansReglages = acces !== 'ok';
   $('carnet-envoyer').disabled = envoiEnCours || manque.length > 0 || !!loc || sansReglages;
   if (!envoiEnCours && !$('carnet-etat').dataset.garde) {
-    if (acces === 'sans-reglages') etatCarnet('Tapez d’abord la clé du NAS (menu ☰ → Réglages).', 'alerte');
+    if (acces === 'sans-reglages') etatCarnet('Connectez-vous d’abord au NAS (menu ☰ → Réglages → Connexion).', 'alerte');
     else if (acces === 'refusee') etatCarnet(carnet.MESSAGE_CLE_REFUSEE, 'erreur');
     else if (acces === 'a-tester') etatCarnet(carnet.MESSAGE_A_TESTER, 'alerte');
     else if (manque.length) etatCarnet(`Il manque : ${manque.join(' ; ')}.`, 'alerte');
@@ -2309,7 +2309,7 @@ function majEnvoiGroupe() {
   if (envoiGroupe) { texte = `Envoi au Carnet… ${envoiGroupe.k}/${envoiGroupe.n}`; actif = false; }
   else if (n === 0) { texte = 'Tout est envoyé ✓'; actif = false; }
   else if (navigator.onLine === false) { remarque = 'hors ligne'; actif = false; }
-  else if (acces === 'sans-reglages') { remarque = 'tapez d’abord la clé du NAS (☰ Réglages)'; actif = false; }
+  else if (acces === 'sans-reglages') { remarque = 'connectez-vous d’abord au NAS (☰ Réglages)'; actif = false; }
   else if (acces === 'refusee') { remarque = carnet.MESSAGE_CLE_REFUSEE; actif = false; }
   else if (acces === 'a-tester') { remarque = carnet.MESSAGE_A_TESTER; actif = false; }
   b.textContent = texte;
@@ -2324,7 +2324,7 @@ function raisonSautee(f, r) {
   return `il manque ${r.manque.join(', ')}`;
 }
 function raisonErreur(r) {
-  if (r.code === 401 || r.message === carnet.MESSAGE_CLE_REFUSEE) return 'clé refusée';
+  if (r.code === 401 || r.message === carnet.MESSAGE_CLE_REFUSEE) return 'mot de passe NAS refusé';
   if (r.etat === 'injoignable' && !r.code) return navigator.onLine === false ? 'hors ligne' : 'NAS injoignable';
   return r.message;
 }
@@ -2343,7 +2343,7 @@ async function envoyerTout() {
       majEnvoiGroupe();
       const ligne = { num: f.etape || String(fiches.indexOf(f) + 1), route: `${f.dep || '????'} → ${f.arr || '????'}` };
       lignes.push(ligne);
-      if (arret) { Object.assign(ligne, { genre: 'erreur', texte: 'erreur : non envoyée (clé refusée)' }); continue; }
+      if (arret) { Object.assign(ligne, { genre: 'erreur', texte: 'erreur : non envoyée (mot de passe NAS refusé)' }); continue; }
       const neuf = !f.carnet;
       carnetDe(f); // valeurs du panneau de l'étape (comme à son ouverture)
       const j2 = carnet.proposerJ2(fiches, f); // F100 : J.2 proposé le lendemain d'un J.1 (comme à l'ouverture)
@@ -2399,28 +2399,37 @@ function installerCarnet() {
 
   // Réglages
   const resultatTest = (texte, genre = '') => { const p = $('reglages-test'); p.textContent = texte; p.className = `resultat-test ${genre}`.trim(); p.dataset.etat = genre; };
+  // F136 : connecté (accès « ok ») : « Connecté au NAS » + Déconnexion ; sinon case du mot de passe + Connexion
+  // (mot de passe refusé plus tard : retour ici, case vide, avec le message de refus).
+  let etatAffiche = '';
   const etatReglages = () => {
     const a = carnet.etatAcces();
+    const connecte = a === 'ok';
+    $('reglages-connecte').hidden = !connecte;
+    $('reglages-deconnecte').hidden = connecte;
+    if (a !== etatAffiche && a === 'refusee') { $('reglage-cle').value = ''; resultatTest(''); }
+    etatAffiche = a;
     $('reglages-etat').textContent = {
-      'sans-reglages': 'Aucun réglage enregistré.',
-      'a-tester': 'Réglages enregistrés sur cet appareil, connexion pas encore testée : touche Tester (rien n’est envoyé au NAS avant).',
+      'sans-reglages': '',
+      'a-tester': 'Pas encore connecté sur cet appareil : touche Connexion (rien n’est envoyé au NAS avant).',
       refusee: carnet.MESSAGE_CLE_REFUSEE,
-      ok: 'Réglages enregistrés et testés sur cet appareil.',
-    }[a];
+      ok: '',
+    }[a] || '';
   };
   // Clé refusée (envoi, missions, synchro) ou test réussi : volet Carnet et réglages à jour.
   carnet.surChangementAcces(() => { majEnvoiGroupe(); if (!$('dlg-carnet').hidden) majVoletCarnet(); if (!$('dlg-reglages').hidden) etatReglages(); });
   $('btn-reglages').addEventListener('click', () => {
     const r = carnet.lireReglages();
-    $('reglage-cle').value = r.cle || '';
+    etatAffiche = '';
+    $('reglage-cle').value = carnet.etatAcces() === 'a-tester' ? r.cle || '' : '';
     $('reglage-roulage').value = lireRoulage().toFixed(1);
     $('reglage-affichage').value = affichageFiche();
     resultatTest('');
     etatReglages();
     $('dlg-reglages').hidden = false;
   });
-  // F31 : « Tester » : UN appel au NAS (adresse intégrée, F135) avec la clé tapée ; réussi → clé enregistrée, envoi et
-  // synchro permis sur cet appareil.
+  // F31 : « Connexion » (ex-« Tester », F136) : UN appel au NAS (adresse intégrée, F135) avec le mot de passe tapé ;
+  // réussi → mot de passe enregistré, envoi et synchro permis sur cet appareil (affichage « Connecté au NAS »).
   $('reglages-tester').addEventListener('click', async () => {
     const b = $('reglages-tester');
     if (b.disabled) return;
@@ -2441,11 +2450,12 @@ function installerCarnet() {
   });
   $('form-reglages').addEventListener('submit', async (e) => {
     e.preventDefault();
-    carnet.ecrireReglages($('reglage-cle').value);
     $('dlg-reglages').hidden = true;
-    const a = carnet.etatAcces();
-    if (a === 'ok') message('Réglages du NAS enregistrés sur cet appareil.', 'info', 3000);
-    else if (a !== 'sans-reglages') message('Réglages enregistrés. Touche Tester (☰ Réglages) pour activer l’envoi et la synchro.', 'alerte', 8000);
+    // F136 : connecté, la case est cachée : rien à enregistrer pour le NAS (jamais effacé par « Enregistrer »).
+    const tape = $('reglage-cle').value;
+    if (carnet.etatAcces() === 'ok' || !tape) return;
+    carnet.ecrireReglages(tape);
+    message('Mot de passe NAS enregistré. Touche Connexion (☰ Réglages) pour activer l’envoi et la synchro.', 'alerte', 8000);
     synchro.reglagesChanges();
     await carnet.actualiserMissions();
   });
@@ -2464,11 +2474,15 @@ function installerCarnet() {
     }
   });
   $('recuperer-fermer').addEventListener('click', () => { $('dlg-recuperer').hidden = true; });
-  $('reglages-oublier').addEventListener('click', async () => {
-    if (!await confirmer('Oublier les réglages', 'Effacer la clé du NAS de cet appareil ?', 'Oublier')) return;
+  // F136 : « Déconnexion » : mot de passe effacé sur CET appareil seulement ; plus aucun appel automatique au NAS
+  // (synchro, archives, Carnet). Fiches, notes, documents et files d'attente restent sur l'appareil (rien n'est
+  // effacé ni noté comme supprimé) et partent après la prochaine connexion.
+  $('reglages-deconnexion').addEventListener('click', async () => {
+    if (!await confirmer('Se déconnecter du NAS sur cet appareil ?', '', 'Oui')) return;
     carnet.oublierReglages();
     $('reglage-cle').value = '';
-    $('reglages-etat').textContent = 'Aucun réglage enregistré.';
+    resultatTest('');
+    etatReglages();
     synchro.reglagesChanges();
   });
 }

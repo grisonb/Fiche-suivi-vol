@@ -66,9 +66,9 @@ export function etat() {
   return e.etat;
 }
 export const TEXTES_ETAT = {
-  'sans-reglages': 'Archives NAS : clé du NAS absente (☰ Réglages) : archives gardées sur cet appareil.',
-  'a-tester': 'Archives NAS : connexion à tester (☰ Réglages, Tester) : archives gardées sur cet appareil.',
-  refusee: 'Archives NAS : clé refusée : archives gardées sur cet appareil.',
+  'sans-reglages': 'Archives NAS : pas connecté au NAS (☰ Réglages) : archives gardées sur cet appareil.',
+  'a-tester': 'Archives NAS : pas connecté au NAS (☰ Réglages, Connexion) : archives gardées sur cet appareil.',
+  refusee: 'Archives NAS : mot de passe NAS refusé : archives gardées sur cet appareil.',
   'non-installe': 'Archives NAS non installées : les archives restent sur cet appareil.',
   injoignable: 'NAS injoignable : les archives en attente partiront dès son retour.',
   ok: 'Archives NAS : à jour.',
@@ -184,7 +184,7 @@ function annoncerAttente(dire, id = '') {
   if (id && signales.has(id)) return;
   if (id) signales.add(id);
   if (e === 'non-installe') ctx.message('Archives NAS non installées : la mission reste sur cet appareil.', 'info', 6000);
-  else if (e === 'refusee') ctx.message('Sauvegarde NAS impossible : clé refusée. La mission reste sur cet appareil.', 'erreur', 8000);
+  else if (e === 'refusee') ctx.message('Sauvegarde NAS impossible : mot de passe NAS refusé. La mission reste sur cet appareil.', 'erreur', 8000);
   else ctx.message('Sauvegarde NAS en attente, nouvel essai automatique.', 'alerte', 6000);
 }
 

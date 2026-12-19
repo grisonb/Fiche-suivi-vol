@@ -340,6 +340,8 @@ html { background: var(--fond); }
 /* F31 : bouton Tester et son résultat dans les réglages. */
 .ligne-tester { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; flex-wrap: wrap; }
 .bouton-tester { min-width: 120px; }
+.connecte-nas { margin: 0; font-size: 17px; font-weight: 700; color: #16803d; flex: 1 1 160px; }
+body.sombre .connecte-nas { color: #7fdc9b; }
 .resultat-test { margin: 0; font-size: 16px; font-weight: 700; flex: 1 1 200px; }
 .resultat-test.ok { color: #16803d; }
 .resultat-test.erreur { color: #e00000; }
