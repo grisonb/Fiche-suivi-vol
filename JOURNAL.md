@@ -658,3 +658,9 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
 - Carburant du dégagement : règle inchangée. Un dégagement : ligne « Alternate Fuel » / « Dégagement » du tableau FUEL
   (sinon USED du dernier point de son tableau ALTERNATE). Deux dégagements : USED pour le 1er, tableau FUEL pour le 2e.
 - Nouveau cache hors ligne.
+
+## v1.40 — 26 décembre 2026
+- F139 : un seul dégagement : son carburant est maintenant la valeur USED du dernier point de son tableau ALTERNATE (la
+  ligne « Alternate Fuel » / « Dégagement » du tableau FUEL peut être plus grande) ; tableau FUEL seulement si USED est
+  illisible. Deux dégagements : inchangé. Une valeur tapée à la main n'est jamais remplacée.
+- Nouveau cache hors ligne.

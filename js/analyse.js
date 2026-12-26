@@ -199,9 +199,9 @@ export function analyserLog(elements) {
     c.altHautCode = d1.code; c.altHautDist = d1.dist; c.altHautFuel = d1.fuel || fuelTableau(d1.code);
     c.altCode = d2.code; c.altDist = d2.dist; c.altFuel = fuelTableau(d2.code) || d2.fuel;
   } else if (degagements.length === 1) {
-    // Un seul dégagement : comme avant (carburant du tableau FUEL, sinon celui du bloc)
+    // Un seul dégagement (v1.40, F139) : USED du dernier point de son tableau ALTERNATE, sinon le tableau FUEL
     c.altCode = degagements[0].code; c.altDist = degagements[0].dist;
-    if (!c.altFuel) c.altFuel = fuelTableau(c.altCode) || degagements[0].fuel;
+    if (degagements[0].fuel) c.altFuel = degagements[0].fuel;
   }
   if (degagements.length !== 2) { c.altHautCode = ''; c.altHautDist = ''; c.altHautFuel = ''; }
 
