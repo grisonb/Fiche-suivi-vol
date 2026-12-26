@@ -1,4 +1,4 @@
-// Test ciblé et COURT de la v1.41 : F139 (SLOT : une seule case, tolérance imprimée dessous, historique, CNL, vider,
+// Test ciblé et COURT de la v1.41 (et v1.42 : ensemble SLOT descendu, tolérance rouge et grasse) : F139 (SLOT : une seule case, tolérance imprimée dessous, historique, CNL, vider,
 // effacer l'historique ; ETD / ETA / dixièmes / F128 jamais touchés ; réimport ; fiches à 2 cases reprises ; « Supprimer la
 // saisie » ; archive ; écran et PDF ; synchro simulée). Valeurs FICTIVES, faux NAS seulement.
 // Lancement : outils/nodew.sh tests/v141.test.cjs
@@ -44,8 +44,9 @@ const encre = (pg, png, u, x0, y0, [x, y, l, h]) => pg.evaluate(async ({ b, r })
   for (let k = 0; k < d.length; k += 4) if (Math.min(d[k], d[k + 1], d[k + 2]) < 200) n++;
   return n;
 }, { b: png.toString('base64'), r: [x0 + x * u, y0 + y * u, l * u, h * u] });
-// Ancienne case du bas : ses 4 bords et l'intérieur sous le libellé ; libellé ; case du haut (bord gauche)
-const ZONES = { basCadre: [10, 380, 129, 29], basGauche: [10, 362.5, 5, 46], basDroite: [134, 362.5, 5, 46], libelle: [15, 364, 118, 14], hautCadre: [11, 330, 3, 20] };
+// v1.42 : ensemble descendu de 20 : place d'avant du mot « SLOT » vide ; reste de l'ancienne case du bas (entre la case
+// descendue et l'ovale ETD) vide hors libellé ; libellé ; mot et bord gauche de la case à leur nouvelle place
+const ZONES = { basCadre: [10, 400, 129, 24], basGauche: [10, 382.5, 5, 40], basDroite: [134, 382.5, 5, 40], motAvant: [40, 286, 70, 22], libelle: [15, 384, 118, 14], hautCadre: [11, 350, 3, 20], mot: [49, 309, 53, 18] };
 
 (async () => {
   const srv = await demarrerServeur();
@@ -67,19 +68,19 @@ const ZONES = { basCadre: [10, 380, 129, 29], basGauche: [10, 362.5, 5, 46], bas
   };
   const controleZones = async (pg, nom, png, u, x0, y0) => {
     const n = {}; for (const [k, z] of Object.entries(ZONES)) n[k] = await encre(pg, png, u, x0, y0, z);
-    verif(`${nom} : case du bas effacée, libellé sous la case, case du haut intacte`, [n.basCadre, n.basGauche, n.basDroite, n.libelle > 50, n.hautCadre > 20], [0, 0, 0, true, true]);
+    verif(`${nom} : case du bas effacée, libellé sous la case, case du haut intacte`, [n.basCadre, n.basGauche, n.basDroite, n.motAvant, n.libelle > 50, n.hautCadre > 20, n.mot > 50], [0, 0, 0, 0, true, true, true]);
   };
   const controleEcran = async (pg, nom, fichier) => {
     await pg.screenshot({ path: path.join(SORTIES, fichier) });
     const r = await pg.evaluate(() => { const m = document.querySelector('#calque-zones').getScreenCTM(); return [m.a, m.e, m.f]; });
     if (nom) await controleZones(pg, nom, fs.readFileSync(path.join(SORTIES, fichier)), r[0] * 2, r[1] * 2, r[2] * 2);
-    const b = await pg.evaluate(() => { const f = (k) => document.querySelector(`#calque-textes text[data-cle="${k}"]`).getBBox(); const t = f('slotTolerance'); return [t.x >= 9.9, t.x + t.width <= 138.5, Math.abs(t.x + t.width / 2 - 74.17) < 1.5]; });
-    verif(`${nom || fichier} : libellé centré, ne déborde pas`, b, [true, true, true]);
+    const b = await pg.evaluate(() => { const f = (k) => document.querySelector(`#calque-textes text[data-cle="${k}"]`).getBBox(); const t = f('slotTolerance'), e = document.querySelector('#calque-textes text[data-cle="slotTolerance"]'); return [t.x >= 9.9, t.x + t.width <= 138.5, Math.abs(t.x + t.width / 2 - 74.17) < 1.5, t.y + t.height < 426, e.getAttribute('font-weight')]; });
+    verif(`${nom || fichier} : libellé gras, centré, ne déborde pas, au-dessus de l’ovale ETD`, b, [true, true, true, true, '700']);
   };
 
   // ---------- iPad ----------
   const A = await contexte({ width: 820, height: 1180 }, false);
-  verif('Version affichée', await A.textContent('#version'), 'v1.41');
+  verif('Version affichée', await A.textContent('#version'), 'v1.42');
   await connecter(A);
   await A.setInputFiles('#choix-fichiers', [await fauxLog({ dep: 'PPPP', arr: 'QQQQ', etd: '0800' }), await fauxLog({ dep: 'QQQQ', arr: 'PPPP', etd: '1000' })]);
   await A.waitForFunction(() => /\/ 2$/.test(document.getElementById('indication').textContent), null, { timeout: 30000 });
@@ -91,18 +92,18 @@ const ZONES = { basCadre: [10, 380, 129, 29], basGauche: [10, 362.5, 5, 46], bas
   verif('Slot tapé', await caseSlot(A), '11|30');
   await taper(A, '1145');
   verif('2 slots : le plus récent en haut, actif', await histo(A), ['11h45*', '11h30']);
-  await controleEcran(A, 'iPad', 'v141-ipad.png');
+  await controleEcran(A, 'iPad', 'v142-ipad.png');
   await ouvrir(A);
   verif('Fenêtre : heure de saisie de l’appareil', (await A.$$eval('#slot-histo span', (l) => l.map((x) => /^tapé à \d\d:\d\d( · actif)?$/.test(x.textContent)))), [true, true]);
   verif('Fenêtre : « Effacer » remplacé par « Vider la case »', [await A.isVisible('#saisie-effacer'), await A.isVisible('#slot-vider')], [false, true]);
-  await A.screenshot({ path: path.join(SORTIES, 'v141-ipad-fenetre.png') });
+  await A.screenshot({ path: path.join(SORTIES, 'v142-ipad-fenetre.png') });
   await A.click('#slot-histo li:nth-child(2) button'); await A.waitForTimeout(150);
   verif('Ancien slot réactivé, sans doublon', [await caseSlot(A), await histo(A)], ['11|30', ['11h45', '11h30*']]);
   await ouvrir(A); await A.click('#slot-cnl'); await A.waitForTimeout(150);
   verif('CNL : affiché et noté', [await caseSlot(A), await histo(A)], ['CNL', ['CNL*', '11h45', '11h30']]);
   await ouvrir(A); await A.click('#saisie-valider'); await A.waitForTimeout(150);
   verif('CNL : Valider sans rien taper ne change rien', await caseSlot(A), 'CNL');
-  await A.screenshot({ path: path.join(SORTIES, 'v141-ipad-cnl.png') });
+  await A.screenshot({ path: path.join(SORTIES, 'v142-ipad-cnl.png') });
   verif('ETD / ETA / dixièmes / F128 inchangés', await horaires(A), h0);
 
   // Réimport du log modifié : slot et historique gardés, ETD du nouveau log
@@ -127,7 +128,7 @@ const ZONES = { basCadre: [10, 380, 129, 29], basGauche: [10, 362.5, 5, 46], bas
     const png = Buffer.from(r.png, 'base64'); fs.writeFileSync(path.join(SORTIES, `${nom}.png`), png);
     return { png, textes: r.textes };
   };
-  const P = await pdf('v141-pdf');
+  const P = await pdf('v142-pdf');
   await controleZones(A, 'PDF', P.png, (841.92 / 2 / 827) * 2.5, 0, 0);
   verif('PDF : « CNL » et tolérance imprimés, pas l’historique', [P.textes.filter((t) => t === 'CNL').length, P.textes.filter((t) => t === '(-5 min / +10 min)').length, P.textes.some((t) => /1145|11h45/.test(t))], [1, 2, false]);
 
@@ -163,19 +164,19 @@ const ZONES = { basCadre: [10, 380, 129, 29], basGauche: [10, 362.5, 5, 46], bas
   await B.reload(); await B.waitForSelector('body[data-pret="1"]'); await B.waitForTimeout(500);
   while (!(await B.textContent('#indication')).startsWith('Étape 1')) { await B.click('#btn-prec'); await B.waitForTimeout(200); }
   verif('Ancienne fiche à 2 slots : bas actif, haut dans l’historique', [await caseSlot(B), await histo(B)], ['08|45', ['08h45*', '08h15']]);
-  await controleEcran(B, 'Téléphone', 'v141-telephone.png');
+  await controleEcran(B, 'Téléphone', 'v142-telephone.png');
   await ouvrir(B);
   await B.evaluate(() => { window.__vueTest = { offsetTop: 0, height: 480 }; window.dispatchEvent(new Event('fsv-vue')); }); await B.waitForTimeout(150);
   const g = await B.evaluate(() => { const d = document.querySelector('#dlg-saisie .dialogue').getBoundingClientRect(), v = document.getElementById('saisie-valider').getBoundingClientRect(), c = document.getElementById('slot-cnl').getBoundingClientRect(); return [d.left >= 0 && d.right <= innerWidth, v.bottom <= 480, c.bottom <= 480]; });
   verif('Téléphone, clavier ouvert : fenêtre dans l’écran, Valider et CNL visibles', g, [true, true, true]);
   await B.evaluate(() => { delete window.__vueTest; window.dispatchEvent(new Event('fsv-vue')); }); await B.waitForTimeout(150);
-  await B.screenshot({ path: path.join(SORTIES, 'v141-telephone-fenetre.png') });
+  await B.screenshot({ path: path.join(SORTIES, 'v142-telephone-fenetre.png') });
   await B.click('#saisie-annuler');
   await B.click('#btn-suiv'); await B.waitForTimeout(300);
   verif('Ancienne fiche à 1 slot : actif', [await caseSlot(B), await histo(B)], ['10|10', ['10h10*']]);
   // Mode sombre
-  await B.emulateMedia({ colorScheme: 'dark' }); await B.waitForTimeout(900); await controleEcran(B, '', 'v141-telephone-sombre.png');
-  await ouvrir(B); await B.screenshot({ path: path.join(SORTIES, 'v141-telephone-fenetre-sombre.png') }); await B.click('#saisie-annuler');
+  await B.emulateMedia({ colorScheme: 'dark' }); await B.waitForTimeout(900); await controleEcran(B, '', 'v142-telephone-sombre.png');
+  await ouvrir(B); await B.screenshot({ path: path.join(SORTIES, 'v142-telephone-fenetre-sombre.png') }); await B.click('#saisie-annuler');
 
   // Archive, puis « Supprimer la saisie »
   await menu(A, '#btn-archiver'); await A.waitForFunction(() => /Mission archivée/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });

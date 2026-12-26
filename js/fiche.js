@@ -58,6 +58,7 @@ const STYLE = {
   prevuRouge: { police: 'bo', couleur: ROUGE }, // v1.6 : mini décollage (Black Ops One rouge)
   normal: { police: 'h', couleur: NOIR }, // libellé « Kg » de l'ovale redessiné
   noirGras: { police: 'hb', couleur: NOIR },
+  slotTolerance: { police: 'hb', couleur: '#ff0000' }, // v1.42 : même rouge que le mot « SLOT » imprimé
   // v1.17 (F75) : estimation de l'arrivée bloc : même écriture que l'heure réelle (Patrick Hand), sans faux gras, et
   // amincie par un liseré couleur du fond (jaune) de 0,6 pt posé par-dessus le contour des chiffres.
   estimation: { police: 'ph', couleur: BLEU, aminci: 0.6, fond: '#ffff00' },
@@ -169,7 +170,7 @@ export const CHAMPS = [
   // v1.1
   { cle: 'pax', libelle: 'PAX (nombre de passagers)', source: 'saisie', type: 'nombre', zone: [580, dy(96), 58, 40] },
   { cle: 'fret', libelle: 'FRET (kg, ex. 40 + 250)', source: 'saisie', type: 'fret', zone: [555, dy(149), 242, 58] },
-  { cle: 'slot1', libelle: 'SLOT', source: 'saisie', type: 'heure', zone: [12, 317, 124, 41] },
+  { cle: 'slot1', libelle: 'SLOT', source: 'saisie', type: 'heure', zone: [12, 337, 124, 41] },
   { cle: 'blocDep', libelle: 'Heure bloc départ UTC', source: 'saisie', type: 'heure', zone: [175, 421, 137, 49] },
   { cle: 'blocArr', libelle: 'Heure bloc arrivée UTC', source: 'saisie', type: 'heure', zone: [493, 421, 134, 49] },
   { cle: 'fuelDep', libelle: 'Carburant réel au départ (kg)', source: 'saisie', type: 'carburant', zone: [175, 478, 137, 47] },
@@ -414,11 +415,8 @@ export function formesFiche(f) {
     // F33 : zones du modèle remontées (effacées en blanc, puis redessinées plus haut).
     ...ZONES_DECALEES.map((z) => ({ type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: DY_PAX })),
     // F76 : « H » du modèle remontés en exposant (effacés dans la couleur de la case, recopiés plus haut).
-    // v1.41 : « CNL » : le « H » imprimé de la case SLOT est seulement effacé (rien n'est recopié)
-    ...H_DECALES.map((z) => (z.cle === 'slot1' && f && f.slot1 === SLOT_CNL
-      ? { type: 'rect', x: z.x, y: z.y, l: z.l, h: z.h, remplissage: z.fond }
-      : { type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: z.dy, fond: z.fond })),
-    { type: 'rect', ...SLOT_MASQUE, remplissage: '#ffffff', cle: 'slotMasque' }, // v1.41 : case SLOT du bas effacée
+    ...H_DECALES.filter((z) => z.cle !== 'slot1').map((z) => ({ type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: z.dy, fond: z.fond })),
+    ...formesSlot(f),
     // v1.27 (F104) : 2e dégagement : « / Nm / Kg » recopiés une ligne plus haut (copie : rien d'effacé)
     ...(deuxDegagements(f) ? formesDeuxDegagements() : []), // v1.28 (F105)
     { type: 'rect', x: ex, y: ey, l: el, h: eh, remplissage: '#ffffff' },
@@ -463,11 +461,25 @@ export function texteFret(v) {
 // masquée en blanc ; à sa place, la tolérance du créneau, centrée sous la case.
 // f.slot1 : slot actif (« HHMM »), « CNL » ou vide ; f.slotHisto : [{ v, t }], le plus récent en premier (t : heure de
 // l'appareil où il a été tapé, en ms ; 0 : inconnue). Le slot ne change jamais ETD, ETA, dixièmes ni contrôle F128.
-export const SLOT_BASE = 352;
+// v1.42 : mot « SLOT » imprimé (y 290 → 306,33), case et tolérance descendus ensemble de DY_SLOT, vers le milieu de
+// l'ancienne zone des 2 cases ; l'ovale ETD commence à y 426.
+const DY_SLOT = 20;
+export const SLOT_BASE = 352 + DY_SLOT;
 export const SLOT_CNL = 'CNL';
 const SLOT_CX = 74.17;
-const SLOT_MASQUE = { x: 10, y: 363, l: 128.4, h: 47 };
-export const SLOT_TOLERANCE = { t: '(-5 min / +10 min)', base: 375, taille: 10 };
+const SLOT_MASQUE = { x: 10, y: 363, l: 128.4, h: 47 }; // case du bas
+const SLOT_BLOC = { x: 9, y: 288, l: 131, h: 74 }; // mot « SLOT » et case du haut
+function formesSlot(f) {
+  const h = H_DECALES.find((z) => z.cle === 'slot1');
+  return [
+    { type: 'rect', ...SLOT_MASQUE, remplissage: '#ffffff', cle: 'slotMasque' },
+    { type: 'decalage', ...SLOT_BLOC, dy: DY_SLOT },
+    // « H » imprimé : effacé dans la case descendue, recopié en exposant (rien n'est recopié pour « CNL »)
+    { type: 'rect', x: h.x, y: h.y + DY_SLOT, l: h.l, h: h.h, remplissage: h.fond },
+    ...(f && f.slot1 === SLOT_CNL ? [] : [{ type: 'decalage', copie: true, x: h.x, y: h.y, l: h.l, h: h.h, dy: +(h.dy + DY_SLOT).toFixed(2) }]),
+  ];
+}
+export const SLOT_TOLERANCE = { t: '(-5 min / +10 min)', base: 375 + DY_SLOT, taille: 10 };
 // Fiche d'avant la v1.41 : 2 cases → celle du bas (la plus récente) devient le slot actif, celle du haut passe dans
 // l'historique ; une seule → slot actif. Même résultat sur tous les appareils ; sans effet sur une fiche déjà reprise.
 export function migrerSlot(f) {
@@ -590,7 +602,7 @@ export function textesFiche(f) {
     pose('slot1', sh, 64, SLOT_BASE, 28, 'd', STYLE.mainRouge);
     pose('slot1', sm, 87, SLOT_BASE, 28, 'g', STYLE.mainRouge);
   }
-  pose('slotTolerance', SLOT_TOLERANCE.t, SLOT_CX, SLOT_TOLERANCE.base, SLOT_TOLERANCE.taille, 'c', STYLE.normal);
+  pose('slotTolerance', SLOT_TOLERANCE.t, SLOT_CX, SLOT_TOLERANCE.base, SLOT_TOLERANCE.taille, 'c', STYLE.slotTolerance);
   // Cases jaunes : heures bloc réelles + temps calculé (Patrick Hand 30 pt, faux gras)
   const [bdh, bdm] = decouperHeure(f.blocDep);
   pose('blocDep', bdh, 231, 459.7, 30, 'd', STYLE.main);

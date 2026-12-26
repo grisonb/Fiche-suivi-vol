@@ -675,3 +675,9 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
 - Anciennes fiches à 2 slots : celui du bas devient le slot actif, celui du haut passe dans l'historique (heure inconnue).
 - (Le numéro F139 a aussi servi pour le carburant du dégagement en v1.40.)
 - Nouveau cache hors ligne.
+
+## v1.42 — 26 décembre 2026
+- SLOT : le mot « SLOT » imprimé, la case et la tolérance sont descendus ensemble de 20 unités (écran et impression),
+  sans toucher l'ovale ETD (28 unités libres).
+- « (-5 min / +10 min) » en rouge (même rouge que le mot « SLOT » imprimé) et gras, taille inchangée.
+- Nouveau cache hors ligne.
