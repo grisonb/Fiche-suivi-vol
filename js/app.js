@@ -13,7 +13,7 @@ import * as synchro from './synchro.js';
 import * as clavier from './clavier.js';
 import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini, valeursDuLog } from './reimport.js';
 import { ouvrirVisionneuse, installerVisionneuse, fermerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
-import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm } from './fdm.js';
+import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm, equipageLu, completerEquipage, poserEquipages } from './fdm.js';
 import { installerRetour } from './retour.js';
 import * as zoomFiche from './zoom-fiche.js';
 import * as sombre from './sombre.js';
@@ -289,10 +289,10 @@ async function apresDistant(bilan) {
   index = i >= 0 ? i : Math.min(index, Math.max(0, fiches.length - 1));
   for (const f of numeroterEtapes(fiches)) await enregistrer(f);
   // F90 : une version reçue d'un autre appareil vide l'historique Annuler de cette fiche (jamais défaire son travail)
-  for (const x of bilan.remplacees) notesUI.oublierHistorique(x.id);
+  for (const x of bilan.remplacees) if (!x.discret) notesUI.oublierHistorique(x.id);
   notesUI.changementDeFiche();
   afficher();
-  const visible = bilan.remplacees.find((x) => x.fiche && !estDoc(x.fiche) && (x.id === idCourante || x.conflit));
+  const visible = bilan.remplacees.find((x) => x.fiche && !x.discret && !estDoc(x.fiche) && (x.id === idCourante || x.conflit));
   if (visible) message(`Fiche ${etiquette(visible.fiche)} remplacée par une version plus récente venue d’un autre appareil.`, 'info', 6000);
   else if (bilan.supprimees) message(`${bilan.supprimees} fiche(s) supprimée(s) sur un autre appareil.`, 'info', 5000);
 }
@@ -871,6 +871,7 @@ async function reprendreArchive() {
   afficher();
   $('scene').scrollTop = 0;
   message(`Mission reprise : ${a.nom}`, 'info', 5000);
+  if (carnet.etatAcces() !== 'ok') relireEquipages(false).catch(() => {}); // v1.43 (sinon : après la synchro)
 }
 
 function installerArchives() {
@@ -2009,6 +2010,50 @@ async function reporterFdm(fdm, cibles = null, forcer = false, garderMainAuto = 
   return changees.length;
 }
 
+// ---------- v1.43 : équipage des FDM importées avant cette version ----------
+// La FDM est relue une fois dans son PDF gardé ; seul « equipage » est rempli (FDM et fiches du jour), sans question.
+// apresTour : appelé juste après un tour de synchro réussi : les fiches sont à jour, une vieille copie ne peut donc pas
+// écraser une version plus récente du NAS. Sans NAS connecté : gardé ici SANS nouvelle date de modification, et la
+// liste (CLE_EQUIPAGES) part après la première synchro réussie.
+const CLE_EQUIPAGES = 'fsv-equipages-a-envoyer';
+const fdmsIllisibles = new Set(); // pas de nouvel essai avant le prochain démarrage
+let relectureEnCours = false;
+async function relireEquipages(apresTour) {
+  const pasMaintenant = () => consultation || rechargementEnAttente || notesUI.enEdition();
+  if (relectureEnCours || pasMaintenant()) return;
+  relectureEnCours = true;
+  try {
+    let attente = [];
+    try { attente = JSON.parse(localStorage.getItem(CLE_EQUIPAGES) || '[]'); } catch (_) { attente = []; }
+    const garder = async (x) => {
+      if (consultation || !(fiches.includes(x) || fdms.includes(x))) return; // supprimée ou remplacée entre-temps
+      if (apresTour) { await enregistrer(x); return; }
+      attente = [...new Set([...attente, x.id])];
+      try { localStorage.setItem(CLE_EQUIPAGES, JSON.stringify(attente)); } catch (_) { /* plein */ }
+      await stock.enregistrerFiche(x);
+    };
+    for (const fdm of [...fdms]) {
+      const aLire = !equipageLu(fdm);
+      if (aLire) {
+        if (fdmsIllisibles.has(fdm.log)) continue;
+        const enreg = await stock.lireLog(fdm.log).catch(() => null);
+        if (!enreg) continue; // PDF pas encore arrivé : prochain tour
+        let relue = null;
+        try { relue = lireFdm(await lireElementsPdf(await pdfjs(), new Uint8Array(enreg.octets.slice(0)))); } catch (_) { relue = null; }
+        if (!relue) { fdmsIllisibles.add(fdm.log); continue; }
+        if (pasMaintenant() || !fdms.includes(fdm)) return;
+        completerEquipage(fdm, relue);
+      }
+      const changees = poserEquipages(fdm, fiches.filter((f) => f.date === fdm.date), aLire);
+      for (const x of aLire ? [fdm, ...changees] : changees) await garder(x);
+    }
+    if (apresTour && attente.length) {
+      for (const x of [...fdms, ...fiches].filter((y) => attente.includes(y.id))) await garder(x);
+      localStorage.removeItem(CLE_EQUIPAGES);
+    }
+  } finally { relectureEnCours = false; }
+}
+
 // ---------- LOG et FDM : PDF d'origine dans la visionneuse ----------
 // F41 : « Partager » = feuille de partage du système avec le PDF d'origine (son nom de fichier d'origine) ;
 // sans partage de fichiers, sur PC (F99) ou partage en échec : téléchargement. Partage annulé : aucun message.
@@ -2098,7 +2143,7 @@ async function ouvrirFdm() {
   try {
     await ouvrirVisionneuse(await pdfjs(), octets, `FDM ${fdm.fdm} — ${fdm.date}`, {
       partager: () => partagerOrigine(octets, nom),
-      actualiser: () => actualiserAvecFdm(fdm),
+      actualiser: () => actualiserAvecFdm(fdm, octets),
     });
   } catch (e) {
     message(`Affichage de la FDM impossible : ${e && e.message ? e.message : e}`, 'erreur');
@@ -2107,9 +2152,13 @@ async function ouvrirFdm() {
 
 // F38 : « Actualiser Fiche » (visionneuse FDM) : numéro FDM, n° d'étape, copilote et indicatif remis d'après la FDM
 // sur toutes les fiches de ce jour.
-async function actualiserAvecFdm(fdm) {
+async function actualiserAvecFdm(fdm, octets) {
   if (!await confirmer('Actualiser les fiches avec la FDM ?', '', 'Oui', 'Fermer')) return;
   const id = ficheCourante() && ficheCourante().id;
+  if (!equipageLu(fdm)) { // v1.43 : FDM importée avant : équipage relu dans le PDF ouvert
+    const relue = lireFdm(await lireElementsPdf(await pdfjs(), octets.slice()));
+    if (relue) { completerEquipage(fdm, relue); await enregistrer(fdm); }
+  }
   await reporterFdm(fdm, null, true);
   index = Math.max(0, fiches.findIndex((x) => x.id === id));
   await fermerVisionneuse();
@@ -2814,7 +2863,8 @@ async function demarrer() {
   // Synchro entre les appareils par le NAS (seulement si la clé du NAS est réglée).
   $('voyant-synchro').addEventListener('click', () => { const v = $('voyant-synchro'); if (v.title) message(v.title, ['erreur', 'refusee'].includes(v.dataset.etat) ? 'erreur' : v.dataset.etat === 'a-tester' ? 'alerte' : 'info', 6000); });
   carnet.migrerAcces(); // v1.9 : appareils déjà synchronisés = déjà testés
-  synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro, demanderEffacement });
+  synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro, demanderEffacement, apresTour: () => relireEquipages(true) });
+  if (carnet.etatAcces() !== 'ok') relireEquipages(false).catch(() => {});
   // Liste des missions (si réseau et réglages) : gardée pour le hors ligne. Lue APRÈS le premier tour de synchro :
   // une clé refusée par la synchro coupe aussi cette lecture (un seul appel refusé, F29).
   // F87 : archives en attente envoyées au NAS après le premier tour de synchro (jamais avant : F29)

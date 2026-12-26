@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import * as PDFLib from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { lireElementsPdf } from '../js/analyse.js';
-import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm } from '../js/fdm.js';
+import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm, equipageLu } from '../js/fdm.js';
 import { normaliser, valeurPourSaisie, numeroFdm } from '../js/fiche.js';
 
 const { fabriquerFdm } = createRequire(import.meta.url)('./fausse-fdm.cjs');
@@ -22,7 +22,7 @@ const etape = (dep, arr, pil, obs = '', depart = '07:00', arrivee = '08:00') => 
 let els = await lire(await fabriquerFdm(PDFLib, { numero: '00911/2030', date: '04/03/2030', etapes: [etape('SSSS', 'PPPP', 'KLM', 'MILAN 9Q')] }));
 verif('Reconnue comme FDM', typePdf(els), 'fdm');
 let lu = lireFdm(els);
-verif('1 étape : numéro, date, étape, copilote, indicatif', [lu.numero, lu.fdm, lu.date, lu.indicatif, lu.etapes], ['00911/2030', '911/2030', '04/03/2030', '', [{ n: 1, dep: 'SSSS', arr: 'PPPP', pil: 'KLM', indicatif: '9Q' }]]);
+verif('1 étape : numéro, date, étape, copilote, indicatif', [lu.numero, lu.fdm, lu.date, lu.indicatif, lu.etapes], ['00911/2030', '911/2030', '04/03/2030', '', [{ n: 1, dep: 'SSSS', arr: 'PPPP', pil: 'KLM', equipage: 'QQQ/KLM/RRR/SSS', indicatif: '9Q' }]]);
 verif('Identifiant de la journée', idFdm(lu.date), 'fdm-20300304');
 
 // 5 étapes : une étape sans MILAN reprend le précédent ; manifestes ignorés
@@ -61,6 +61,30 @@ appliquerFdm(v, { garderMain: true, initCarnet: (f) => (f.carnet = f.carnet || {
 verif('Garder mes saisies : valeurs tapées gardées, le reste posé', [fiches[0].indicatif, fiches[1].carnet.copi, fiches[2].fdm, fiches[0].fdm, fiches[1].etape, fiches[0].carnet.copi], ['8X', 'DEF', '034/2030', '912/2030', '2', 'ABE']);
 appliquerFdm(v, { initCarnet: (f) => f.carnet });
 verif('Remplacer : valeurs de la FDM partout', [fiches[0].indicatif, fiches[0].indicatifSource, fiches[1].carnet.copi, fiches[2].fdm, fiches[2].fdmManuel], ['4K', 'fdm', 'ABE', '912/2030', false]);
+
+// v1.43 : équipage complet CDB/PIL/PNC/PNC
+const eq = async (o) => lireFdm(await lire(await fabriquerFdm(PDFLib, { numero: '00915/2030', date: '07/03/2030', ...o })));
+const eqEtape = (dep, arr, equipage) => ({ ...etape(dep, arr, ''), equipage });
+const equipages = (x) => x.etapes.map((e) => e.equipage);
+verif('Équipage, 1 étape', equipages(await eq({ etapes: [eqEtape('PPPP', 'QQQQ', ['ABC', 'DEF', 'GHI', 'JKL'])] })), ['ABC/DEF/GHI/JKL']);
+const varie = await eq({ etapes: [eqEtape('PPPP', 'QQQQ', ['ABC', 'DEF', 'GHI', 'JKL']), eqEtape('QQQQ', 'RRRR', ['ABC', 'DEF', '', 'JKL']),
+  eqEtape('RRRR', 'SSSS', ['ABC', 'DEF', 'GHI', '']), eqEtape('SSSS', 'PPPP', ['MNO', 'ABC', 'JKL', 'GHI']), eqEtape('PPPP', 'RRRR', ['ABC', '', '', '']), eqEtape('RRRR', 'QQQQ', [])] });
+verif('Équipage : change entre les étapes, cases vides sautées, rien trouvé = vide', equipages(varie), ['ABC/DEF/GHI/JKL', 'ABC/DEF/JKL', 'ABC/DEF/GHI', 'MNO/ABC/JKL/GHI', 'ABC', '']);
+verif('Copilote (PIL) lu comme avant', varie.etapes.map((e) => e.pil), ['DEF', 'DEF', 'DEF', 'ABC', '', '']);
+verif('Une seule colonne PNC', equipages(await eq({ colonnes: ['CDB', 'PIL', 'PNC'], etapes: [eqEtape('PPPP', 'QQQQ', ['ABC', 'DEF', 'GHI'])] })), ['ABC/DEF/GHI']);
+verif('Trois PNC ; colonne inconnue ignorée ; ordre CDB/PIL/PNC', [
+  equipages(await eq({ colonnes: ['CDB', 'PIL', 'PNC', 'PNC', 'PNC'], etapes: [eqEtape('PPPP', 'QQQQ', ['ABC', 'DEF', 'GHI', 'JKL', 'MNO'])] })),
+  equipages(await eq({ colonnes: ['PIL', 'CDB', 'MEC', 'PNC'], etapes: [eqEtape('PPPP', 'QQQQ', ['DEF', 'ABC', 'XYZ', 'GHI'])] })),
+], [['ABC/DEF/GHI/JKL/MNO'], ['ABC/DEF/GHI']]);
+{
+  const jour = [{ id: 'e1', dep: 'QQQQ', arr: 'RRRR' }, { id: 'e2', dep: 'TTTT', arr: 'PPPP', equipage: 'ABC/DEF' }];
+  appliquerFdm(valeursFdm(varie, jour), { garderMain: true, initCarnet: (f) => (f.carnet = f.carnet || { copi: '' }) });
+  verif('Fiches : équipage de leur étape ; étape absente de la FDM = vide', jour.map((f) => f.equipage), ['ABC/DEF/JKL', '']);
+  const vieille = JSON.parse(JSON.stringify(varie)); vieille.etapes.forEach((e) => delete e.equipage);
+  const garde = [{ id: 'e3', dep: 'QQQQ', arr: 'RRRR', equipage: 'ABC/DEF/JKL' }];
+  appliquerFdm(valeursFdm(vieille, garde), {});
+  verif('FDM pas encore relue : équipage de la fiche laissé tel quel', [equipageLu(vieille), garde[0].equipage], [false, 'ABC/DEF/JKL']);
+}
 
 // Pas une FDM
 const autre = await PDFLib.PDFDocument.create();

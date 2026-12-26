@@ -80,7 +80,7 @@ const ZONES = { basCadre: [10, 400, 129, 24], basGauche: [10, 382.5, 5, 40], bas
 
   // ---------- iPad ----------
   const A = await contexte({ width: 820, height: 1180 }, false);
-  verif('Version affichée', await A.textContent('#version'), 'v1.42');
+  verif('Version affichée', await A.textContent('#version'), `v${/VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(RACINE, 'js', 'version.js'), 'utf8'))[1]}`);
   await connecter(A);
   await A.setInputFiles('#choix-fichiers', [await fauxLog({ dep: 'PPPP', arr: 'QQQQ', etd: '0800' }), await fauxLog({ dep: 'QQQQ', arr: 'PPPP', etd: '1000' })]);
   await A.waitForFunction(() => /\/ 2$/.test(document.getElementById('indication').textContent), null, { timeout: 30000 });

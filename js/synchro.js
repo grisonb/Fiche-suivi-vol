@@ -16,6 +16,7 @@
 // - L'absence d'une fiche sur le NAS ne veut jamais dire « à effacer » : elle est renvoyée.
 // - Plus d'une fiche à effacer d'un coup : question « Effacer N fiches venant d'un autre appareil ? » ; « Non » =
 //   gardées et renvoyées au NAS. Tout ce que la synchro efface est copié 7 jours (stockage.js, Réglages).
+import { migrerSlot } from './fiche.js';
 import * as stock from './stockage.js';
 import { lireReglages, empreinteAdresse, messageErreur, DELAI_MS, etatAcces, noterCleRefusee, surChangementAcces, MESSAGE_CLE_REFUSEE, MESSAGE_A_TESTER } from './carnet.js';
 
@@ -297,6 +298,7 @@ async function unTour() {
     if (bilan.supprimees) await stock.nettoyerLogs(await stock.toutesLesFiches()).catch(() => {});
     if (ctx) await ctx.apresDistant(bilan);
   }
+  if (ctx && ctx.apresTour) await ctx.apresTour().catch(() => {}); // v1.43 : fiches à jour : équipages des anciennes FDM
   const fin = lireEtat();
   voyant(enAttente(fin) ? 'attente' : 'ok');
   planifier(enAttente(fin) ? APRES_MODIF_MS : PERIODE_MS);
@@ -308,6 +310,12 @@ export function envoiPlusRecent(local, recue) {
   if (!l) return false;
   const r = recue && recue.carnet && recue.carnet.envoyeLe;
   return !r || r < l;
+}
+
+// v1.43 : seul l'équipage (jamais affiché) a changé : pas de message « remplacée », historique Annuler gardé.
+function memeSaufEquipage(a, b) {
+  const nu = ({ maj, equipage, ...x }) => JSON.stringify(x.type ? x : migrerSlot(x)); // slots mis à la forme v1.41 des deux côtés
+  return nu(a) === nu(b);
 }
 
 async function appliquer(elements, rep, bilan) {
@@ -343,7 +351,7 @@ async function appliquer(elements, rep, bilan) {
       if (garderMarque) x.attente[el.id] = f.maj;
     });
     bilan.recues++;
-    if (local) bilan.remplacees.push({ id: el.id, conflit: !!avant, fiche: f });
+    if (local) bilan.remplacees.push({ id: el.id, conflit: !!avant, fiche: f, discret: memeSaufEquipage(local, f) });
   }
   // Curseur trop ancien (ou NAS remis à zéro) : liste complète. F60 : une fiche que le NAS n'a pas n'est JAMAIS
   // effacée ici (l'absence ne veut pas dire « supprimée ») : elle est renvoyée au NAS.

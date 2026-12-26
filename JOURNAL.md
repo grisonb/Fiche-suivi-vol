@@ -681,3 +681,12 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
   sans toucher l'ovale ETD (28 unités libres).
 - « (-5 min / +10 min) » en rouge (même rouge que le mot « SLOT » imprimé) et gras, taille inchangée.
 - Nouveau cache hors ligne.
+
+## v1.43 — 26 décembre 2026
+- FDM : l'équipage complet de chaque étape (CDB, PIL et toutes les colonnes PNC) est lu et gardé dans la fiche, champ
+  « equipage » (ex. ABC/DEF/GHI/JKL ; case vide sautée ; rien trouvé = vide). Il suit la fiche : synchro, archives, export,
+  import. Mis à jour par une FDM réimportée ou « Actualiser Fiche ». Préparation pour l'appli Weight & Balance.
+- FDM importées avant : relues une fois dans leur PDF gardé, sans question, après une synchro réussie ; seuls l'équipage et la
+  date de modification de la fiche (nécessaire à l'envoi) changent. Équipage seul reçu d'un autre appareil : pas de message.
+- Rien ne change à l'écran, à l'impression ni dans l'envoi au Carnet de vol (copilote compris). Rien à changer sur le NAS.
+- Nouveau cache hors ligne.

@@ -28,6 +28,14 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - L'écran et le PDF doivent rester strictement identiques : les largeurs de texte sont mesurées avec les mêmes
   polices (`js/polices.js`) pour l'écran et le PDF.
 
+## Champs lus par l'appli Weight & Balance (contrat, sens unique Suivi → Weight & Balance, clé = n° de FDM)
+Dans chaque fiche (étape) : `id`, `fdm`, `date`, `dep`, `arr`, `etape`, `fuelTO`, `conso`, `pax`, `paxBase`, `fret`, `maj`, et
+`equipage` (v1.43). **Ne jamais changer leur nom ni leur forme** sans accord de l'utilisateur.
+`equipage` : trigrammes « CDB/PIL/PNC/PNC » lus dans la FDM, cases vides sautées ; vide = rien trouvé, absent = pas de FDM (ou
+pas encore relue). Jamais affiché, imprimé ni envoyé au Carnet ; `fiche-sync.php` garde la fiche telle quelle.
+Anciennes FDM : `relireEquipages` (`js/app.js`), seulement APRÈS un tour de synchro réussi (sinon une vieille copie
+écraserait la version récente du NAS) ; sans NAS : gardé sans changer `maj`, envoyé plus tard (`fsv-equipages-a-envoyer`).
+
 ## Organisation
 - `index.html`, `css/app.css`, `js/app.js` : interface (fiche en SVG, saisies, fenêtre carburant G/D/Total).
 - `js/analyse.js` : lecture du log (par libellés). `js/fiche.js` : champs, mise en page, calculs (PAX, POB, temps bloc, conso réelle,
@@ -174,5 +182,7 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
   archive, synchro sur le faux NAS, pixels écran et PDF) ; captures `v142-*`. `f.slot1` = slot actif (« HHMM », « CNL » ou
   vide), `f.slotHisto` = [{ v, t }] ; `slot2` n'existe plus (repris par `migrerSlot`, appelé dans `separer`). Les parties
   `slot2` de app.test, v110 et v117 sont périmées.
+- `outils/nodew.sh tests/v143.test.cjs` : équipage de la FDM dans chaque étape (import, FDM remplacée, « Actualiser Fiche »,
+  ancienne FDM relue une fois, vieille copie jamais par-dessus une récente, archive, export, reprise, synchro, Carnet identique).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

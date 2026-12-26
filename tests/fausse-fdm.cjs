@@ -4,7 +4,8 @@
 // organisme, numéros, dates (2030), OACI, trigrammes. Aucune donnée réelle.
 // La fonction ne dépend que de PDFLib (passé en argument) : utilisable dans Node et, via toString(), dans une page.
 // o = { numero: '00912/2030', date: '05/03/2030', indicatif: '' | 'MILAN 5H',
-//       etapes: [{ dep, arr, depart: '07:00', arrivee: '08:00', pil, obs: '' | ['ligne 1', 'ligne 2'] }] }
+//       colonnes: ['CDB', 'PIL', 'PNC', 'PNC'] (défaut),
+//       etapes: [{ equipage: ['ABC', 'DEF', '', 'JKL'] (défaut : QQQ, pil, RRR, SSS), dep, arr, depart: '07:00', arrivee: '08:00', pil, obs: '' | ['ligne 1', 'ligne 2'] }] }
 async function fabriquerFdm(PDFLib, o) {
   const { PDFDocument, StandardFonts } = PDFLib;
   const d = await PDFDocument.create();
@@ -38,10 +39,12 @@ async function fabriquerFdm(PDFLib, o) {
   y -= 29.5;
   t(p1, 'Equipage:', 31, y, true);
   y -= 18.7;
-  [['N°', 37.7], ['CDB', 73], ['PIL', 125.9], ['PNC', 175.1], ['PNC', 226.1]].forEach(([s, x]) => t(p1, s, x, y));
+  const colonnes = o.colonnes || ['CDB', 'PIL', 'PNC', 'PNC'];
+  const xs = [73, 125.9, 175.1, 226.1, 277];
+  t(p1, 'N°', 37.7, y); colonnes.forEach((s, k) => t(p1, s, xs[k], y));
   for (const [i, e] of o.etapes.entries()) {
     y -= 14.2;
-    t(p1, `Etape${i + 1}`, 31.6, y); t(p1, 'QQQ', 72.9, y); t(p1, e.pil, 124.1, y); t(p1, 'RRR', 174.9, y); t(p1, 'SSS', 226.3, y);
+    t(p1, `Etape${i + 1}`, 31.6, y); (e.equipage || ['QQQ', e.pil, 'RRR', 'SSS']).forEach((s, k) => { if (s) t(p1, s, xs[k] - 0.5, y); });
   }
   y -= 29.5;
   t(p1, "Service d'appartenance:", 31, y, true);
