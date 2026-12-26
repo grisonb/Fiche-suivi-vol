@@ -167,5 +167,7 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - `outils/nodew.sh tests/v138.test.cjs` : F136 (Réglages : Connexion / Déconnexion, appareil déjà testé directement
   connecté, déconnexion sans rien effacer, refus plus tard → case + message ; faux NAS) ; captures `v138-*`.
   Les anciens tests qui cliquent `#reglages-oublier` ou attendent les anciens textes « Clé / Tester » sont périmés.
+- `outils/nodew.sh tests/v139.test.cjs` : F138 (logs ForeFlight ancien anglais / nouveau anglais / nouveau français, PDF fictifs :
+  tableau FUEL, 2 dégagements, réimport anglais → français, FDM, synchro sur le faux NAS).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

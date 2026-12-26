@@ -83,7 +83,7 @@ numeroterEtapes(fs3);
 verif('Plus qu’une date : rang effacé', fs3.map((f) => f.jour), ['']);
 
 // Messages d'erreur du NAS (protocole &v=2 : code dans le JSON)
-verif('NAS 401', /Clé du Carnet refusée/.test(messageErreur('mot-de-passe', 401)), true);
+verif('NAS 401', /Mot de passe NAS refusé/.test(messageErreur('mot-de-passe', 401)), true);
 verif('NAS 403', /origine non autorisée/.test(messageErreur('origine', 403)), true);
 verif('NAS 405', /méthode/.test(messageErreur('methode', 405)), true);
 verif('NAS 500', /stockage/.test(messageErreur('stockage', 500)), true);

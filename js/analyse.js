@@ -46,19 +46,40 @@ function valeurSous(elements, libelle) {
   return sous.length ? sous[0].str.trim() : null;
 }
 
-// Premier entier (quantité) sur la ligne qui commence par le libellé, après la ligne d'en-tête « FUEL ».
-function valeurLigneCarburant(ls, libelle, depuis) {
-  const re = new RegExp('^' + libelle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
-  for (let i = depuis; i < ls.length; i++) {
-    const l = ls[i];
-    if (!re.test(l.texte)) continue;
-    for (const e of l.els.slice(1)) {
-      const n = entier(e.str);
-      if (n !== null) return { valeur: n, ligne: l };
+// v1.39 (F138) : tableau FUEL, libellés anglais ou français (ForeFlight), en majuscules / minuscules, sans accent.
+const LIBELLES_CARBURANT = {
+  taxi: 'taxi|roulage', etape: 'destination|etape', degagement: 'alternate fuel|degagement',
+  miniBloc: 'min required|min bloc', total: 'total', atterrissage: 'landing|atterrissage',
+};
+
+// Lignes du tableau FUEL : seulement ses colonnes à lui (à gauche de « WEIGHTS »), et seulement jusqu'au tableau suivant
+// (niveaux « MAX CRUISE RATING… », points, relevés) : rien d'autre ne peut être pris pour un carburant.
+function lignesCarburant(ls) {
+  const i = ls.findIndex((l) => /^FUEL\b/i.test(l.texte));
+  const debut = Math.max(0, i);
+  const poids = i >= 0 ? ls[i].els.find((e) => /^WEIGHTS\b/i.test(e.str.trim())) : null;
+  const out = [];
+  for (let k = debut + (i >= 0 ? 1 : 0); k < ls.length; k++) {
+    if (i >= 0 && /^(MAX CRUISE|LONG RANGE CRUISE|INTERMEDIATE CRUISE|ALTITUDE\b|ALT\/RVSM|RAMP\b|AWY\b|WAYPOINT\b)/i.test(ls[k].texte)) break;
+    const t = ls[k].els.filter((e) => !poids || e.x < poids.x - 3).map((e) => e.str.trim()).join(' ');
+    if (t) out.push(sansAccent(t));
+  }
+  return out;
+}
+
+// Quantité (premier entier isolé) de la ligne qui commence par le libellé : { valeur, code }. code : OACI du dégagement,
+// sur la même ligne (« Alternate Fuel AAAA 372 ») ou seul sur une des lignes suivantes (nouveau format).
+function carburant(lignesFuel, cle) {
+  const re = new RegExp(`^(?:${LIBELLES_CARBURANT[cle]})\\b(.*)$`, 'i');
+  for (let i = 0; i < lignesFuel.length; i++) {
+    const m = re.exec(lignesFuel[i]);
+    const n = m && /(?:^|\s)(\d{1,6})(?=\s|$)/.exec(m[1]);
+    if (!n) continue;
+    let code = (/\b[A-Z]{4}\b/.exec(m[1]) || [''])[0];
+    for (let k = i + 1; !code && k <= i + 3 && k < lignesFuel.length && !/\s\d+\s+(\d+:\d{2}|-)/.test(lignesFuel[k]); k++) {
+      if (/^[A-Z]{4}$/.test(lignesFuel[k])) code = lignesFuel[k];
     }
-    // Libellé et valeur dans un même élément de texte.
-    const m = new RegExp(re.source + '\\D*?(\\d+)\\s', 'i').exec(l.texte + ' ');
-    if (m) return { valeur: +m[1], ligne: l };
+    return { valeur: +n[1], code };
   }
   return null;
 }
@@ -120,22 +141,19 @@ export function analyserLog(elements) {
   if (m) c.fl = String(+m[1]);
 
   // Tableau FUEL
-  const iFuel = Math.max(0, ls.findIndex((l) => /^FUEL\b/i.test(l.texte)));
-  const dest = valeurLigneCarburant(ls, 'Destination', iFuel);
+  const lf = lignesCarburant(ls);
+  const dest = carburant(lf, 'etape');
   if (dest) c.conso = String(dest.valeur);
-  const taxi = valeurLigneCarburant(ls, 'Taxi', iFuel);
-  const total = valeurLigneCarburant(ls, 'Total', iFuel);
+  const taxi = carburant(lf, 'taxi');
+  const total = carburant(lf, 'total');
   if (taxi && total) c.fuelTO = String(total.valeur - taxi.valeur);
-  // Mini décollage par défaut (v1.6) : ligne « Min required » du tableau FUEL, valeur prise telle quelle.
-  const minReq = valeurLigneCarburant(ls, 'Min required', iFuel);
+  // Mini décollage par défaut (v1.6) : ligne « Min required » / « Min Bloc » du tableau FUEL, valeur prise telle quelle.
+  const minReq = carburant(lf, 'miniBloc');
   if (minReq) c.miniKg = String(minReq.valeur);
-  const atterr = valeurLigneCarburant(ls, 'Landing', iFuel);
+  const atterr = carburant(lf, 'atterrissage');
   if (atterr) c.fuelLdg = String(atterr.valeur);
-  const ligneAltFuel = ls.slice(iFuel).find((l) => /^Alternate Fuel\b/i.test(l.texte));
-  if (ligneAltFuel) {
-    const n = ligneAltFuel.els.slice(1).map((e) => entier(e.str)).find((v) => v !== null);
-    if (n != null) c.altFuel = String(n);
-  }
+  const altFuel = carburant(lf, 'degagement');
+  if (altFuel) c.altFuel = String(altFuel.valeur);
 
   // Dégagements : un bloc « ALTERNATE #n CCCC / ROUTE: ... » par dégagement (v1.27, F104 : 1 ou 2 dégagements).
   // Distance : valeur REM (colonne DIST) de la ligne des coordonnées du premier point du bloc.
@@ -174,7 +192,7 @@ export function analyserLog(elements) {
     }
     return g;
   });
-  const fuelTableau = (code) => { const r = new RegExp('Alternate Fuel\\s+' + code + '\\s+(\\d+)', 'i').exec(tout); return r ? r[1] : ''; };
+  const fuelTableau = (code) => (altFuel && altFuel.code === code ? String(altFuel.valeur) : '');
   if (degagements.length === 2) {
     // 1er dégagement : ligne du dessus ; 2e : ligne imprimée « ALT: »
     const [d1, d2] = degagements;

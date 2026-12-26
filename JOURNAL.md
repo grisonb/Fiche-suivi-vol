@@ -647,3 +647,14 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
   touche Connexion. ». Bouton « Oublier » remplacé par « Déconnexion » ; « Enregistrer » n'efface jamais le mot de
   passe. Messages « clé » → « mot de passe NAS », « Tester » → « Connexion ». Voyant de synchro inchangé.
 - Nouveau cache hors ligne.
+
+## v1.39 — 26 décembre 2026
+- F138 : nouveau format des logs ForeFlight. Trois variantes lues : ancien format anglais, nouveau anglais, nouveau
+  français. En français, le délestage, le carburant au décollage, à l'atterrissage et le mini décollage restaient vides
+  (libellés Etape, Roulage, Total, Atterrissage, Min Bloc, Dégagement) ; au réimport d'un log français sur une fiche
+  existante, les anciens carburants restaient en place. Tableau FUEL lu seulement dans ses propres colonnes et jusqu'au
+  tableau suivant (poids, niveaux et points jamais pris pour un carburant) ; libellés coupés sur 2 lignes, OACI du
+  dégagement sur une ligne plus bas, nombres collés, lignes Holding et Discretionary acceptés.
+- Carburant du dégagement : règle inchangée. Un dégagement : ligne « Alternate Fuel » / « Dégagement » du tableau FUEL
+  (sinon USED du dernier point de son tableau ALTERNATE). Deux dégagements : USED pour le 1er, tableau FUEL pour le 2e.
+- Nouveau cache hors ligne.
