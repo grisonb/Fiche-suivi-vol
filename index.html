@@ -143,6 +143,17 @@
         <button type="button" id="saisie-annuler" class="bouton bouton-fermer">Annuler</button>
         <button type="submit" id="saisie-valider" class="bouton principal">Valider</button>
       </div>
+      <!-- v1.41 (F139) : case SLOT : CNL, vider, historique -->
+      <div id="saisie-slot" class="saisie-slot" hidden>
+        <div class="slot-actions">
+          <button type="button" id="slot-cnl" class="bouton slot-cnl">CNL</button>
+          <button type="button" id="slot-vider" class="bouton">Vider la case</button>
+        </div>
+        <h3>Historique</h3>
+        <p id="slot-histo-vide" class="aide">Aucun slot.</p>
+        <ul id="slot-histo" class="slot-histo"></ul>
+        <button type="button" id="slot-effacer-histo" class="bouton">Effacer l’historique</button>
+      </div>
     </form>
   </div>
 

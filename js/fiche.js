@@ -81,15 +81,14 @@ const HAUT_PH = (taille, base, contour) => +(base - (663 * taille) / 1000 / S - 
 const HAUT_HB = (cy) => +(cy - (729 * 24) / 1000 / S / 2).toFixed(2); // Helvetica-Bold 24 pt centré sur l'encre (F67)
 export const H_MODELE = {
   slot1: { encre: [70.92, 78.5, 344, 353.58], haut: HAUT_PH(28, 352, 0.9), fond: '#ffffff' },
-  slot2: { encre: [70.42, 78, 392.33, 401.92], haut: HAUT_PH(28, 400, 0.9), fond: '#ffffff' },
   etd: { encre: [71.08, 78.67, 456.83, 467.5], haut: HAUT_HB(451.6), fond: '#ffffff' },
   blocDep: { encre: [239.75, 247.42, 455.7, 465.28], haut: HAUT_PH(30, 459.7, 0.9), fond: '#ffff00' },
   blocArr: { encre: [555.5, 563.08, 455, 465.67], haut: HAUT_PH(30, 459.7, 0.9), fond: '#ffff00' },
   eta: { encre: [719.17, 726.83, 452.5, 463.17], haut: HAUT_HB(447.2), fond: '#ffffff' },
 };
-const H_DECALES = Object.values(H_MODELE).map(({ encre: [x0, x1, y0, y1], haut, fond }) => {
+const H_DECALES = Object.entries(H_MODELE).map(([cle, { encre: [x0, x1, y0, y1], haut, fond }]) => {
   const m = 0.7; // marge autour de l'encre (lissage de l'image de fond)
-  return { x: +(x0 - m).toFixed(2), y: +(y0 - m).toFixed(2), l: +(x1 - x0 + 2 * m).toFixed(2), h: +(y1 - y0 + 2 * m).toFixed(2), dy: +(haut - y0).toFixed(2), fond };
+  return { x: +(x0 - m).toFixed(2), y: +(y0 - m).toFixed(2), l: +(x1 - x0 + 2 * m).toFixed(2), h: +(y1 - y0 + 2 * m).toFixed(2), dy: +(haut - y0).toFixed(2), fond, cle };
 });
 export const ZONES_DECALEES = [
   { x: 474, y: 66, l: 332, h: 144 }, // PAX (libellé, ligne, cadre bleu du total) et FRET (libellé et cadre)
@@ -170,8 +169,7 @@ export const CHAMPS = [
   // v1.1
   { cle: 'pax', libelle: 'PAX (nombre de passagers)', source: 'saisie', type: 'nombre', zone: [580, dy(96), 58, 40] },
   { cle: 'fret', libelle: 'FRET (kg, ex. 40 + 250)', source: 'saisie', type: 'fret', zone: [555, dy(149), 242, 58] },
-  { cle: 'slot1', libelle: 'SLOT (case du haut)', source: 'saisie', type: 'heure', zone: [12, 317, 124, 41] },
-  { cle: 'slot2', libelle: 'SLOT (case du bas)', source: 'saisie', type: 'heure', zone: [12, 365, 124, 42] },
+  { cle: 'slot1', libelle: 'SLOT', source: 'saisie', type: 'heure', zone: [12, 317, 124, 41] },
   { cle: 'blocDep', libelle: 'Heure bloc départ UTC', source: 'saisie', type: 'heure', zone: [175, 421, 137, 49] },
   { cle: 'blocArr', libelle: 'Heure bloc arrivée UTC', source: 'saisie', type: 'heure', zone: [493, 421, 134, 49] },
   { cle: 'fuelDep', libelle: 'Carburant réel au départ (kg)', source: 'saisie', type: 'carburant', zone: [175, 478, 137, 47] },
@@ -416,7 +414,11 @@ export function formesFiche(f) {
     // F33 : zones du modèle remontées (effacées en blanc, puis redessinées plus haut).
     ...ZONES_DECALEES.map((z) => ({ type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: DY_PAX })),
     // F76 : « H » du modèle remontés en exposant (effacés dans la couleur de la case, recopiés plus haut).
-    ...H_DECALES.map((z) => ({ type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: z.dy, fond: z.fond })),
+    // v1.41 : « CNL » : le « H » imprimé de la case SLOT est seulement effacé (rien n'est recopié)
+    ...H_DECALES.map((z) => (z.cle === 'slot1' && f && f.slot1 === SLOT_CNL
+      ? { type: 'rect', x: z.x, y: z.y, l: z.l, h: z.h, remplissage: z.fond }
+      : { type: 'decalage', x: z.x, y: z.y, l: z.l, h: z.h, dy: z.dy, fond: z.fond })),
+    { type: 'rect', ...SLOT_MASQUE, remplissage: '#ffffff', cle: 'slotMasque' }, // v1.41 : case SLOT du bas effacée
     // v1.27 (F104) : 2e dégagement : « / Nm / Kg » recopiés une ligne plus haut (copie : rien d'effacé)
     ...(deuxDegagements(f) ? formesDeuxDegagements() : []), // v1.28 (F105)
     { type: 'rect', x: ex, y: ey, l: el, h: eh, remplissage: '#ffffff' },
@@ -456,7 +458,32 @@ export function texteFret(v) {
   return `${vals.join(' + ')} = ${vals.reduce((a, b) => a + b, 0)} kg`;
 }
 
-export const SLOT_BASE = [352, 400]; // lignes de base des deux cases SLOT
+// ---------- v1.41 (F139 SLOT) : une seule case SLOT (celle du haut du modèle) ----------
+// Case du haut (bords extérieurs mesurés sur le modèle) : x 11,33 → 137, y 316 → 360,33. Case du bas : y 364,33 → 408,67 :
+// masquée en blanc ; à sa place, la tolérance du créneau, centrée sous la case.
+// f.slot1 : slot actif (« HHMM »), « CNL » ou vide ; f.slotHisto : [{ v, t }], le plus récent en premier (t : heure de
+// l'appareil où il a été tapé, en ms ; 0 : inconnue). Le slot ne change jamais ETD, ETA, dixièmes ni contrôle F128.
+export const SLOT_BASE = 352;
+export const SLOT_CNL = 'CNL';
+const SLOT_CX = 74.17;
+const SLOT_MASQUE = { x: 10, y: 363, l: 128.4, h: 47 };
+export const SLOT_TOLERANCE = { t: '(-5 min / +10 min)', base: 375, taille: 10 };
+// Fiche d'avant la v1.41 : 2 cases → celle du bas (la plus récente) devient le slot actif, celle du haut passe dans
+// l'historique ; une seule → slot actif. Même résultat sur tous les appareils ; sans effet sur une fiche déjà reprise.
+export function migrerSlot(f) {
+  if (f.slot2) {
+    const vus = Array.isArray(f.slotHisto) ? f.slotHisto : [];
+    f.slotHisto = [f.slot2, f.slot1, ...vus.map((x) => x.v)].filter((v, i, l) => v && l.indexOf(v) === i)
+      .map((v) => vus.find((x) => x.v === v) || { v, t: 0 });
+    f.slot1 = f.slot2;
+    f.slot2 = '';
+  } else if (!Array.isArray(f.slotHisto)) f.slotHisto = f.slot1 ? [{ v: f.slot1, t: 0 }] : [];
+  return f;
+}
+// Slot tapé (ou CNL) : actif et en tête de l'historique, jamais en double.
+export function historiqueSlot(f, v, t) {
+  return [{ v, t }, ...(f.slotHisto || []).filter((x) => x.v !== v)];
+}
 export const FRET_LARGEUR_MAX = 226; // unités 827
 export const FRET_TAILLE = 24;
 export const FRET_TAILLE_MIN = 10;
@@ -557,12 +584,13 @@ export function textesFiche(f) {
     pose('fret', tf, 677, dy(187.1) - (FRET_TAILLE - taille) * 0.36 / S, taille, 'c');
   }
   // SLOT (v1.6) : écriture manuscrite rouge (Patrick Hand faux gras) 28 pt, le « H » imprimé entre les deux
-  const [s1h, s1m] = decouperHeure(f.slot1);
-  pose('slot1', s1h, 64, SLOT_BASE[0], 28, 'd', STYLE.mainRouge);
-  pose('slot1', s1m, 87, SLOT_BASE[0], 28, 'g', STYLE.mainRouge);
-  const [s2h, s2m] = decouperHeure(f.slot2);
-  pose('slot2', s2h, 64, SLOT_BASE[1], 28, 'd', STYLE.mainRouge);
-  pose('slot2', s2m, 87, SLOT_BASE[1], 28, 'g', STYLE.mainRouge);
+  if (f.slot1 === SLOT_CNL) pose('slot1', SLOT_CNL, SLOT_CX, SLOT_BASE, 28, 'c', STYLE.mainRouge); // v1.41
+  else {
+    const [sh, sm] = decouperHeure(f.slot1);
+    pose('slot1', sh, 64, SLOT_BASE, 28, 'd', STYLE.mainRouge);
+    pose('slot1', sm, 87, SLOT_BASE, 28, 'g', STYLE.mainRouge);
+  }
+  pose('slotTolerance', SLOT_TOLERANCE.t, SLOT_CX, SLOT_TOLERANCE.base, SLOT_TOLERANCE.taille, 'c', STYLE.normal);
   // Cases jaunes : heures bloc réelles + temps calculé (Patrick Hand 30 pt, faux gras)
   const [bdh, bdm] = decouperHeure(f.blocDep);
   pose('blocDep', bdh, 231, 459.7, 30, 'd', STYLE.main);

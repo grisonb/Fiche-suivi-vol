@@ -170,5 +170,9 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 - `outils/nodew.sh tests/v139.test.cjs` : F138 (logs ForeFlight ancien anglais / nouveau anglais / nouveau français, PDF fictifs :
   tableau FUEL, 2 dégagements, réimport anglais → français, FDM, synchro sur le faux NAS) et F139 (v1.40 : un seul dégagement :
   carburant = USED de son tableau ALTERNATE, tableau FUEL en secours).
+- `outils/nodew.sh tests/v141.test.cjs` : F139 SLOT (une case, CNL, historique, vider, réimport, reprise des fiches à 2 slots,
+  archive, synchro sur le faux NAS, pixels écran et PDF) ; captures `v141-*`. `f.slot1` = slot actif (« HHMM », « CNL » ou
+  vide), `f.slotHisto` = [{ v, t }] ; `slot2` n'existe plus (repris par `migrerSlot`, appelé dans `separer`). Les parties
+  `slot2` de app.test, v110 et v117 sont périmées.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

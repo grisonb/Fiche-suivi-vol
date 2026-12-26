@@ -2,7 +2,7 @@
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
 import { ZONE_NOTES } from './fiche.js';
-import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue, SLOT_CNL, migrerSlot, historiqueSlot } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -70,7 +70,7 @@ function separer(tout) {
   pagesVol = tout.filter((x) => x.type === 'gendec' || x.type === 'crew');
   wbs = tout.filter((x) => x.type === 'wb');
   divers = tout.filter((x) => x.type === 'divers').sort((a, b) => (a.cree || 0) - (b.cree || 0));
-  for (const f of fiches) if (!f.notes) f.notes = [];
+  for (const f of fiches) { if (!f.notes) f.notes = []; migrerSlot(f); } // v1.41 : anciennes fiches à 2 cases SLOT
 }
 let pdfPret = null; // { octets, nom }
 
@@ -116,7 +116,7 @@ async function trierEtNumeroter() {
 
 const manquants = (f) => CHAMPS_LOG.filter((k) => !f[k] && !CHAMPS_FACULTATIFS.includes(k)); // v1.27 : 2e ligne de dégagement facultative
 // F35 : ce que « Supprimer la saisie » efface (PAX → total et POB vides ; F92 : chiffre imprimé du PAX remis à 2 ; cases jaunes et vertes → Δ disparaît).
-const SAISIE_EFFACABLE = ['pax', 'paxBase', 'fret', 'slot1', 'slot2', 'blocDep', 'blocArr', 'fuelDep', 'fuelArr'];
+const SAISIE_EFFACABLE = ['pax', 'paxBase', 'fret', 'slot1', 'blocDep', 'blocArr', 'fuelDep', 'fuelArr'];
 const etiquette = (f) => `${f.dep || '????'} – ${f.arr || '????'}`;
 const ficheCourante = () => fiches[index] || null;
 // Volet Carnet de vol d'une fiche (à la première ouverture : valeurs de l'étape précédente).
@@ -1259,6 +1259,9 @@ function ouvrirSaisie(cle) {
   $('saisie-plus').hidden = c.type !== 'fret';
   $('saisie-aide').textContent = aides[c.type] || '';
   inp.value = valeurPourSaisie(c.type, f[cle]);
+  $('saisie-slot').hidden = cle !== 'slot1';
+  $('saisie-effacer').hidden = cle === 'slot1'; // SLOT : « Vider la case »
+  if (cle === 'slot1') majFenetreSlot();
   $('dlg-saisie').hidden = false;
   rappelLog('saisie-log', cle, () => saisieCle, (v) => { const k = saisieCle; fermerSaisie(); poserValeur(k, v); });
   // focus() dans le même geste pour que le clavier de l'iPad s'ouvre.
@@ -1270,6 +1273,60 @@ function fermerSaisie() {
   $('dlg-saisie').hidden = true;
   $('saisie-valeur').blur();
   saisieCle = null;
+}
+
+// ---------- v1.41 (F139) : SLOT : slot actif, CNL, historique ----------
+// Rien d'autre que f.slot1 et f.slotHisto n'est modifié (ni ETD, ni ETA, ni dixièmes, ni contrôle des horaires).
+async function poserSlot(valeur, histo = null) {
+  const f = ficheCourante();
+  if (!f || consultation) return;
+  f.slot1 = valeur;
+  if (histo) f.slotHisto = histo;
+  afficher();
+  await enregistrer(f);
+}
+async function saisirSlot(v) {
+  const f = ficheCourante();
+  fermerSaisie();
+  if (!f || v === (f.slot1 || '')) return;
+  await poserSlot(v, v ? historiqueSlot(f, v, Date.now()) : null);
+}
+const texteSlot = (v) => (v === SLOT_CNL ? SLOT_CNL : hhmm(v));
+function texteQuandSlot(t) {
+  if (!t) return 'heure inconnue';
+  const d = new Date(t), n = (x) => String(x).padStart(2, '0');
+  const jour = d.toDateString() === new Date().toDateString() ? '' : `le ${n(d.getDate())}/${n(d.getMonth() + 1)} `;
+  return `tapé ${jour}à ${n(d.getHours())}:${n(d.getMinutes())}`;
+}
+function majFenetreSlot() {
+  const f = ficheCourante();
+  const h = (f && f.slotHisto) || [];
+  $('slot-vider').disabled = !f || !f.slot1;
+  $('slot-cnl').disabled = !f || f.slot1 === SLOT_CNL;
+  $('slot-effacer-histo').hidden = !h.length;
+  $('slot-histo-vide').hidden = !!h.length;
+  $('slot-histo').replaceChildren(...h.map((x) => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    const v = document.createElement('strong'), q = document.createElement('span');
+    const actif = x.v === f.slot1;
+    b.type = 'button';
+    b.classList.toggle('actif', actif);
+    v.textContent = texteSlot(x.v);
+    q.textContent = texteQuandSlot(x.t) + (actif ? ' · actif' : '');
+    b.append(v, q);
+    // Ancien slot touché : redevient actif, la liste ne change pas (pas de doublon).
+    b.addEventListener('click', () => { fermerSaisie(); if (!actif) poserSlot(x.v); });
+    li.append(b);
+    return li;
+  }));
+}
+async function effacerHistoriqueSlot() {
+  const f = ficheCourante();
+  $('saisie-valeur').blur();
+  if (!f || !await confirmer('Effacer l’historique des slots ?', '', 'Oui')) return;
+  if (ficheCourante() !== f) return;
+  await poserSlot(f.slot1 || '', []);
+  majFenetreSlot();
 }
 
 async function poserValeur(cle, valeur) {
@@ -1358,6 +1415,11 @@ async function validerSaisie(ev) {
     return;
   }
   const cle = saisieCle;
+  if (cle === 'slot1') {
+    // « CNL » affiché : la fenêtre s'ouvre vide ; valider sans rien taper ne change rien
+    if (!r.valeur && ficheCourante().slot1 === SLOT_CNL) return fermerSaisie();
+    return saisirSlot(r.valeur);
+  }
   fermerSaisie();
   await poserValeur(cle, r.valeur);
 }
@@ -2571,6 +2633,9 @@ async function demarrer() {
   appuiLong('btn-prec', () => allerA(0));
   $('form-saisie').addEventListener('submit', validerSaisie);
   $('saisie-annuler').addEventListener('click', fermerSaisie);
+  $('slot-cnl').addEventListener('click', () => saisirSlot(SLOT_CNL));
+  $('slot-vider').addEventListener('click', () => saisirSlot(''));
+  $('slot-effacer-histo').addEventListener('click', effacerHistoriqueSlot);
   $('saisie-effacer').addEventListener('click', () => { $('saisie-valeur').value = ''; $('saisie-valeur').focus(); });
   // « + » de FRET : inséré au curseur ; le bouton ne prend pas le focus (le clavier reste ouvert, le curseur ne saute pas).
   const plus = $('saisie-plus');
@@ -2612,12 +2677,13 @@ async function demarrer() {
   const fermerCorbeille = () => { $('dlg-corbeille').hidden = true; };
   $('corbeille-fermer').addEventListener('click', fermerCorbeille);
   const etapeAffichee = (f) => f.etape || String(index + 1);
-  // « Supprimer la saisie » : SEULEMENT PAX (total et POB suivent), FRET, les 2 SLOT, les cases jaunes et vertes (Δ).
+  // « Supprimer la saisie » : SEULEMENT PAX (total et POB suivent), FRET, le SLOT et son historique, les cases jaunes et vertes (Δ).
   $('corbeille-saisie').addEventListener('click', async () => {
     const f = ficheCourante();
     fermerCorbeille();
     if (!f || !await confirmer(`Supprimer la saisie de l’étape ${etapeAffichee(f)} ?`, '', 'Oui', 'Fermer')) return;
     for (const k of SAISIE_EFFACABLE) f[k] = '';
+    f.slotHisto = []; // v1.41 : slot et historique
     afficher();
     await enregistrer(f);
   });

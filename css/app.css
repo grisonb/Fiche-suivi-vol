@@ -1100,3 +1100,23 @@ body.sombre .rappel-log { color: #c4c9d4; }
 #recap-liste .recap-dixiemes.avec-regles { flex-direction: column; gap: 1px; }
 .recap-dixiemes .recap-duree { line-height: 1; }
 .recap-dixiemes .recap-regles { font-size: max(8px, 0.4em); line-height: 1; letter-spacing: 0.02em; }
+
+/* ---------- v1.41 (F139) : fenêtre SLOT ---------- */
+.saisie-slot { margin-top: 14px; padding-top: 14px; border-top: 1px solid #d5dbea; }
+.slot-actions { display: flex; gap: 10px; }
+.slot-actions .bouton { flex: 1; }
+.bouton.slot-cnl { color: var(--rouge); border-color: var(--rouge); font-weight: 700; }
+.saisie-slot h3 { margin: 14px 0 6px; font-size: 16px; color: var(--bleu); }
+.slot-histo { list-style: none; margin: 0 0 12px; padding: 0; }
+.slot-histo li { margin: 0 0 6px; }
+.slot-histo button {
+  display: flex; align-items: baseline; gap: 12px; width: 100%; min-height: 44px; padding: 9px 12px; text-align: left;
+  border: 1px solid #b8c0d6; border-radius: 10px; background: #fff; color: #3b4256; font: 15px Helvetica, Arial, sans-serif;
+}
+.slot-histo strong { font-size: 19px; color: var(--rouge); }
+.slot-histo button.actif { border: 2px solid var(--rouge); background: #fff1f1; }
+.saisie-slot [hidden] { display: none; }
+body.sombre .saisie-slot { border-top-color: #444b5c; }
+body.sombre .slot-histo button { background: #11131a; border-color: #444b5c; color: #c4c9d4; }
+body.sombre .slot-histo button.actif { background: #2c1416; border-color: var(--rouge); }
+body.sombre .bouton.slot-cnl { color: var(--rouge); border-color: var(--rouge); }

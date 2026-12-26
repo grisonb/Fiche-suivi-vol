@@ -664,3 +664,14 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
   ligne « Alternate Fuel » / « Dégagement » du tableau FUEL peut être plus grande) ; tableau FUEL seulement si USED est
   illisible. Deux dégagements : inchangé. Une valeur tapée à la main n'est jamais remplacée.
 - Nouveau cache hors ligne.
+
+## v1.41 — 26 décembre 2026
+- F139 SLOT : une seule case SLOT (celle du haut) ; la case du bas du modèle est masquée en blanc (écran, impression), avec
+  à sa place « (-5 min / +10 min) » (Helvetica 10 pt, noir, centré sous la case). Toucher la case : nouveau slot au clavier,
+  « CNL », « Vider la case », historique (le plus récent en haut, avec l'heure de saisie ; toucher un ancien slot le réactive,
+  sans doublon) et « Effacer l'historique » (Oui / Annuler ; la case garde sa valeur). Le slot ne change jamais ETD, ETA,
+  dixièmes ni contrôle des horaires (F128). Slot et historique gardés au réimport et par « Actualiser Fiche »,
+  synchronisés, archivés ; effacés par « Supprimer la saisie ». Seul le slot actif ou « CNL » est imprimé.
+- Anciennes fiches à 2 slots : celui du bas devient le slot actif, celui du haut passe dans l'historique (heure inconnue).
+- (Le numéro F139 a aussi servi pour le carburant du dégagement en v1.40.)
+- Nouveau cache hors ligne.
