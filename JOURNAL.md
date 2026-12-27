@@ -760,3 +760,6 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
 - Fenêtre du carburant : même voile que les autres fenêtres (plus de flou derrière, long à dessiner).
 - SLOT : « Vider la case » supprimé : « Effacer » puis « Valider » fait la même chose, y compris pour retirer « CNL ».
 - Nouveau cache hors ligne.
+- Validé sur iPad le 27 décembre 2026 : v1.48 (netteté, zoom, glissement) ; v1.49 : « Test toucher » 247 ms avant, 5 ms maintenant ;
+  fenêtre et clavier ouverts tout de suite (heure, carburant, PAX).
+- À faire dans la prochaine version : retirer « Test toucher » des Réglages (mesure terminée).
