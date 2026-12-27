@@ -700,3 +700,11 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
   si la case a déjà la valeur du log ; il remet la valeur, ferme la fenêtre et refait les calculs liés (ETA, atterrissage,
   alertes d'horaires). « Valeur FDM » : même principe pour le n° de FDM, le n° d'étape et le MILAN.
 - Champs lus par Weight & Balance : noms et formes inchangés. Nouveau cache hors ligne.
+
+## v1.45 — 27 décembre 2026
+- Chaque fiche garde les trois carburants violets tels qu'affichés : `fuelTOAffiche`, `etapeFuelAffiche`, `fuelLdgAffiche`
+  (kg entiers, `null` si rien d'affiché), par la même fonction que l'écran et le PDF. Pour l'appli Weight & Balance.
+- Mis à jour à chaque enregistrement de la fiche ; présents dans la synchro, les archives et l'export.
+- Fiches existantes : complétées sans question après une synchro réussie seulement ; date de modification changée seulement si
+  une des trois valeurs change. Une fiche modifiée par un appareil resté en version plus ancienne est corrigée de même.
+- Champs existants, écran, impression, envoi au Carnet et NAS : rien ne change. Nouveau cache hors ligne.

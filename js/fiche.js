@@ -329,6 +329,18 @@ export function carburantChange(f, cle, duLog = false) {
 }
 // Valeur montrée dans une case (les deux ovales de droite peuvent être calculés).
 export const valeurAffichee = (f, cle) => (cle === 'fuelTO' || cle === 'fuelLdg' ? ovalesCarburant(f)[cle] : f[cle]) ?? '';
+// v1.45 : les trois carburants violets TELS QU'AFFICHÉS, gardés dans la fiche pour Weight & Balance (kg entiers ; null =
+// rien d'affiché). Même fonction que l'écran et le PDF (textesFiche) : jamais une deuxième règle. → vrai si l'un a changé.
+export const CHAMPS_AFFICHES = { fuelTOAffiche: 'fuelTO', etapeFuelAffiche: 'conso', fuelLdgAffiche: 'fuelLdg' };
+export function poserAffiches(f) {
+  let change = false;
+  for (const [champAffiche, cle] of Object.entries(CHAMPS_AFFICHES)) {
+    const v = entierKg(valeurAffichee(f, cle));
+    const n = v === '' ? null : +v;
+    if (f[champAffiche] !== n) { f[champAffiche] = n; change = true; }
+  }
+  return change;
+}
 // v1.34 (F128) : chevauchement des horaires prévus : pour chaque paire d'étapes consécutives d'une même journée
 // (fiches triées), arrivée prévue de N (ETA) après le départ prévu de N+1 (ETD). Passage de minuit compris.
 const minutesHHMM = (v) => { const m = /^(\d{2})(\d{2})$/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : null; };
@@ -590,16 +602,15 @@ export function textesFiche(f) {
   pose('eta', ah, 714, yEta, 24, 'd');
   pose('eta', am, 731, yEta, 24, 'g');
   // Carburant PRÉVU : violet, Black Ops One 22 pt
-  pose('conso', f.conso, 431, 591.4, 22, 'd', STYLE.prevu); // ovale redessiné (v1.6), centré par mesure (596 → 591,4)
+  pose('conso', valeurAffichee(f, 'conso'), 431, 591.4, 22, 'd', STYLE.prevu); // ovale redessiné (v1.6), centré par mesure (596 → 591,4)
   out.push({ ...posee('Kg', 436, 592, 13, STYLE.normal), cle: 'consoKg', fixe: true });
   if (c.delta !== null) {
     const g = placementDelta(c.delta);
     pose('delta', g.t, g.xTexte, DELTA.base, DELTA.taille, 'g', { police: 'hb', couleur: g.couleur });
   }
   // F126, F141 : ovales recalculés (affichage et impression ; les valeurs du log restent gardées dans la fiche)
-  const ov = ovalesCarburant(f);
-  pose('fuelLdg', ov.fuelLdg, 759, 510.7, 22, 'd', STYLE.prevu); // ovale du haut
-  pose('fuelTO', ov.fuelTO, 756, 592, 22, 'd', STYLE.prevu); // ovale du bas
+  pose('fuelLdg', valeurAffichee(f, 'fuelLdg'), 759, 510.7, 22, 'd', STYLE.prevu); // ovale du haut
+  pose('fuelTO', valeurAffichee(f, 'fuelTO'), 756, 592, 22, 'd', STYLE.prevu); // ovale du bas
   // Mini décollage (v1.6 : rouge ; rempli par défaut depuis le log : « Min required » et destination)
   pose('miniKg', f.miniKg, 111, 518, 22, 'd', STYLE.prevuRouge);
   pose('miniCode', f.miniCode, 78, 597.4, 22, 'c', STYLE.prevuRouge);

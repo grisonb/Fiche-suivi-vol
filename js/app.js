@@ -2,7 +2,7 @@
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
 import { ZONE_NOTES } from './fiche.js';
-import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, CHAMPS_VALEUR_LOG, carburantChange, valeurAffichee, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue, SLOT_CNL, migrerSlot, historiqueSlot } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, CHAMPS_VALEUR_LOG, carburantChange, valeurAffichee, poserAffiches, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue, SLOT_CNL, migrerSlot, historiqueSlot } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -217,6 +217,7 @@ function afficherMessageFiche() {
 // Toute modification d'une fiche passe ici : date de modification + file d'attente de la synchro (synchro.js).
 async function enregistrer(f) {
   if (!f || consultation) return; // F85 : mission archivée ouverte en lecture seule : rien n'est écrit
+  if (!estDoc(f)) poserAffiches(f); // v1.45 : carburants affichés (Weight & Balance), à chaque enregistrement
   synchro.noterModif(f);
   await stock.enregistrerFiche(f);
 }
@@ -2097,6 +2098,17 @@ async function relireEquipages(apresTour) {
   } finally { relectureEnCours = false; }
 }
 
+// ---------- v1.45 : carburants affichés des fiches existantes ----------
+// Appelé SEULEMENT après un tour de synchro réussi (même raison que l'équipage) : une vieille copie n'écrase jamais une
+// fiche plus récente. Fiches d'avant la v1.45, ou modifiées ailleurs par une version plus ancienne. Rien n'est enregistré
+// (ni « maj » avancé) si les trois valeurs sont déjà bonnes.
+async function completerAffiches() {
+  for (const f of [...fiches]) {
+    if (consultation || rechargementEnAttente || notesUI.enEdition()) return; // au prochain tour
+    if (fiches.includes(f) && poserAffiches(f)) await enregistrer(f);
+  }
+}
+
 // ---------- LOG et FDM : PDF d'origine dans la visionneuse ----------
 // F41 : « Partager » = feuille de partage du système avec le PDF d'origine (son nom de fichier d'origine) ;
 // sans partage de fichiers, sur PC (F99) ou partage en échec : téléchargement. Partage annulé : aucun message.
@@ -2909,7 +2921,7 @@ async function demarrer() {
   // Synchro entre les appareils par le NAS (seulement si la clé du NAS est réglée).
   $('voyant-synchro').addEventListener('click', () => { const v = $('voyant-synchro'); if (v.title) message(v.title, ['erreur', 'refusee'].includes(v.dataset.etat) ? 'erreur' : v.dataset.etat === 'a-tester' ? 'alerte' : 'info', 6000); });
   carnet.migrerAcces(); // v1.9 : appareils déjà synchronisés = déjà testés
-  synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro, demanderEffacement, apresTour: () => relireEquipages(true) });
+  synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro, demanderEffacement, apresTour: async () => { await relireEquipages(true).catch(() => {}); await completerAffiches(); } });
   if (carnet.etatAcces() !== 'ok') relireEquipages(false).catch(() => {});
   // Liste des missions (si réseau et réglages) : gardée pour le hors ligne. Lue APRÈS le premier tour de synchro :
   // une clé refusée par la synchro coupe aussi cette lecture (un seul appel refusé, F29).

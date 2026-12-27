@@ -30,7 +30,16 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 
 ## Champs lus par l'appli Weight & Balance (contrat, sens unique Suivi → Weight & Balance, clé = n° de FDM)
 Dans chaque fiche (étape) : `id`, `fdm`, `date`, `dep`, `arr`, `etape`, `fuelTO`, `conso`, `pax`, `paxBase`, `fret`, `maj`, et
-`equipage` (v1.43). **Ne jamais changer leur nom ni leur forme** sans accord de l'utilisateur.
+`equipage` (v1.43), `fuelTOAffiche`, `etapeFuelAffiche`, `fuelLdgAffiche` (v1.45). **Ne jamais changer leur nom ni leur forme**
+sans accord de l'utilisateur.
+**Carburants à lire par Weight & Balance** (v1.45) : exactement ce que montre la fiche, en kg, nombres ENTIERS ; `null` = rien
+d'affiché ; absents = fiche pas encore complétée (même sens que `null` pour le lecteur : inconnu, ne rien recalculer) :
+- `fuelTOAffiche` : ovale Fuel TO (dernière valeur tapée entre la case verte et l'ovale, sinon le log) ;
+- `etapeFuelAffiche` : carburant d'étape, ovale central (tapé, sinon le log) ;
+- `fuelLdgAffiche` : ovale atterrissage (tapé, sinon celui du log, ou Fuel TO affiché − étape dès qu'un des deux a changé).
+`fuelTO` et `conso` (textes) gardent leur sens : `fuelTO` ne contient PAS la case verte. Posés par `poserAffiches` (`js/fiche.js`,
+même fonction `valeurAffichee` que l'écran et le PDF) dans `enregistrer` ; anciennes fiches : `completerAffiches` (`js/app.js`),
+seulement APRÈS un tour de synchro réussi, « maj » n'avance que si une des 3 valeurs change. Jamais saisis ni envoyés au Carnet.
 `equipage` : trigrammes « CDB/PIL/PNC/PNC » lus dans la FDM, cases vides sautées ; vide = rien trouvé, absent = pas de FDM (ou
 pas encore relue). Jamais affiché, imprimé ni envoyé au Carnet ; `fiche-sync.php` garde la fiche telle quelle.
 Anciennes FDM : `relireEquipages` (`js/app.js`), seulement APRÈS un tour de synchro réussi (sinon une vieille copie
@@ -188,5 +197,7 @@ Anciennes FDM : `relireEquipages` (`js/app.js`), seulement APRÈS un tour de syn
   dans la fiche ; repères `fuelLdgMode` 'main' / 'log' et `fuelTOForce` tenus par `carburantChange`), F142 (« Valeur LOG » dans les
   20 cases de `CHAMPS_VALEUR_LOG`, « Valeur FDM » : n° FDM, étape, MILAN), PDF, synchro ; captures `v144-*`. Faux logs :
   `tests/faux-log.cjs` (partagé avec v139). Le contrôle « ni ligne ni bouton » et l'ancien libellé du test v134 sont périmés.
+- `outils/nodew.sh tests/v145.test.cjs` : carburants affichés (`fuelTOAffiche`, `etapeFuelAffiche`, `fuelLdgAffiche`) = écran dans chaque cas
+  de saisie, anciennes fiches complétées après la synchro seulement, appareil hors ligne, archive, export, reprise, Carnet.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

@@ -312,9 +312,9 @@ export function envoiPlusRecent(local, recue) {
   return !r || r < l;
 }
 
-// v1.43 : seul l'équipage (jamais affiché) a changé : pas de message « remplacée », historique Annuler gardé.
-function memeSaufEquipage(a, b) {
-  const nu = ({ maj, equipage, ...x }) => JSON.stringify(x.type ? x : migrerSlot(x)); // slots mis à la forme v1.41 des deux côtés
+// v1.43, v1.45 : seuls l'équipage ou les carburants recopiés de l'affichage (jamais montrés eux-mêmes) ont changé : pas de message « remplacée », historique Annuler gardé.
+function memeSaufDiscrets(a, b) {
+  const nu = ({ maj, equipage, fuelTOAffiche, etapeFuelAffiche, fuelLdgAffiche, ...x }) => JSON.stringify(x.type ? x : migrerSlot(x)); // slots mis à la forme v1.41 des deux côtés
   return nu(a) === nu(b);
 }
 
@@ -351,7 +351,7 @@ async function appliquer(elements, rep, bilan) {
       if (garderMarque) x.attente[el.id] = f.maj;
     });
     bilan.recues++;
-    if (local) bilan.remplacees.push({ id: el.id, conflit: !!avant, fiche: f, discret: memeSaufEquipage(local, f) });
+    if (local) bilan.remplacees.push({ id: el.id, conflit: !!avant, fiche: f, discret: memeSaufDiscrets(local, f) });
   }
   // Curseur trop ancien (ou NAS remis à zéro) : liste complète. F60 : une fiche que le NAS n'a pas n'est JAMAIS
   // effacée ici (l'absence ne veut pas dire « supprimée ») : elle est renvoyée au NAS.
