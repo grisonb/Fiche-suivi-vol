@@ -751,3 +751,12 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
   décollage) ; jamais imprimés.
 - P6 : la fiche glisse d'une étape à l'autre en 0,25 s (flèches, balayage) ; rien si « Réduire les animations » ou fiche zoomée.
 - Nouveau cache hors ligne.
+
+## v1.49 — 27 décembre 2026
+- Case touchée : la fenêtre s'ouvre au lever du doigt (« touchend »), sans attendre le « click » que Safari envoie plus tard ; ce clic
+  est annulé. Pas au contact du doigt : on ne sait pas encore s'il va glisser, et Safari n'ouvre pas le clavier à ce moment. Balayage,
+  défilement, zoom à deux doigts et déplacement d'une note n'ouvrent rien. Aucun geste existant changé. Souris : comme avant.
+- Réglages : « Test toucher » : mesure sur l'appareil le temps entre le lever du doigt et l'ouverture, avant et maintenant.
+- Fenêtre du carburant : même voile que les autres fenêtres (plus de flou derrière, long à dessiner).
+- SLOT : « Vider la case » supprimé : « Effacer » puis « Valider » fait la même chose, y compris pour retirer « CNL ».
+- Nouveau cache hors ligne.

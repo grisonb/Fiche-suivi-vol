@@ -226,5 +226,8 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
   Aspect : pas d'ombre floutée ni de filtre sur la fiche (chaque dessin ralenti) ; rien de l'écran seul dans `formesFiche` / `textesFiche`.
   Un test qui mesure la fiche juste après un changement d'étape doit attendre 0,5 s. Les anciennes couleurs des boutons de documents
   attendues par app, synchro et v18 sont périmées.
+- `outils/nodew.sh tests/v149.test.cjs` (`ANCIEN_V148` = dossier de la v1.48 pour la mesure « avant ») : case ouverte au lever du doigt
+  (vrais gestes tactiles Chromium, « click » retenu 350 ms pour imiter Safari), gestes qui n'ouvrent rien, SLOT. Le vrai délai de Safari se
+  mesure seulement sur l'iPad (Réglages → « Test toucher »).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

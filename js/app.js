@@ -360,13 +360,66 @@ function construireZones() {
     const [x, y, l, h] = c.zone;
     const r = el('rect', { x, y, width: l, height: h, rx: 10, class: 'zone', 'data-cle': c.cle }, g);
     r.addEventListener('pointerdown', () => eclairer(r));
-    r.addEventListener('click', () => { if (!notesUI.enEdition() && !notesUI.clicAbsorbe()) ouvrirSaisie(c.cle); });
+    r.addEventListener('click', () => ouvrirCase(c.cle)); // souris (au doigt : installerToucher)
   }
   // F92 : « PAX : 2 + » (à gauche du « + ») : choix 0, 1 ou 2
   const [x, y, l, h] = ZONE_PAX_BASE;
   const r = el('rect', { x, y, width: l, height: h, rx: 10, class: 'zone', 'data-cle': 'paxBase' }, g);
   r.addEventListener('pointerdown', () => eclairer(r));
-  r.addEventListener('click', () => { if (!notesUI.enEdition() && !notesUI.clicAbsorbe()) ouvrirPaxBase(); });
+  r.addEventListener('click', () => ouvrirCase('paxBase'));
+}
+function ouvrirCase(cle) {
+  if (mesureToucher || notesUI.enEdition() || notesUI.clicAbsorbe()) return;
+  if (cle === 'paxBase') ouvrirPaxBase(); else ouvrirSaisie(cle);
+}
+
+// ---------- v1.49 : case ouverte AU LEVER du doigt ----------
+// Avant : sur « click », que Safari fabrique lui-même après le lever du doigt, quand il a fini ses propres vérifications
+// (double-tap…). Maintenant : sur « touchend », tout de suite ; le « click » qui suivrait est annulé. Pas au contact : à ce
+// moment on ne sait pas encore si le doigt va glisser, et Safari n'ouvre pas le clavier.
+// Pas d'ouverture si le doigt a bougé (balayage, défilement), si un 2e doigt s'est posé (zoom), ou si le toucher vise une
+// note (elle est au-dessus des cases). Appui de plus de 0,75 s : laissé à Safari, comme avant.
+const TOUCHER_MAX_MS = 750;
+const TOUCHER_BOUGE_PX = 10; // comme zoom-fiche.js
+function installerToucher() {
+  const s = $('scene');
+  let t = null; // { cle, x, y, quand }
+  s.addEventListener('touchstart', (e) => {
+    t = null;
+    const r = e.touches.length === 1 && e.target.closest && e.target.closest('#calque-zones .zone');
+    if (r) t = { cle: r.dataset.cle, x: e.touches[0].clientX, y: e.touches[0].clientY, quand: e.timeStamp };
+  }, { passive: true });
+  s.addEventListener('touchmove', (e) => { if (t && (e.touches.length > 1 || Math.hypot(e.touches[0].clientX - t.x, e.touches[0].clientY - t.y) > TOUCHER_BOUGE_PX)) t = null; }, { passive: true });
+  s.addEventListener('touchcancel', () => { t = null; });
+  s.addEventListener('touchend', (e) => {
+    const c = t;
+    t = null;
+    if (!c || e.touches.length || e.timeStamp - c.quand > TOUCHER_MAX_MS || zoomFiche.pinceRecente()) return;
+    const p = e.changedTouches[0];
+    if (Math.hypot(p.clientX - c.x, p.clientY - c.y) > TOUCHER_BOUGE_PX) return;
+    if (mesureToucher) { mesureToucher.lever(e.timeStamp); return; }
+    if (e.cancelable) e.preventDefault(); // pas de « click » ensuite : il tomberait sur la fenêtre qui vient de s'ouvrir
+    ouvrirCase(c.cle);
+  }, { passive: false });
+}
+// Réglages → « Test toucher » : sur l'appareil, temps entre le lever du doigt et l'ouverture, ancienne façon (« click » de
+// Safari) et nouvelle, pour 5 touchers de cases ; aucune fenêtre ne s'ouvre pendant la mesure, rien n'est enregistré.
+let mesureToucher = null;
+function mesurerToucher() {
+  const anciens = [], nouveaux = [], N = 5;
+  let leve = null, secours = 0;
+  const milieu = (l) => (l.length ? `${[...l].sort((a, b) => a - b)[l.length >> 1]} ms` : 'aucun clic');
+  const suivant = () => {
+    leve = null;
+    if (nouveaux.length < N) { message(`Test toucher ${nouveaux.length} / ${N} : touchez encore une case.`, 'info', 60000); return; }
+    document.removeEventListener('click', clic, true);
+    mesureToucher = null;
+    message(`Test toucher : avant ${milieu(anciens)}, maintenant ${milieu(nouveaux)} (après le lever du doigt).`, 'info', 60000);
+  };
+  const clic = (e) => { if (leve === null) return; e.stopPropagation(); clearTimeout(secours); anciens.push(Math.round(performance.now() - leve)); suivant(); };
+  mesureToucher = { lever(quand) { leve = quand; nouveaux.push(Math.round(performance.now() - quand)); clearTimeout(secours); secours = setTimeout(suivant, 1200); } };
+  document.addEventListener('click', clic, true);
+  message('Test toucher : touchez 5 fois une case de la fiche, une à la fois.', 'info', 60000);
 }
 
 // ---------- v1.48 (P4) : retour au toucher (écran seulement, jamais imprimé) ----------
@@ -1349,6 +1402,7 @@ function appuiLong(id, action) {
 
 // ---------- Saisie d'une case ----------
 let saisieCle = null;
+let slotEfface = false; // v1.49 : « Effacer » touché dans la fenêtre SLOT
 
 function ouvrirSaisie(cle) {
   if (consultation) { message('Mission archivée : lecture seule (touche « Reprendre » pour la modifier).', 'info', 3500); return; }
@@ -1357,6 +1411,7 @@ function ouvrirSaisie(cle) {
   const c = champ(cle);
   if (c.type === 'carburant') { ouvrirCarburant(cle); return; }
   saisieCle = cle;
+  slotEfface = false;
   const inp = $('saisie-valeur');
   $('saisie-titre').textContent = c.libelle;
   $('saisie-erreur').hidden = true;
@@ -1421,7 +1476,6 @@ function texteQuandSlot(t) {
 function majFenetreSlot() {
   const f = ficheCourante();
   const h = (f && f.slotHisto) || [];
-  $('slot-vider').disabled = !f || !f.slot1;
   $('slot-cnl').disabled = !f || f.slot1 === SLOT_CNL;
   $('slot-effacer-histo').hidden = !h.length;
   $('slot-histo-vide').hidden = !!h.length;
@@ -1574,8 +1628,8 @@ async function validerSaisie(ev) {
   }
   const cle = saisieCle;
   if (cle === 'slot1') {
-    // « CNL » affiché : la fenêtre s'ouvre vide ; valider sans rien taper ne change rien
-    if (!r.valeur && ficheCourante().slot1 === SLOT_CNL) return fermerSaisie();
+    // « CNL » affiché : la fenêtre s'ouvre vide ; valider sans rien taper ne change rien, sauf après « Effacer » (v1.49)
+    if (!r.valeur && !slotEfface && ficheCourante().slot1 === SLOT_CNL) return fermerSaisie();
     return saisirSlot(r.valeur);
   }
   fermerSaisie();
@@ -2872,6 +2926,7 @@ function installerCarnet() {
       message(`Test gestes impossible : ${e && e.message ? e.message : e}`, 'erreur');
     }
   });
+  $('reglages-test-toucher').addEventListener('click', () => { $('dlg-reglages').hidden = true; if (ficheCourante()) mesurerToucher(); else message('Test toucher : importez d’abord une fiche.', 'info', 4000); });
   $('recuperer-fermer').addEventListener('click', () => { $('dlg-recuperer').hidden = true; });
   // F136 : « Déconnexion » : mot de passe effacé sur CET appareil seulement ; plus aucun appel automatique au NAS
   // (synchro, archives, Carnet). Fiches, notes, documents et files d'attente restent sur l'appareil (rien n'est
@@ -2969,6 +3024,7 @@ async function demarrer() {
   $('scene').addEventListener('pointerdown', finirGlisse, true); // P6
   installerBalayage();
   installerEclat();
+  installerToucher();
   installerCarburant();
   installerCarnet();
   notesUI.installerNotes({
@@ -2994,9 +3050,8 @@ async function demarrer() {
   $('form-saisie').addEventListener('submit', validerSaisie);
   $('saisie-annuler').addEventListener('click', fermerSaisie);
   $('slot-cnl').addEventListener('click', () => saisirSlot(SLOT_CNL));
-  $('slot-vider').addEventListener('click', () => saisirSlot(''));
   $('slot-effacer-histo').addEventListener('click', effacerHistoriqueSlot);
-  $('saisie-effacer').addEventListener('click', () => { $('saisie-valeur').value = ''; $('saisie-valeur').focus(); });
+  $('saisie-effacer').addEventListener('click', () => { slotEfface = true; $('saisie-valeur').value = ''; $('saisie-valeur').focus(); });
   // « + » de FRET : inséré au curseur ; le bouton ne prend pas le focus (le clavier reste ouvert, le curseur ne saute pas).
   const plus = $('saisie-plus');
   for (const ev of ['pointerdown', 'mousedown', 'touchstart']) plus.addEventListener(ev, (e) => e.preventDefault(), { passive: false });

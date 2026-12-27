@@ -95,7 +95,7 @@ const ZONES = { basCadre: [10, 400, 129, 24], basGauche: [10, 382.5, 5, 40], bas
   await controleEcran(A, 'iPad', 'v142-ipad.png');
   await ouvrir(A);
   verif('Fenêtre : heure de saisie de l’appareil', (await A.$$eval('#slot-histo span', (l) => l.map((x) => /^tapé à \d\d:\d\d( · actif)?$/.test(x.textContent)))), [true, true]);
-  verif('Fenêtre : « Effacer » (v1.48, comme partout) et « Vider la case »', [await A.isVisible('#saisie-effacer'), await A.isVisible('#slot-vider')], [true, true]);
+  verif('Fenêtre : « Effacer » seul (v1.49 : plus de « Vider la case »)', [await A.isVisible('#saisie-effacer'), await A.locator('#slot-vider').count()], [true, 0]);
   await A.screenshot({ path: path.join(SORTIES, 'v142-ipad-fenetre.png') });
   await A.click('#slot-histo li:nth-child(2) button'); await A.waitForTimeout(150);
   verif('Ancien slot réactivé, sans doublon', [await caseSlot(A), await histo(A)], ['11|30', ['11h45', '11h30*']]);
@@ -140,7 +140,7 @@ const ZONES = { basCadre: [10, 400, 129, 24], basGauche: [10, 382.5, 5, 40], bas
   await A.click('#slot-effacer-histo'); await A.click('#confirmer-oui'); await A.waitForTimeout(200);
   verif('… Oui : liste vide, case gardée', [await A.$$eval('#slot-histo li', (l) => l.length), await caseSlot(A), await A.isVisible('#slot-histo-vide')], [0, 'CNL', true]);
   await A.click('#saisie-annuler');
-  await taper(A, '1200'); await ouvrir(A); await A.click('#slot-vider'); await A.waitForTimeout(150);
+  await taper(A, '1200'); await ouvrir(A); await A.click('#saisie-effacer'); await A.click('#saisie-valider'); await A.waitForTimeout(150);
   verif('Vider : case vide, historique gardé', [await caseSlot(A), await histo(A)], ['', ['12h00']]);
   await taper(A, '1215');
 
