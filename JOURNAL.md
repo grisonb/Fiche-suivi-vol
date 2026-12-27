@@ -798,3 +798,13 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
 - F157 : barre du haut pleine et collée en haut de l'écran, comme Weight & Balance. Elle n'avait pas de fond à elle : iPadOS 26 pose alors sa
   bande floue près de la barre d'état, et la v1.52 y avait remonté les boutons. Même hauteur. À vérifier sur iPad.
 - PDF identique à la v1.52. Nouveau cache hors ligne.
+
+## v1.54 — 27 décembre 2026
+- F158 : flou du haut de l'écran sur iPad (iPadOS 26), Fiche et panneau Weight & Balance. Lu dans le code de WebKit (branche safari-7622) : la
+  bande sous l'heure est pleine si un élément fixe et opaque a été repéré tout en haut de la page principale, floue sinon ; sur iPad il n'est
+  cherché qu'avant le premier toucher, et oublié s'il est caché ensuite, jusqu'à la fermeture de l'appli. Or la Fiche cachait sa barre pendant
+  l'écriture d'une note. Correction : bandeau plein permanent (`#fond-haut`), jamais caché, et barre réduite au lieu d'être cachée.
+  La bande n'existe pas dans WebKit sur PC : résultat à confirmer sur iPad.
+- Panneau Weight & Balance : l'iframe n'est plus recréée quand Weight & Balance a été mis à jour entre deux ouvertures (il propose lui-même
+  « Nouvelle version prête ») ; avant un gros PDF, elle n'est retirée que si Weight & Balance a confirmé son enregistrement.
+- Écran et PDF inchangés. Nouveau cache hors ligne.

@@ -540,7 +540,10 @@ body.sombre .connecte-nas { color: #7fdc9b; }
 .vis-selection[hidden] { display: none; }
 .vis-selection .bouton { min-height: 48px; font-size: 18px; padding: 8px 18px; }
 /* F64 : pendant l'écriture d'une note, plus de barre grise (ni boutons d'étapes du bas) : seule la barre de la note. */
-body.ecriture-note #navigation, body.ecriture-note #etapes-bas { display: none !important; }
+body.ecriture-note #navigation > *, body.ecriture-note #etapes-bas { display: none !important; }
+/* v1.54 (F158) : la barre reste, réduite à la zone de l'heure (jamais « display: none » : voir .fond-haut) */
+body.ecriture-note #navigation { padding: var(--marge-haut, 0px) 0 0; border: 0; min-height: 0; }
+body.ecriture-note #navigation::after { display: none; }
 /* F63 : barre de la note : Coller ajouté ; sur le téléphone, boutons plus serrés. */
 @media (max-width: 620px) {
   .barre-note .groupe { gap: 5px; }
@@ -1179,7 +1182,6 @@ body.sombre .fiche .case-ombre { fill: rgba(0, 0, 0, .45); }
 /* ---------- v1.53 ---------- */
 /* F157 : barre du haut pleine et collée en haut, marge de la barre d'état comprise (comme Weight & Balance) */
 .navigation { position: sticky; top: 0; background: var(--fond); }
-body.ecriture-note { padding-top: var(--marge-haut, 0px); }
 /* F156 : bouton « W&B » (Weight & Balance dans la Fiche), à droite de la corbeille : couleurs de son icône */
 .navigation .bouton-centrage, body.sombre .navigation .bouton-centrage {
   color: #f2c94c; background: #0b2a8a; border: 1.5px solid #0b2a8a; border-radius: 12px; font-size: 17px; font-weight: 800; padding: 0 9px; height: 48px; min-height: 48px;
@@ -1224,3 +1226,10 @@ body.sombre .menu-etat.pret { color: #7fdc9b; }
   position: absolute; z-index: 3; left: 50%; top: calc(var(--marge-haut, 0px) + 56px); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px);
   padding: 10px 16px; border: 1.5px solid #e00000; border-radius: 12px; background: #fff; color: #b00000; font-size: 16px; font-weight: 700;
 }
+
+/* ---------- v1.54 ---------- */
+/* F158 : iPadOS 26 pose une bande sous l'heure et la batterie : pleine s'il a repéré un élément fixe et opaque tout en haut de la
+   page, FLOUE sinon. Sur iPad il ne le cherche qu'avant le premier toucher ; si cet élément est caché ou retiré ensuite, même un
+   instant, le flou revient et reste jusqu'à la fermeture de l'appli (aussi par-dessus Weight & Balance). D'où ce bandeau, au-dessus
+   de tout et jamais caché. Hauteur nulle sans barre d'état (PC). */
+.fond-haut { position: fixed; top: 0; left: 0; right: 0; z-index: 9999; height: var(--marge-haut, env(safe-area-inset-top)); background: var(--fond); }

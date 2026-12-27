@@ -239,5 +239,8 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
   d'état), F156 (« 1 / 4 »), et copie hors ligne reconstruite en entier après effacement de tous les caches (service worker réel, WebKit).
 - `outils/nodew.sh tests/v153.test.cjs [messages,lent,horsligne,ecran,pdf,vrai]` (`ANCIEN_V152` = dossier de la v1.52, `WB_A` et `WB_B` =
   copies de Weight & Balance 1.44 et de sa version intégrée) : F155 (panneau, messages, hors ligne avec vrais service workers), F156, F157.
+- `outils/nodew.sh tests/v154.test.cjs [avant,bande,panneau,recharge,ecran]` (`ANCIEN_V153`, et deux versions de Weight & Balance `WB_A` <
+  `WB_B`) : F158 (bande floue d'iPadOS 26 : règle de WebKit appliquée aux vraies pages), panneau ouvert 8 fois, iframe jamais rechargée.
+  **Ne jamais cacher ni retirer `#fond-haut`, ni mettre `#navigation` en `display: none`.**
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

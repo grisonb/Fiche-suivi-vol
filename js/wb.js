@@ -14,13 +14,13 @@ const GROS_PDF = 8 * 1024 * 1024;
 
 const $ = (id) => document.getElementById(id);
 let cadre = null; // iframe
-let versionCadre = ''; // version annoncée par « pret »
 let ouvert = false;
 let etapes = null; // { fdm, ouvrirId, fiches } de cet affichage
 let envoye = false; // étapes déjà envoyées pour cet affichage
 let pret = false;
 let tropRecent = false; // format plus récent que celui de la Fiche : plus rien n'est envoyé
 let chargements = 0;
+let enregistre = true; // Weight & Balance a confirmé son enregistrement avant d'être masqué
 let minutPret = 0, minutFermeture = 0, minutErreur = 0;
 let erreurFermeture = '';
 let apresFermeture = () => {};
@@ -29,7 +29,7 @@ const envoyer = (type, plus = {}) => { if (cadre && !tropRecent) cadre.contentWi
 
 function detruire() {
   if (cadre) cadre.remove();
-  cadre = null; versionCadre = ''; pret = false; tropRecent = false; chargements = 0;
+  cadre = null; pret = false; tropRecent = false; chargements = 0;
 }
 // Voile du panneau : texte et bouton Fermer ; '' = retiré.
 function voile(texte) { $('wb-voile').hidden = !texte; $('wb-voile-texte').textContent = texte; }
@@ -64,7 +64,6 @@ function recevoir(ev) {
   if (m.v > FORMAT) { tropRecent = true; clearTimeout(minutPret); if (ouvert) voile('Mettez à jour la Fiche'); return; }
   if (tropRecent || m.v !== FORMAT || !TYPES.has(m.type) || !ouvert) return;
   if (m.type === 'pret') {
-    versionCadre = String(m.version || '');
     pret = true;
     clearTimeout(minutPret);
     voile('');
@@ -74,7 +73,7 @@ function recevoir(ev) {
     const texte = String(m.message || 'Erreur de Weight & Balance.').slice(0, 300);
     if (minutFermeture) erreurFermeture = texte;
     montrerErreur(texte);
-  } else if (m.type === 'fermer' || minutFermeture) masquer(); // « ferme-ok » en retard : ignoré
+  } else if (m.type === 'fermer' || minutFermeture) { enregistre = true; masquer(); } // « ferme-ok » en retard : ignoré
 }
 
 function creer() {
@@ -88,23 +87,20 @@ function creer() {
 }
 
 /** donnees : { fdm, ouvrirId, fiches } (fiches telles qu'envoyées à la synchro). */
-export async function ouvrirPanneau(donnees) {
+export function ouvrirPanneau(donnees) {
   if (ouvert) return;
-  ouvert = true; envoye = false; erreurFermeture = '';
+  ouvert = true; envoye = false; enregistre = false; erreurFermeture = '';
   etapes = JSON.parse(JSON.stringify(donnees));
   delete $('panneau-wb').dataset.recu;
   voile('Ouverture de Weight & Balance…');
   $('panneau-wb').hidden = false;
   minutPret = setTimeout(() => voile('Weight & Balance ne répond pas (mettre à jour W&B avec du réseau)'), ATTENTE_PRET);
-  // Mis à jour depuis le dernier affichage : l'ancienne page gardée en mémoire est remplacée.
-  const v = cadre ? await versionHorsLigne() : '';
-  if (!ouvert) return;
-  if (cadre && v && versionCadre && v !== versionCadre) detruire();
+  // v1.54 : jamais rechargé ici, même mis à jour entre-temps : Weight & Balance propose lui-même « Nouvelle version prête ».
   if (cadre) envoyer('ouvrir'); else creer();
 }
 
-// Avant un gros PDF : la mémoire du panneau masqué est rendue.
-export function libererMemoire(octets) { if (cadre && !ouvert && octets > GROS_PDF) detruire(); }
+// Avant un gros PDF : la mémoire du panneau masqué est rendue, seulement si tout y est enregistré.
+export function libererMemoire(octets) { if (cadre && !ouvert && enregistre && octets > GROS_PDF) detruire(); }
 
 export function installerPanneau(options) {
   apresFermeture = options.apresFermeture;
