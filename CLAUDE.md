@@ -184,5 +184,9 @@ Anciennes FDM : `relireEquipages` (`js/app.js`), seulement APRÈS un tour de syn
   `slot2` de app.test, v110 et v117 sont périmées.
 - `outils/nodew.sh tests/v143.test.cjs` : équipage de la FDM dans chaque étape (import, FDM remplacée, « Actualiser Fiche »,
   ancienne FDM relue une fois, vieille copie jamais par-dessus une récente, archive, export, reprise, synchro, Carnet identique).
+- `outils/nodew.sh tests/v144.test.cjs` : F141 (atterrissage = Fuel TO affiché − étape, calculé par `ovalesCarburant`, jamais écrit
+  dans la fiche ; repères `fuelLdgMode` 'main' / 'log' et `fuelTOForce` tenus par `carburantChange`), F142 (« Valeur LOG » dans les
+  20 cases de `CHAMPS_VALEUR_LOG`, « Valeur FDM » : n° FDM, étape, MILAN), PDF, synchro ; captures `v144-*`. Faux logs :
+  `tests/faux-log.cjs` (partagé avec v139). Le contrôle « ni ligne ni bouton » et l'ancien libellé du test v134 sont périmés.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

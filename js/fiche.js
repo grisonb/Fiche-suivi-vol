@@ -186,6 +186,8 @@ export const ZONES_CALCULEES = {
 };
 
 export const CHAMPS_LOG = CHAMPS.filter((c) => c.source === 'log').map((c) => c.cle);
+// v1.44 (F142) : cases qui ont le bouton « Valeur LOG » (celles du log + mini décollage, rempli par le log)
+export const CHAMPS_VALEUR_LOG = [...CHAMPS_LOG, 'miniKg', 'miniCode'];
 export const CHAMPS_FACULTATIFS = CHAMPS.filter((c) => c.facultatif).map((c) => c.cle); // v1.27 : jamais « non trouvés »
 // v1.27 (F104) : les 6 cases des dégagements (une valeur tapée à la main n'est jamais remplacée par un log)
 export const CHAMPS_DEGAGEMENTS = ['altHautCode', 'altHautDist', 'altHautFuel', 'altCode', 'altDist', 'altFuel'];
@@ -288,13 +290,45 @@ export const previsionFuelArr = (f) => {
   const r = +f.fuelDep - +f.conso;
   return r >= 0 ? String(r) : '';
 };
-// v1.34 (F126) : ovales de droite : carburant de départ tapé → « Fuel TO » = cette valeur ; « Qté Atterrissage si Fuel TO »
-// = cette valeur − carburant d'étape (ovale central bas, même calcul que F80, sans roulage). Case verte vide : valeurs du log.
-export function ovalesCarburant(f) {
-  if (!f || !/^\d+$/.test(f.fuelDep || '')) return { fuelTO: f ? f.fuelTO : '', fuelLdg: f ? f.fuelLdg : '', recalcules: false };
-  const r = /^\d+$/.test(f.conso || '') ? +f.fuelDep - +f.conso : null;
-  return { fuelTO: String(+f.fuelDep), fuelLdg: r !== null && r >= 0 ? String(r) : '', recalcules: true };
+// v1.34 (F126), v1.44 (F141) : ovales de droite.
+// « Fuel TO » affiché = case verte de départ si elle est tapée, sinon f.fuelTO (log ou tapé à la main) ; f.fuelTOForce :
+// f.fuelTO tapé dans l'ovale (ou remis au log) APRÈS la case verte : la dernière saisie gagne.
+// « Qté Atterrissage si Fuel TO » = Fuel TO affiché − carburant d'étape (sans roulage). Valeur du log tant que ni l'un ni
+// l'autre n'a changé. f.fuelLdgMode : 'main' = tapé à la main, jamais recalculé ; 'log' = « Valeur LOG » touché, gardé
+// jusqu'au prochain changement d'un carburant. Rien n'est écrit dans la fiche : calculé pour l'écran et l'impression.
+const entierKg = (v) => (/^\d+$/.test(v || '') ? String(+v) : '');
+export function atterrissageManuel(f) {
+  if (!f || !f.fuelLdg) return false;
+  if (f.fuelLdgMode) return f.fuelLdgMode === 'main';
+  const v = f.valeursLog && f.valeursLog.fuelLdg; // tapé avant la v1.44 : différent du log
+  return !!v && v !== f.fuelLdg;
 }
+export function ovalesCarburant(f) {
+  if (!f) return { fuelTO: '', fuelLdg: '' };
+  const vert = entierKg(f.fuelDep) !== '' && !(f.fuelTOForce && f.fuelTO);
+  const fuelTO = vert ? entierKg(f.fuelDep) : f.fuelTO;
+  if (f.fuelLdgMode === 'log' || atterrissageManuel(f)) return { fuelTO, fuelLdg: f.fuelLdg };
+  const vl = f.valeursLog;
+  const change = vl ? entierKg(fuelTO) !== entierKg(vl.fuelTO) || entierKg(f.conso) !== entierKg(vl.conso) : vert || !!f.carburantModifie;
+  if (!change && (f.fuelLdg || !vert)) return { fuelTO, fuelLdg: f.fuelLdg };
+  const r = entierKg(fuelTO) !== '' && entierKg(f.conso) !== '' ? +fuelTO - +f.conso : -1;
+  return { fuelTO, fuelLdg: r >= 0 ? String(r) : '' };
+}
+// Un carburant de la fiche vient de changer (case verte, Fuel TO, étape, atterrissage) : repères ci-dessus tenus à jour.
+export function carburantChange(f, cle, duLog = false) {
+  if (cle === 'fuelLdg') {
+    if (f.fuelLdg) f.fuelLdgMode = duLog ? 'log' : 'main'; else delete f.fuelLdgMode;
+    return;
+  }
+  if (!['fuelDep', 'fuelTO', 'conso'].includes(cle)) return;
+  if (cle === 'fuelDep') delete f.fuelTOForce;
+  if (cle === 'fuelTO') { if (f.fuelTO && f.fuelDep) f.fuelTOForce = true; else delete f.fuelTOForce; }
+  if (cle !== 'fuelDep' && !f.valeursLog) f.carburantModifie = true; // log introuvable : pas de comparaison possible
+  if (f.fuelLdgMode === 'log') delete f.fuelLdgMode;
+  if (!f.fuelLdg && f.valeursLog && f.valeursLog.fuelLdg) f.fuelLdg = f.valeursLog.fuelLdg;
+}
+// Valeur montrée dans une case (les deux ovales de droite peuvent être calculés).
+export const valeurAffichee = (f, cle) => (cle === 'fuelTO' || cle === 'fuelLdg' ? ovalesCarburant(f)[cle] : f[cle]) ?? '';
 // v1.34 (F128) : chevauchement des horaires prévus : pour chaque paire d'étapes consécutives d'une même journée
 // (fiches triées), arrivée prévue de N (ETA) après le départ prévu de N+1 (ETD). Passage de minuit compris.
 const minutesHHMM = (v) => { const m = /^(\d{2})(\d{2})$/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : null; };
@@ -562,8 +596,7 @@ export function textesFiche(f) {
     const g = placementDelta(c.delta);
     pose('delta', g.t, g.xTexte, DELTA.base, DELTA.taille, 'g', { police: 'hb', couleur: g.couleur });
   }
-  // v1.34 (F126) : carburant de départ tapé (case verte de gauche) : ovales recalculés (affichage et impression ; les
-  // valeurs du log restent gardées dans la fiche et reviennent quand la case verte est vidée).
+  // F126, F141 : ovales recalculés (affichage et impression ; les valeurs du log restent gardées dans la fiche)
   const ov = ovalesCarburant(f);
   pose('fuelLdg', ov.fuelLdg, 759, 510.7, 22, 'd', STYLE.prevu); // ovale du haut
   pose('fuelTO', ov.fuelTO, 756, 592, 22, 'd', STYLE.prevu); // ovale du bas

@@ -690,3 +690,13 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
   date de modification de la fiche (nécessaire à l'envoi) changent. Équipage seul reçu d'un autre appareil : pas de message.
 - Rien ne change à l'écran, à l'impression ni dans l'envoi au Carnet de vol (copilote compris). Rien à changer sur le NAS.
 - Nouveau cache hors ligne.
+
+## v1.44 — 27 décembre 2026
+- F141 : « Qté Atterrissage si Fuel TO » = Fuel TO affiché − carburant d'étape, que le Fuel TO vienne du log, de la case verte
+  de départ ou d'une saisie dans l'ovale ; pareil si le carburant d'étape est modifié. Tout est revenu aux valeurs du log →
+  atterrissage du log. Entre la case verte et l'ovale Fuel TO, la dernière saisie gagne. Un atterrissage tapé à la main n'est
+  jamais écrasé (ni recalcul, ni réimport, ni « Actualiser Fiche »), jusqu'à « Valeur LOG ». Écran, PDF, synchro, archive.
+- F142 : bouton « Valeur LOG » toujours visible dans la fenêtre des 20 cases remplies par le log (mini décollage compris), grisé
+  si la case a déjà la valeur du log ; il remet la valeur, ferme la fenêtre et refait les calculs liés (ETA, atterrissage,
+  alertes d'horaires). « Valeur FDM » : même principe pour le n° de FDM, le n° d'étape et le MILAN.
+- Champs lus par Weight & Balance : noms et formes inchangés. Nouveau cache hors ligne.

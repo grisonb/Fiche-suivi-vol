@@ -76,7 +76,7 @@ const pretes = (pg) => pg.waitForSelector('body[data-pret="1"]', { timeout: 2000
 
   // ---------- Appareil A, sans NAS : import, relecture d'une ancienne FDM, puis connexion ----------
   const A = await contexte({ width: 820, height: 1180 });
-  verif('Version affichée', await A.textContent('#version'), 'v1.43');
+  verif('Version affichée', await A.textContent('#version'), `v${/VERSION = '([^']+)'/.exec(fs.readFileSync(require('node:path').join(__dirname, '../js/version.js'), 'utf8'))[1]}`);
   await A.setInputFiles('#choix-fichiers', [await fauxLog({ dep: 'PPPP', arr: 'QQQQ', etd: '0800' }), await fauxLog({ dep: 'QQQQ', arr: 'PPPP', etd: '1000' }), await fausseFdm('fdm1.pdf', E1, E2)]);
   verif('Import : équipage de chaque étape (change entre les deux, case PNC vide sautée)', [await attendre(async () => (await equipages(A)).filter(Boolean).length === 2), await equipages(A)], [true, [T1, T2]]);
   let m = await magasin(A);

@@ -2,7 +2,7 @@
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
 import { ZONE_NOTES } from './fiche.js';
-import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue, SLOT_CNL, migrerSlot, historiqueSlot } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, CHAMPS_VALEUR_LOG, carburantChange, valeurAffichee, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue, SLOT_CNL, migrerSlot, historiqueSlot } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -11,7 +11,7 @@ import * as notesUI from './notes-ui.js';
 import * as carnet from './carnet.js';
 import * as synchro from './synchro.js';
 import * as clavier from './clavier.js';
-import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini, valeursDuLog } from './reimport.js';
+import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini, valeursDuLog, preparerCarburants } from './reimport.js';
 import { ouvrirVisionneuse, installerVisionneuse, fermerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
 import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm, equipageLu, completerEquipage, poserEquipages } from './fdm.js';
 import { installerRetour } from './retour.js';
@@ -1264,7 +1264,8 @@ function ouvrirSaisie(cle) {
   $('saisie-effacer').hidden = cle === 'slot1'; // SLOT : « Vider la case »
   if (cle === 'slot1') majFenetreSlot();
   $('dlg-saisie').hidden = false;
-  rappelLog('saisie-log', cle, () => saisieCle, (v) => { const k = saisieCle; fermerSaisie(); poserValeur(k, v); });
+  rappelLog('saisie-log', cle, () => saisieCle, (v) => { fermerSaisie(); poserValeur(cle, v, 'log'); });
+  rappelFdm(cle);
   // focus() dans le même geste pour que le clavier de l'iPad s'ouvre.
   inp.focus();
   inp.select();
@@ -1330,18 +1331,21 @@ async function effacerHistoriqueSlot() {
   majFenetreSlot();
 }
 
-async function poserValeur(cle, valeur) {
+// source : 'main' (tapé), 'log' (« Valeur LOG ») ou 'fdm' (« Valeur FDM »)
+async function poserValeur(cle, valeur, source = 'main') {
   const f = ficheCourante();
   if (!f) return;
   const conflitsAvant = clesConflits(); // F128
   f[cle] = valeur;
+  carburantChange(f, cle, source === 'log'); // F141
   const id = f.id;
   // Mini décollage tapé à la main : jamais remplacé par un log réimporté.
   if (cle === 'miniKg' || cle === 'miniCode') f[`${cle}Auto`] = false;
   // Étape tapée à la main : gardée telle quelle ; effacée : redevient automatique.
-  if (cle === 'etape') { f.etapeManuelle = valeur !== ''; f.etapeSource = valeur !== '' ? 'main' : ''; }
+  if (cle === 'etape') { f.etapeManuelle = valeur !== ''; f.etapeSource = valeur !== '' ? source : ''; }
   // Indicatif tapé à la main : protégé contre la FDM (confirmation avant de le remplacer).
-  if (cle === 'indicatif') f.indicatifSource = valeur !== '' ? 'main' : '';
+  // « Valeur LOG » alors que la FDM du jour dit autre chose : choix volontaire, protégé aussi.
+  if (cle === 'indicatif') f.indicatifSource = valeur === '' ? '' : source === 'log' && ['', valeur].includes(valeurFdmDe(f, cle)) ? 'log' : source === 'fdm' ? 'fdm' : 'main';
   // v1.27 (F104) : case de dégagement tapée à la main : jamais remplacée par un log (réimport, Actualiser) ; effacée : revient au log.
   if (CHAMPS_DEGAGEMENTS.includes(cle)) { f.altManuel = { ...(f.altManuel || {}) }; if (valeur !== '') f.altManuel[cle] = true; else delete f.altManuel[cle]; }
   // F69 : départ ou temps prévu corrigé → arrivée prévue recalculée ; arrivée tapée à la main → gardée.
@@ -1350,7 +1354,7 @@ async function poserValeur(cle, valeur) {
   // F32 : numéro de FDM recopié sur les étapes SUIVANTES de la même date (jamais sur les précédentes).
   const recopiees = [];
   if (cle === 'fdm') {
-    f.fdmManuel = valeur !== '';
+    f.fdmManuel = valeur !== '' && source !== 'fdm';
     const i = fiches.indexOf(f);
     for (const g of fiches.slice(i + 1)) {
       if (g.date !== f.date) continue;
@@ -1367,6 +1371,7 @@ async function poserValeur(cle, valeur) {
   const vLog = f.valeursLog && f.valeursLog[cle];
   if (vLog && valeur === vLog) {
     if (cle === 'eta') f.etaManuelle = false;
+    if (cle === 'miniKg' || cle === 'miniCode') f[`${cle}Auto`] = true;
     if (f.altManuel && f.altManuel[cle]) { f.altManuel = { ...f.altManuel }; delete f.altManuel[cle]; }
   }
   afficher(); // affichage immédiat, enregistrement ensuite
@@ -1375,7 +1380,7 @@ async function poserValeur(cle, valeur) {
   for (const x of new Set([...renumerotees, ...recopiees])) if (x !== f) await enregistrer(x);
 }
 
-// ---------- v1.34 (F127) : rappel de la valeur du log dans les fenêtres de saisie ----------
+// ---------- v1.34 (F127), v1.44 (F142) : « Valeur LOG » et « Valeur FDM » dans les fenêtres de saisie ----------
 // Valeurs du log gardées à part (f.valeursLog). Fiche plus ancienne sans elles : relues une fois dans son PDF.
 async function valeursLogDe(f) {
   if (f.valeursLog) return f.valeursLog;
@@ -1383,26 +1388,60 @@ async function valeursLogDe(f) {
   try {
     const enreg = await lirePdf(f.log);
     if (!enreg) return null;
-    const { champs } = analyserLog(await lireElementsPdf(await pdfjs(), new Uint8Array(enreg.octets)));
-    f.valeursLog = valeursDuLog(preparerLog(champs));
+    const { champs, defauts } = analyserLog(await lireElementsPdf(await pdfjs(), new Uint8Array(enreg.octets)));
+    f.valeursLog = valeursDuLog(preparerLog(champs), defauts);
     if (!consultation) await enregistrer(f);
     return f.valeursLog;
   } catch (_) { return null; }
 }
 const texteLog = (type, v) => (type === 'heure' ? hhmm(v) : String(v));
-// Ligne « Valeur du log : … » + bouton, sous le champ ; absents si valeur actuelle = valeur du log ou sans log.
+// Mini décollage : valeurs gardées à part depuis la v1.44 ; fiche plus ancienne : relues dans son PDF (sans rien
+// enregistrer tant que rien n'est changé).
+async function valeurLogDe(f, cle) {
+  const vl = await valeursLogDe(f);
+  if (!vl) return '';
+  if ((cle === 'miniKg' || cle === 'miniCode') && vl[cle] === undefined) {
+    if (f[`${cle}Auto`] && f[cle]) return f[cle]; // jamais touchée : c'est la valeur du log
+    try {
+      const enreg = f.log && await lirePdf(f.log);
+      if (!enreg) return '';
+      const { defauts } = analyserLog(await lireElementsPdf(await pdfjs(), new Uint8Array(enreg.octets)));
+      Object.assign(vl, { miniKg: defauts.miniKg || '', miniCode: defauts.miniCode || '' });
+    } catch (_) { return ''; }
+  }
+  return vl[cle] || '';
+}
+// F142 : bouton toujours visible pour une case remplie par le log ; grisé quand la case a déjà cette valeur (ou que le
+// log ne l'a pas) ; « Valeur du log : … » seulement si elle est différente.
+function montrerRappel(p, texte, v, actuelle, type, remettre) {
+  const ligne = p.querySelector('.rappel-texte'), b = p.querySelector('button');
+  ligne.textContent = !v ? `${texte} : non trouvée` : v !== actuelle ? `${texte} : ${texteLog(type, v)}` : '';
+  ligne.hidden = !ligne.textContent;
+  b.disabled = !v || v === actuelle;
+  b.onclick = () => remettre(v);
+}
 async function rappelLog(boite, cle, lireActuelle, remettre) {
   const p = $(boite);
-  p.hidden = true;
   const f = ficheCourante();
-  if (!f || champ(cle).source !== 'log') return;
-  const vl = await valeursLogDe(f);
-  if (ficheCourante() !== f) return;
-  const v = vl && vl[cle];
-  if (!v || v === (f[cle] ?? '') || lireActuelle() !== cle) return;
-  p.querySelector('.rappel-texte').textContent = `Valeur du log : ${texteLog(champ(cle).type, v)}`;
-  p.querySelector('button').onclick = () => remettre(v);
-  p.hidden = false;
+  p.hidden = !f || !CHAMPS_VALEUR_LOG.includes(cle);
+  if (p.hidden) return;
+  p.querySelector('.rappel-texte').hidden = true;
+  p.querySelector('button').disabled = true;
+  const v = await valeurLogDe(f, cle);
+  if (ficheCourante() !== f || lireActuelle() !== cle) return;
+  montrerRappel(p, 'Valeur du log', v, valeurAffichee(f, cle), champ(cle).type, remettre);
+}
+// Même principe pour les cases remplies par la FDM du jour (n° de FDM, n° d'étape, MILAN) ; rien sans FDM.
+function valeurFdmDe(f, cle) {
+  const fdm = ['fdm', 'etape', 'indicatif'].includes(cle) && fdmDuJour(f.date);
+  if (!fdm) return '';
+  const v = valeursFdm(fdm, fiches.filter((x) => x.date === f.date)).find((x) => x.fiche === f);
+  return (v && v[cle]) || '';
+}
+function rappelFdm(cle) {
+  const p = $('saisie-fdm'), f = ficheCourante(), v = f ? valeurFdmDe(f, cle) : '';
+  p.hidden = !v;
+  if (v) montrerRappel(p, 'Valeur de la FDM', v, f[cle] ?? '', champ(cle).type, (x) => { fermerSaisie(); poserValeur(cle, x, 'fdm'); });
 }
 
 async function validerSaisie(ev) {
@@ -1445,9 +1484,9 @@ function ouvrirCarburant(cle) {
   $('fuel-split-left').value = '';
   $('fuel-split-right').value = '';
   const t = $('fuel-split-total');
-  t.value = chiffres(f[cle]);
+  t.value = chiffres(valeurAffichee(f, cle)); // F141 : ce que montre l'ovale
   $('fuel-split-modal').hidden = false;
-  rappelLog('fuel-split-log', cle, () => carburantCle, (v) => { const k = carburantCle; fermerCarburant(); poserValeur(k, v); });
+  rappelLog('fuel-split-log', cle, () => carburantCle, (v) => { fermerCarburant(); poserValeur(cle, v, 'log'); });
   // focus immédiat : indispensable sur iPad pour ouvrir le clavier
   t.focus({ preventScroll: false });
   t.select();
@@ -1463,8 +1502,12 @@ async function validerCarburant() {
   if (!carburantCle) return fermerCarburant();
   const cle = carburantCle;
   const total = chiffres($('fuel-split-total').value);
+  const valeur = total ? String(parseInt(total, 10)) : '';
   fermerCarburant();
-  await poserValeur(cle, total ? String(parseInt(total, 10)) : '');
+  // F141 : ovale de droite validé sans rien changer : il reste automatique (pas « tapé à la main »)
+  const f = ficheCourante();
+  if (f && (cle === 'fuelTO' || cle === 'fuelLdg') && valeur === valeurAffichee(f, cle)) return;
+  await poserValeur(cle, valeur);
 }
 
 function installerCarburant() {
@@ -1600,7 +1643,7 @@ async function importer(fichiers) {
   const fdmsRemplacees = new Set();
   const nouvelleFiche = async (champs, defauts, cleLog, pdfGarde, nom) => {
     await stock.enregistrerLog(cleLog, pdfGarde, nom);
-    const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', ...defautsMini(defauts), notes: [], log: cleLog, logNom: nom, valeursLog: valeursDuLog(champs) };
+    const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', ...defautsMini(defauts), notes: [], log: cleLog, logNom: nom, valeursLog: valeursDuLog(champs, defauts) };
     fiches.push(f);
     ajoutees.push(f);
     await enregistrer(f);
@@ -1741,7 +1784,7 @@ async function importer(fichiers) {
       const v = await choisir('Mettre à jour la fiche ?', `${etiquette(cible)} du ${cible.date} (${etiquetteEtape(cible)}) : ${ch.length ? 'le nouveau log change :' : 'aucune valeur ne change, seul le PDF du log est différent.'}`, {
         liste: ch.map(texteChangement),
         avis: [
-          'Vos saisies (étape, PAX, SLOT, cases jaunes et vertes, FRET, mini décollage tapé, notes, Carnet de vol) sont gardées.',
+          'Vos saisies (étape, PAX, SLOT, cases jaunes et vertes, FRET, mini décollage et atterrissage tapés, notes, Carnet de vol) sont gardées.',
           envoye ? 'Ce vol a déjà été envoyé au Carnet de vol : un nouvel envoi remplacera l’ancien.' : '',
         ].filter(Boolean).join(' '),
         boutons: [{ v: 'maj', libelle: 'Mettre à jour', classe: 'principal' }, { v: 'nouvelle', libelle: 'Créer une nouvelle fiche' }, { v: 'annuler', libelle: 'Annuler', classe: 'bouton-fermer' }],
@@ -2109,12 +2152,14 @@ async function ouvrirLog() {
 async function actualiserAvecLog(f, octets) {
   if (!await confirmer('Actualiser la fiche avec le log ?', '', 'Oui', 'Fermer')) return;
   const { champs, defauts } = analyserLog(await lireElementsPdf(await pdfjs(), octets.slice()));
-  f.valeursLog = valeursDuLog(preparerLog({ ...champs })); // F127
+  preparerCarburants(f); // F141
+  f.valeursLog = valeursDuLog(preparerLog({ ...champs }), defauts); // F127
   const conflitsAvant = clesConflits(); // F128
   preparerLog(champs, f);
   if (champs.eta) f.etaManuelle = false;
   for (const k of CHAMPS_LOG) {
     if (CHAMPS_DEGAGEMENTS.includes(k) && f.altManuel && f.altManuel[k]) continue; // v1.27 (F104) : tapé à la main : gardé
+    if (k === 'fuelLdg' && f.fuelLdgMode === 'main') continue; // v1.44 (F141) : tapé à la main : gardé
     if (!champs[k] && !CHAMPS_FACULTATIFS.includes(k)) continue; // v1.27 : 2e ligne de dégagement absente du log : effacée
     // F98 : l'indicatif de la FDM ou tapé à la main reste (priorité : main, FDM, log « as MILANxx », coque « as Mnn »)
     if (k === 'indicatif') { if (f.indicatifSource === 'fdm' || (f.indicatifSource === 'main' && f.indicatif)) continue; f.indicatifSource = 'log'; }
@@ -2732,6 +2777,7 @@ async function demarrer() {
     fermerCorbeille();
     if (!f || !await confirmer(`Supprimer la saisie de l’étape ${etapeAffichee(f)} ?`, '', 'Oui', 'Fermer')) return;
     for (const k of SAISIE_EFFACABLE) f[k] = '';
+    carburantChange(f, 'fuelDep'); // F141
     f.slotHisto = []; // v1.41 : slot et historique
     afficher();
     await enregistrer(f);
