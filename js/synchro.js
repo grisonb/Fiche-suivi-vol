@@ -12,7 +12,13 @@
 // - Première synchro d'un appareil (ou après un changement d'adresse du NAS) : il REÇOIT seulement ; il n'envoie ni
 //   fiche, ni suppression, ni Nouvelle journée. Ses propres fiches partent au tour suivant.
 // - Suppressions et Nouvelle journée ne sont notées que sur un appareil déjà synchronisé (geste volontaire) ;
-//   restées en attente plus de 24 h, elles sont abandonnées.
+//   restées en attente plus de 24 h, elles ne partent qu'après une question (v1.46 ; avant : abandonnées en silence, la
+//   fiche restait vivante sur le NAS et pouvait revenir).
+// v1.46 — une fiche effacée ne revient plus toute seule :
+// - Ajouts automatiques (équipage, carburants affichés, valeurs du log relues, numéros recalculés) : noterAuto, « maj »
+//   + 1 ms seulement ; un effacement ou une vraie modification faits après la dernière vraie modification gagnent.
+// - « effaces » : ce qui a été effacé ici (id → date), 60 jours. Une version pas plus récente n'est jamais reprise du NAS
+//   (l'effacement repart) et est retirée de l'appareil si une écriture en cours l'y a remise.
 // - L'absence d'une fiche sur le NAS ne veut jamais dire « à effacer » : elle est renvoyée.
 // - Plus d'une fiche à effacer d'un coup : question « Effacer N fiches venant d'un autre appareil ? » ; « Non » =
 //   gardées et renvoyées au NAS. Tout ce que la synchro efface est copié 7 jours (stockage.js, Réglages).
@@ -27,9 +33,10 @@ const REESSAI_MS = 60000;
 const MORCEAU = 256 * 1024;
 const PAR_ENVOI = 150;
 const ENVOI_MAX = 700 * 1024;
-const SUPPRESSION_MAX_MS = 24 * 3600 * 1000; // suppressions / Nouvelle journée plus vieilles : plus envoyées
+const SUPPRESSION_MAX_MS = 24 * 3600 * 1000; // suppressions / Nouvelle journée plus vieilles : question avant l'envoi
+const EFFACES_MS = 60 * 86400000;
 
-const etatVide = () => ({ curseur: 0, attente: {}, supprimes: {}, journee: 0, pdfEnvoyes: {}, init: false, derniere: '', nas: '' });
+const etatVide = () => ({ curseur: 0, attente: {}, supprimes: {}, journee: 0, pdfEnvoyes: {}, init: false, derniere: '', nas: '', effaces: {}, docs: {}, confirmes: {}, journeeOk: 0 });
 // Empreinte courte de l'adresse du NAS (pas l'adresse elle-même) : un autre NAS = nouvelle première synchro.
 const empreinteNas = () => empreinteAdresse(lireReglages().adresse);
 function lireEtat() {
@@ -89,28 +96,48 @@ export const etatVoyant = () => voyantActuel;
 // ---------- Appels depuis l'appli ----------
 // À chaque modification d'une fiche (avant de l'enregistrer) : date de modification + file d'attente.
 export function noterModif(f) {
-  f.maj = Math.max(Date.now(), (f.maj || 0) + 1);
   const e = lireEtat();
+  f.maj = Math.max(Date.now(), (f.maj || 0) + 1, (e.effaces[f.id] || 0) + 1, (e.journee || 0) + 1);
   e.attente[f.id] = f.maj;
   delete e.supprimes[f.id];
+  delete e.effaces[f.id]; // remise volontaire (Reprendre, Récupérer…)
   ecrireEtat(e);
   planifier(APRES_MODIF_MS);
+}
+// v1.46 : ajout fait par l'appli toute seule : la date n'avance que d'1 ms (assez pour partir au NAS, jamais assez pour
+// gagner contre un effacement ou une vraie modification). Faux si la fiche a été effacée ici : ne rien enregistrer.
+export function noterAuto(f) {
+  const e = lireEtat();
+  const maj = (f.maj || f.cree || 0) + 1;
+  if (e.supprimes[f.id] || e.effaces[f.id] >= maj || e.journee >= maj) return false;
+  f.maj = maj;
+  e.attente[f.id] = maj;
+  ecrireEtat(e);
+  planifier(APRES_MODIF_MS);
+  return true;
 }
 // Suppression volontaire (corbeille « Supprimer la fiche », DIVERS…) : envoyée seulement si cet appareil est déjà
 // synchronisé avec ce NAS ; sinon elle reste locale (un appareil jamais branché n'efface rien ailleurs).
-export function noterSuppression(id) {
+// x : fiche ou document effacé ; à appeler AVANT de l'effacer du magasin.
+export function noterSuppression(x) {
   const e = lireEtat();
-  delete e.attente[id];
-  if (e.init && e.nas === empreinteNas()) e.supprimes[id] = Date.now();
+  const t = Math.max(Date.now(), (x.maj || 0) + 1); // jamais plus vieille que la fiche (horloges décalées)
+  delete e.attente[x.id];
+  e.effaces[x.id] = t;
+  if (x.type) e.docs[x.id] = 1;
+  if (e.init && e.nas === empreinteNas()) e.supprimes[x.id] = t;
   ecrireEtat(e);
-  planifier(APRES_MODIF_MS);
+  planifier(500);
 }
 // Nouvelle journée : tout ce qui a été modifié avant est effacé partout — seulement depuis un appareil déjà
 // synchronisé avec ce NAS (sur un appareil pas encore branché, elle ne vide que lui-même).
-export function noterJournee() {
+// enregs : tout ce qui est effacé ; à appeler AVANT d'effacer le magasin.
+export function noterJournee(enregs = []) {
   const e = lireEtat();
-  e.attente = {}; e.supprimes = {};
-  e.journee = e.init && e.nas === empreinteNas() ? Date.now() : 0;
+  e.attente = {}; e.supprimes = {}; e.confirmes = {};
+  const t = enregs.reduce((m, x) => Math.max(m, (x.maj || 0) + 1), Date.now());
+  for (const x of enregs) { e.effaces[x.id] = t; if (x.type) e.docs[x.id] = 1; }
+  e.journee = e.init && e.nas === empreinteNas() ? t : 0;
   ecrireEtat(e);
   planifier(500);
 }
@@ -147,6 +174,39 @@ async function telechargerPdf(cle) {
   if ((await stock.empreinte(r.octets)) !== cle) return { erreur: 'pdf-abime' };
   await stock.enregistrerLog(cle, r.octets);
   return { ok: true };
+}
+
+// v1.46 : effacé ici, mais encore (ou de nouveau) dans le magasin : une écriture commencée avant l'effacement s'est terminée
+// après. Retiré (copie gardée 7 jours). Appelé à l'ouverture et à chaque tour. → nombre retiré.
+export async function retirerRevenantes() {
+  const { effaces } = lireEtat();
+  let n = 0;
+  if (!Object.keys(effaces).length) return n;
+  for (const x of await stock.toutesLesFiches()) {
+    if (!(effaces[x.id] >= (x.maj || 0))) continue;
+    await stock.sauvegarder(x);
+    await stock.supprimerFiche(x.id);
+    modifierEtat((e) => { if (e.attente[x.id] <= effaces[x.id]) delete e.attente[x.id]; });
+    n++;
+  }
+  return n;
+}
+
+// v1.46 : effacements notés ici depuis plus de 24 h et jamais envoyés : question (documents seuls : envoyés sans question).
+// Oui : ils partent, à leur date d'origine (une fiche modifiée depuis ailleurs est gardée). Non : oubliés, tout est
+// redemandé au NAS et les fiches reviennent sur cet appareil.
+async function demanderAnciens() {
+  const e = lireEtat(), limite = Date.now() - SUPPRESSION_MAX_MS;
+  const ids = Object.keys(e.supprimes).filter((id) => e.supprimes[id] <= limite && !e.docs[id] && !e.confirmes[id]);
+  const journee = e.journee && e.journee <= limite && e.journeeOk !== e.journee ? e.journee : 0;
+  if (!ids.length && !journee) return;
+  const oui = ctx && ctx.demanderAncien ? await ctx.demanderAncien({ n: ids.length, le: journee || Math.max(...ids.map((id) => e.supprimes[id])), journee: !!journee }) : false;
+  modifierEtat((x) => {
+    if (oui) { for (const id of ids) x.confirmes[id] = 1; if (journee && x.journee === journee) x.journeeOk = journee; return; }
+    for (const id of ids) { delete x.supprimes[id]; delete x.effaces[id]; }
+    if (journee) { if (x.journee === journee) x.journee = 0; for (const id of Object.keys(x.effaces)) if (x.effaces[id] <= journee) delete x.effaces[id]; }
+    x.curseur = 0;
+  });
 }
 
 // ---------- Synchro ----------
@@ -208,10 +268,10 @@ async function unTour() {
     ecrireEtat(e);
   }
   const premiere = !e.init; // ce tour-ci : réception seulement
-  // Suppressions et Nouvelle journée en attente depuis plus de 24 h : abandonnées (jamais envoyées).
+  // Mémoire des effacements : 60 jours (le NAS garde ses marques 30 jours)
   e = modifierEtat((x) => {
-    for (const [id, t] of Object.entries(x.supprimes)) if (Date.now() - t > SUPPRESSION_MAX_MS) delete x.supprimes[id];
-    if (x.journee && Date.now() - x.journee > SUPPRESSION_MAX_MS) x.journee = 0;
+    for (const [id, t] of Object.entries(x.effaces)) if (Date.now() - t > EFFACES_MS && !x.supprimes[id]) { delete x.effaces[id]; delete x.docs[id]; }
+    for (const id of Object.keys(x.confirmes)) if (!x.supprimes[id]) delete x.confirmes[id];
   });
   voyant(enAttente(e) ? 'attente' : voyantActuel || 'attente');
   const bilan = { remplacees: [], supprimees: 0, recues: 0, aEffacer: [] };
@@ -233,6 +293,8 @@ async function unTour() {
       e = modifierEtat((x) => { for (const f of toutes) if (!x.attente[f.id] && !(recus.get(f.id) >= f.maj)) x.attente[f.id] = f.maj; x.init = true; });
       break;
     }
+    await demanderAnciens();
+    e = lireEtat();
     // 1. PDF des fiches à envoyer : une seule fois chacun
     const fiches = [];
     const absentes = [];
@@ -285,6 +347,7 @@ async function unTour() {
   }
   // F60 : effacements demandés par les autres appareils (question au-delà d'une fiche, copie de sécurité)
   await effacerVenusDAilleurs(bilan);
+  await retirerRevenantes();
   // 5. PDF des fiches reçues, pas encore sur cet appareil
   const manque = new Set();
   const garde = new Set(await stock.clesLogs().catch(() => []));
@@ -325,6 +388,12 @@ async function appliquer(elements, rep, bilan) {
     vus.add(el.id + ':' + el.rev);
     const local = await stock.lireFiche(el.id).catch(() => null);
     let e = lireEtat(); // relu à chaque élément (v1.13) : ce que l'appli a noté entre-temps compte
+    // v1.46 : effacée ici, et pas modifiée depuis : jamais reprise ; l'effacement que le NAS n'a pas repart
+    const efface = e.effaces[el.id] || 0;
+    if (!el.supprime && efface >= el.maj) {
+      if (!(e.journee >= efface)) modifierEtat((x) => { x.supprimes[el.id] = efface; });
+      continue;
+    }
     const pendant = e.attente[el.id] || e.supprimes[el.id] || 0;
     if (pendant && pendant > el.maj) continue; // modification locale plus récente : c'est elle qui part
     if (el.supprime) {
@@ -334,7 +403,10 @@ async function appliquer(elements, rep, bilan) {
     }
     // version plus récente venue d'ailleurs : la suppression locale, plus ancienne, est abandonnée
     e = modifierEtat((x) => { if (x.supprimes[el.id] === e.supprimes[el.id]) delete x.supprimes[el.id]; });
-    if (local && (local.maj || 0) >= el.maj) { if (e.attente[el.id] === local.maj && local.maj === el.maj) modifierEtat((x) => { if (x.attente[el.id] === local.maj) delete x.attente[el.id]; }); continue; }
+    // v1.46 : même date mais contenu différent : deux appareils ont complété la même fiche seuls (+ 1 ms) : celle du NAS
+    // est prise, l'appli la complétera de nouveau.
+    const jumelles = local && local.maj === el.maj && JSON.stringify({ ...local, maj: 0 }) !== JSON.stringify({ ...el.donnees, maj: 0 });
+    if (local && (local.maj || 0) >= el.maj && !jumelles) { if (e.attente[el.id] === local.maj && local.maj === el.maj) modifierEtat((x) => { if (x.attente[el.id] === local.maj) delete x.attente[el.id]; }); continue; }
     const f = { ...el.donnees, maj: el.maj };
     // v1.9 (F30) : la marque « envoyé au Carnet » (et sa date) n'est jamais perdue : la version reçue gagne pour le
     // reste, mais si cet appareil connaît un envoi plus récent (fiche modifiée ailleurs par un appareil resté hors
@@ -351,7 +423,7 @@ async function appliquer(elements, rep, bilan) {
       if (garderMarque) x.attente[el.id] = f.maj;
     });
     bilan.recues++;
-    if (local) bilan.remplacees.push({ id: el.id, conflit: !!avant, fiche: f, discret: memeSaufDiscrets(local, f) });
+    if (local) bilan.remplacees.push({ id: el.id, conflit: !!avant, fiche: f, discret: jumelles || memeSaufDiscrets(local, f) });
   }
   // Curseur trop ancien (ou NAS remis à zéro) : liste complète. F60 : une fiche que le NAS n'a pas n'est JAMAIS
   // effacée ici (l'absence ne veut pas dire « supprimée ») : elle est renvoyée au NAS.
@@ -375,9 +447,9 @@ async function effacerVenusDAilleurs(bilan) {
     const local = await stock.lireFiche(x.id).catch(() => null);
     if (!local) continue;
     if (oui) {
+      modifierEtat((e) => { delete e.attente[x.id]; e.effaces[x.id] = Math.max(x.maj || 0, local.maj || 0); if (local.type) e.docs[x.id] = 1; });
       await stock.sauvegarder(local);
       await stock.supprimerFiche(x.id);
-      modifierEtat((e) => { delete e.attente[x.id]; });
       bilan.supprimees++;
     } else {
       local.maj = Math.max(Date.now(), (x.maj || 0) + 1, (local.maj || 0) + 1);

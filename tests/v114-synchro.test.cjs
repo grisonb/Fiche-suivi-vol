@@ -131,15 +131,17 @@ const nasFiches = () => Object.values(FAUX_SYNC.registre().elements).filter((e) 
   verif('Appareil vierge : 1re synchro sans rien envoyer (ni fiche, ni suppression, ni Nouvelle journée)', envois.length > 0 && envois.every((q) => q.taille < 120), true);
   verif('Appareil vierge : aucune question, reçoit les 3 fiches', [qC, (await base(C.pg)).fiches], [null, TROIS]);
 
-  // ===== Anciennes suppressions en attente (> 24 h) : plus envoyées =====
+  // ===== Anciennes suppressions en attente (> 24 h) : question =====
   const D = await appareil('D');
   const idPQ = Object.entries(FAUX_SYNC.registre().elements).find(([, e]) => !e.supprime && e.donnees.dep === 'PPPP').map((x) => x)[0];
   await brancher(D.pg, NAS); await synchroniser(D.pg);
   const vieux = Date.now() - 25 * 3600e3;
   await D.pg.evaluate(([id, t]) => { const e = JSON.parse(localStorage.getItem('fsv-synchro')); e.supprimes[id] = t; e.journee = t; localStorage.setItem('fsv-synchro', JSON.stringify(e)); }, [idPQ, vieux]);
-  await synchroniser(D.pg);
+  // v1.46 : plus abandonnées en silence : question ; « Non » : rien n'est envoyé
+  const tourD = synchroniser(D.pg);
+  await D.pg.waitForSelector('#dlg-confirmer:not([hidden])', { timeout: 15000 }); await D.pg.click('#confirmer-non'); await tourD;
   const etatD = await D.pg.evaluate(() => JSON.parse(localStorage.getItem('fsv-synchro')));
-  verif('Suppression et Nouvelle journée de plus de 24 h : abandonnées, pas envoyées', [Object.keys(etatD.supprimes).length, etatD.journee, nasFiches()], [0, 0, TROIS]);
+  verif('Suppression et Nouvelle journée de plus de 24 h : question, « Non » : pas envoyées', [Object.keys(etatD.supprimes).length, etatD.journee, nasFiches()], [0, 0, TROIS]);
   await D.ctx.close();
 
   // ===== Suppression volontaire sur A : part partout (1 fiche : pas de question) =====

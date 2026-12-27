@@ -708,3 +708,17 @@ TÉLÉPHONE seulement (iPad et PC inchangés).
 - Fiches existantes : complétées sans question après une synchro réussie seulement ; date de modification changée seulement si
   une des trois valeurs change. Une fiche modifiée par un appareil resté en version plus ancienne est corrigée de même.
 - Champs existants, écran, impression, envoi au Carnet et NAS : rien ne change. Nouveau cache hors ligne.
+
+## v1.46 — 27 décembre 2026
+Des fiches effacées réapparaissaient après une mise à jour. Causes reproduites sur le faux NAS :
+- effacement fait pendant un calcul automatique (équipage v1.43, carburants v1.45) : les fiches étaient réécrites derrière, cachées
+  dans l'appareil, et revenaient à l'ouverture suivante ; puis elles repartaient vers le NAS ;
+- effacement pas encore arrivé au NAS (sans réseau, appli fermée aussitôt) : un autre appareil qui complétait ces fiches les
+  « rajeunissait », et elles gagnaient contre l'effacement ; après 24 h, l'effacement était abandonné sans le dire ;
+- appareil pas ouvert depuis la v1.33 : relecture des logs avant la synchro.
+Corrections :
+- Ce que l'appli complète seule (équipage, carburants affichés, valeurs du log, numéros) n'avance la date que d'1 ms.
+- L'effacement est noté avant d'effacer, part au bout d'une demi-seconde (4 s avant), et reste en mémoire 60 jours : une version
+  pas plus récente ne revient jamais ; une fiche remise par une écriture en cours est retirée (copie gardée 7 jours).
+- Effacement jamais envoyé depuis plus de 24 h : question « Effacer partout … effacées ici ? » (Oui / Non).
+- Même date et contenu différent sur deux appareils : la version du NAS est prise. Rien à changer sur le NAS.

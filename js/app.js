@@ -109,9 +109,10 @@ function signalerConflits(avant = null) {
 const clesConflits = () => new Set(conflitsActuels().map(cleConflit));
 
 // Tri + numéros d'étape automatiques ; les fiches renumérotées sont enregistrées.
+// (calculés, donc sans « rajeunir » la fiche : v1.46).
 async function trierEtNumeroter() {
   trier();
-  for (const f of numeroterEtapes(fiches)) await enregistrer(f);
+  for (const f of numeroterEtapes(fiches)) await enregistrerAuto(f);
 }
 
 const manquants = (f) => CHAMPS_LOG.filter((k) => !f[k] && !CHAMPS_FACULTATIFS.includes(k)); // v1.27 : 2e ligne de dégagement facultative
@@ -222,6 +223,23 @@ async function enregistrer(f) {
   await stock.enregistrerFiche(f);
 }
 
+// v1.46 : ajout fait par l'appli toute seule (équipage, carburants affichés, valeurs du log, numéros) : jamais plus fort
+// qu'un effacement ou une vraie modification (synchro.noterAuto) ; rien n'est écrit si la fiche vient d'être effacée.
+async function enregistrerAuto(f) {
+  if (!f || consultation) return;
+  if (!estDoc(f)) poserAffiches(f);
+  if (synchro.noterAuto(f)) await stock.enregistrerFiche(f);
+}
+
+// v1.46 : effacement fait ici il y a plus de 24 h, jamais arrivé au NAS : on demande avant de l'envoyer.
+async function demanderAncien({ n, le, journee }) {
+  while (!$('dlg-confirmer').hidden || !$('dlg-choix').hidden) await new Promise((r) => setTimeout(r, 300));
+  const d = new Date(le), x = (v) => String(v).padStart(2, '0');
+  const quand = `le ${x(d.getDate())}/${x(d.getMonth() + 1)} à ${x(d.getHours())}h${x(d.getMinutes())}`;
+  return confirmer(journee ? 'Effacer partout la mission effacée ici ?' : `Effacer partout ${n} fiche${n > 1 ? 's' : ''} effacée${n > 1 ? 's' : ''} ici ?`,
+    `${journee ? '« Nouvelle journée »' : 'Effacement'} ${quand}, jamais arrivé${journee ? 'e' : ''} au NAS. « Oui » : effacé aussi sur les autres appareils, sauf ce qui a été modifié depuis. « Non » : les fiches reviennent sur cet appareil.`, 'Oui', 'Non');
+}
+
 // ---------- v1.14 (F60) : effacements venus d'un autre appareil ----------
 // Question posée par la synchro avant d'effacer plus d'une fiche ; attend qu'aucune autre question ne soit ouverte.
 async function demanderEffacement(n) {
@@ -288,7 +306,7 @@ async function apresDistant(bilan) {
   trier();
   const i = fiches.findIndex((f) => f.id === idCourante);
   index = i >= 0 ? i : Math.min(index, Math.max(0, fiches.length - 1));
-  for (const f of numeroterEtapes(fiches)) await enregistrer(f);
+  for (const f of numeroterEtapes(fiches)) await enregistrerAuto(f);
   // F90 : une version reçue d'un autre appareil vide l'historique Annuler de cette fiche (jamais défaire son travail)
   for (const x of bilan.remplacees) if (!x.discret) notesUI.oublierHistorique(x.id);
   notesUI.changementDeFiche();
@@ -812,10 +830,11 @@ async function ouvrirArchive(id) {
 async function quitterConsultation() {
   if (!consultation) return;
   notesUI.changementDeFiche();
+  const vraies = await stock.toutesLesFiches().catch(() => null); // lues AVANT de quitter : l'archive ne peut pas être enregistrée (v1.46)
   consultation = null;
   document.body.classList.remove('consultation');
   $('bandeau-consultation').hidden = true;
-  try { separer(await stock.toutesLesFiches()); } catch (_) { /* rien */ }
+  if (vraies) separer(vraies);
   await trierEtNumeroter();
   allerEtapeEnCours();
   rechargementEnAttente = null;
@@ -849,8 +868,8 @@ async function reprendreArchive() {
       if (!ok) return;
     }
   }
+  synchro.noterJournee(actives); // avant d'effacer (v1.46)
   await stock.toutEffacer();
-  synchro.noterJournee();
   // PDF de l'archive remis dans les PDF de l'appli (APRÈS l'effacement, qui retire les PDF inutilisés ;
   // envoyés au NAS par la synchro comme après un import)
   for (const cle of a.pdfs || []) {
@@ -1391,7 +1410,7 @@ async function valeursLogDe(f) {
     if (!enreg) return null;
     const { champs, defauts } = analyserLog(await lireElementsPdf(await pdfjs(), new Uint8Array(enreg.octets)));
     f.valeursLog = valeursDuLog(preparerLog(champs), defauts);
-    if (!consultation) await enregistrer(f);
+    await enregistrerAuto(f);
     return f.valeursLog;
   } catch (_) { return null; }
 }
@@ -1859,8 +1878,8 @@ async function supprimerDoc(d) {
   pagesVol = pagesVol.filter((x) => x.id !== d.id);
   wbs = wbs.filter((x) => x.id !== d.id);
   divers = divers.filter((x) => x.id !== d.id);
+  synchro.noterSuppression(d); // avant d'effacer (v1.46)
   await stock.supprimerFiche(d.id);
-  synchro.noterSuppression(d.id);
 }
 const nomCote = (cote) => (cote === 'depart' ? 'départ' : 'arrivée');
 const leCote = (cote) => (cote === 'depart' ? 'le départ' : 'l’arrivée');
@@ -2071,7 +2090,7 @@ async function relireEquipages(apresTour) {
     try { attente = JSON.parse(localStorage.getItem(CLE_EQUIPAGES) || '[]'); } catch (_) { attente = []; }
     const garder = async (x) => {
       if (consultation || !(fiches.includes(x) || fdms.includes(x))) return; // supprimée ou remplacée entre-temps
-      if (apresTour) { await enregistrer(x); return; }
+      if (apresTour) { await enregistrerAuto(x); return; }
       attente = [...new Set([...attente, x.id])];
       try { localStorage.setItem(CLE_EQUIPAGES, JSON.stringify(attente)); } catch (_) { /* plein */ }
       await stock.enregistrerFiche(x);
@@ -2105,7 +2124,7 @@ async function relireEquipages(apresTour) {
 async function completerAffiches() {
   for (const f of [...fiches]) {
     if (consultation || rechargementEnAttente || notesUI.enEdition()) return; // au prochain tour
-    if (fiches.includes(f) && poserAffiches(f)) await enregistrer(f);
+    if (fiches.includes(f) && poserAffiches(f)) await enregistrerAuto(f);
   }
 }
 
@@ -2810,8 +2829,8 @@ async function demarrer() {
     if (!f || !await confirmer('Supprimer la fiche ?', '', 'Oui', 'Fermer')) return;
     notesUI.changementDeFiche();
     fiches.splice(fiches.indexOf(f), 1);
+    synchro.noterSuppression(f); // avant d'effacer (v1.46)
     await stock.supprimerFiche(f.id);
-    synchro.noterSuppression(f.id);
     await trierEtNumeroter();
     afficher();
     // Son PDF d'origine est supprimé aussi (sauf s'il sert encore à une autre fiche).
@@ -2837,10 +2856,12 @@ async function demarrer() {
     }
     if (!await confirmer('Nouvelle journée', fiches.length ? `Effacer les ${fiches.length} fiche(s) en cours ?` : 'Aucune fiche à effacer. Repartir de zéro ?', 'Tout effacer')) return;
     notesUI.changementDeFiche();
-    await stock.toutEffacer();
-    synchro.noterJournee();
-    oublierReprise();
+    // v1.46 : noté et retiré de la mémoire AVANT d'effacer : un calcul ou une synchro en cours ne peut plus rien remettre
+    const enregs = await stock.toutesLesFiches().catch(() => [...fiches, ...fdms]);
+    synchro.noterJournee(enregs);
     fiches = []; fdms = []; flyops = []; fuels = []; pagesVol = []; wbs = []; divers = []; index = 0;
+    await stock.toutEffacer();
+    oublierReprise();
     afficher();
     message('Toutes les fiches ont été effacées.', 'info', 4000);
   });
@@ -2867,6 +2888,7 @@ async function demarrer() {
     message(`Polices indisponibles : ${e && e.message ? e.message : e}`, 'erreur');
   }
 
+  await synchro.retirerRevenantes().catch(() => {}); // v1.46
   try { separer(await stock.toutesLesFiches()); } catch (e) { fiches = []; fdms = []; flyops = []; fuels = []; pagesVol = []; wbs = []; divers = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
   // PDF gardés qu'aucune fiche ni FDM n'utilise plus (par exemple appli fermée pendant une suppression) : retirés.
   stock.nettoyerLogs().catch(() => {});
@@ -2921,7 +2943,7 @@ async function demarrer() {
   // Synchro entre les appareils par le NAS (seulement si la clé du NAS est réglée).
   $('voyant-synchro').addEventListener('click', () => { const v = $('voyant-synchro'); if (v.title) message(v.title, ['erreur', 'refusee'].includes(v.dataset.etat) ? 'erreur' : v.dataset.etat === 'a-tester' ? 'alerte' : 'info', 6000); });
   carnet.migrerAcces(); // v1.9 : appareils déjà synchronisés = déjà testés
-  synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro, demanderEffacement, apresTour: async () => { await relireEquipages(true).catch(() => {}); await completerAffiches(); } });
+  synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro, demanderEffacement, demanderAncien, apresTour: async () => { await relireEquipages(true).catch(() => {}); await completerAffiches(); } });
   if (carnet.etatAcces() !== 'ok') relireEquipages(false).catch(() => {});
   // Liste des missions (si réseau et réglages) : gardée pour le hors ligne. Lue APRÈS le premier tour de synchro :
   // une clé refusée par la synchro coupe aussi cette lecture (un seul appel refusé, F29).

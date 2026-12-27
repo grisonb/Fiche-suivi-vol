@@ -68,6 +68,11 @@ Anciennes FDM : `relireEquipages` (`js/app.js`), seulement APRÈS un tour de syn
   30 jours. File d'attente dans localStorage `fsv-synchro`. Paquet d'installation NAS (script, installateur, retour
   arrière, guide) : `donnees-privees/nas-fiche-sync/` (ignoré par git).
   `fiche-sync.php` v2 (v1.9) : compteur d'essais de clé à lui (`fiche-sync/essais.json`), séparé de `carnet.php`.
+- **Règle v1.46 : ce que l'appli complète toute seule ne « rajeunit » jamais une fiche** : `enregistrerAuto` (`js/app.js`) →
+  `synchro.noterAuto` (« maj » + 1 ms, refusé si la fiche a été effacée ici) ; `enregistrer` seulement pour un geste de
+  l'utilisateur. Effacer : `noterSuppression(x)` / `noterJournee(enregs)` AVANT d'effacer le magasin. `effaces` (60 jours,
+  `fsv-synchro`) : une version pas plus récente n'est jamais reprise du NAS ; `retirerRevenantes` nettoie l'appareil (copie
+  7 jours). Effacement non envoyé depuis plus de 24 h : question (`demanderAnciens`), plus d'abandon en silence.
 - Accès au NAS (v1.9, `js/carnet.js`) : localStorage `fsv-nas-acces` = `{teste, refus}` (empreinte adresse intégrée + clé ; réglages `fsv-carnet-reglages` = `{cle}` seulement depuis la v1.37).
   `etatAcces()` → `sans-reglages` | `a-tester` | `refusee` | `ok` ; envoi, missions et synchro seulement si `ok`.
   « Tester » (`testerConnexion`, POST `carnet.php?action=test&v=2`) → `ok` ; un 401 n'importe où → `refusee` (plus
@@ -199,5 +204,7 @@ Anciennes FDM : `relireEquipages` (`js/app.js`), seulement APRÈS un tour de syn
   `tests/faux-log.cjs` (partagé avec v139). Le contrôle « ni ligne ni bouton » et l'ancien libellé du test v134 sont périmés.
 - `outils/nodew.sh tests/v145.test.cjs` : carburants affichés (`fuelTOAffiche`, `etapeFuelAffiche`, `fuelLdgAffiche`) = écran dans chaque cas
   de saisie, anciennes fiches complétées après la synchro seulement, appareil hors ligne, archive, export, reprise, Carnet.
+- `outils/nodew.sh tests/v146.test.cjs [cas,cas…]` : une fiche effacée ne revient plus seule (supprimer, journee, oui, non, vieux,
+  calcul, synchro, jumelles) ; long d'un seul tenant : lancer les cas en parallèle.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.
