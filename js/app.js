@@ -2,7 +2,8 @@
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
 import { ZONE_NOTES } from './fiche.js';
-import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, CHAMPS_VALEUR_LOG, carburantChange, valeurAffichee, poserAffiches, poserDefauts, DEFAUTS_FICHE, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue, SLOT_CNL, migrerSlot, historiqueSlot } from './fiche.js';
+import { rendreCases, formeCase, cheminArrondi, RAYON } from './cases.js';
+import { CASES, CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, CHAMPS_VALEUR_LOG, carburantChange, valeurAffichee, poserAffiches, poserDefauts, DEFAUTS_FICHE, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue, SLOT_CNL, migrerSlot, historiqueSlot } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -369,7 +370,7 @@ function construireZones() {
   r.addEventListener('click', () => ouvrirCase('paxBase'));
 }
 function ouvrirCase(cle) {
-  if (mesureToucher || notesUI.enEdition() || notesUI.clicAbsorbe()) return;
+  if (notesUI.enEdition() || notesUI.clicAbsorbe()) return;
   if (cle === 'paxBase') ouvrirPaxBase(); else ouvrirSaisie(cle);
 }
 
@@ -397,29 +398,9 @@ function installerToucher() {
     if (!c || e.touches.length || e.timeStamp - c.quand > TOUCHER_MAX_MS || zoomFiche.pinceRecente()) return;
     const p = e.changedTouches[0];
     if (Math.hypot(p.clientX - c.x, p.clientY - c.y) > TOUCHER_BOUGE_PX) return;
-    if (mesureToucher) { mesureToucher.lever(e.timeStamp); return; }
     if (e.cancelable) e.preventDefault(); // pas de « click » ensuite : il tomberait sur la fenêtre qui vient de s'ouvrir
     ouvrirCase(c.cle);
   }, { passive: false });
-}
-// Réglages → « Test toucher » : sur l'appareil, temps entre le lever du doigt et l'ouverture, ancienne façon (« click » de
-// Safari) et nouvelle, pour 5 touchers de cases ; aucune fenêtre ne s'ouvre pendant la mesure, rien n'est enregistré.
-let mesureToucher = null;
-function mesurerToucher() {
-  const anciens = [], nouveaux = [], N = 5;
-  let leve = null, secours = 0;
-  const milieu = (l) => (l.length ? `${[...l].sort((a, b) => a - b)[l.length >> 1]} ms` : 'aucun clic');
-  const suivant = () => {
-    leve = null;
-    if (nouveaux.length < N) { message(`Test toucher ${nouveaux.length} / ${N} : touchez encore une case.`, 'info', 60000); return; }
-    document.removeEventListener('click', clic, true);
-    mesureToucher = null;
-    message(`Test toucher : avant ${milieu(anciens)}, maintenant ${milieu(nouveaux)} (après le lever du doigt).`, 'info', 60000);
-  };
-  const clic = (e) => { if (leve === null) return; e.stopPropagation(); clearTimeout(secours); anciens.push(Math.round(performance.now() - leve)); suivant(); };
-  mesureToucher = { lever(quand) { leve = quand; nouveaux.push(Math.round(performance.now() - quand)); clearTimeout(secours); secours = setTimeout(suivant, 1200); } };
-  document.addEventListener('click', clic, true);
-  message('Test toucher : touchez 5 fois une case de la fiche, une à la fois.', 'info', 60000);
 }
 
 // ---------- v1.48 (P4) : retour au toucher (écran seulement, jamais imprimé) ----------
@@ -430,8 +411,9 @@ function eclairer(r) {
   eteindre();
   if (notesUI.enEdition()) return;
   const g = $('calque-eclat');
-  const place = Object.fromEntries(['x', 'y', 'width', 'height', 'rx'].map((a) => [a, r.getAttribute(a)]));
-  for (const c of ['halo', 'contour']) el('rect', { ...place, class: `eclat ${c}` }, g);
+  const d = formeCase(r.dataset.cle); // v1.50 (F151) : case arrondie
+  const place = d ? { d } : Object.fromEntries(['x', 'y', 'width', 'height', 'rx'].map((a) => [a, r.getAttribute(a)]));
+  for (const c of ['halo', 'contour']) el(d ? 'path' : 'rect', { ...place, class: `eclat ${c}` }, g);
   minuterieEclat = setTimeout(eteindre, 300);
 }
 function installerEclat() {
@@ -448,7 +430,7 @@ function rendreLiseres(f, g, oranges) {
     const [x, y, l, h] = champ(cle).zone, a = { class: 'a-taper', 'data-cle': cle };
     if (cle.startsWith('mini')) el('ellipse', { cx: x + l / 2, cy: y + h / 2, rx: l / 2 - 4, ry: h / 2 - 4, ...a }, g);
     else if (cle === 'pax') el('rect', { x: x + 1, y, width: 50, height: 33, rx: 5, ...a }, g); // entre le « + » et le « = », au-dessus du trait
-    else el('rect', { x: x + 4, y: y + 4, width: l - 8, height: h - 8, rx: 5, ...a }, g);
+    else el('path', { d: cheminArrondi(CASES[cle].cadre.map((v, i) => v + (i < 2 ? 4 : -4)), RAYON - 3.5), ...a }, g); // suit l'arrondi de la case (F151)
   }
 }
 
@@ -545,6 +527,7 @@ function afficher() {
     else if (o.type === 'ellipse') el('ellipse', { cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, fill: 'none', stroke: ec(o.trait), 'stroke-width': (o.epaisseur / S).toFixed(3), 'data-cle': o.cle || '' }, gf);
     else if (o.type === 'chemin') el('path', { d: o.d, fill: ec(o.remplissage), 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
   }
+  rendreCases($('calque-cases'), f, el, ec); // v1.50 (F151) : écran seulement
   zoomFiche.apresDessin(); // F74 : fond net (fiche zoomée) remis dans les morceaux recopiés du modèle
   for (const t of textesFiche(f)) {
     const attrs = {
@@ -2926,7 +2909,6 @@ function installerCarnet() {
       message(`Test gestes impossible : ${e && e.message ? e.message : e}`, 'erreur');
     }
   });
-  $('reglages-test-toucher').addEventListener('click', () => { $('dlg-reglages').hidden = true; if (ficheCourante()) mesurerToucher(); else message('Test toucher : importez d’abord une fiche.', 'info', 4000); });
   $('recuperer-fermer').addEventListener('click', () => { $('dlg-recuperer').hidden = true; });
   // F136 : « Déconnexion » : mot de passe effacé sur CET appareil seulement ; plus aucun appel automatique au NAS
   // (synchro, archives, Carnet). Fiches, notes, documents et files d'attente restent sur l'appareil (rien n'est

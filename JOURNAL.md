@@ -762,4 +762,10 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
 - Nouveau cache hors ligne.
 - Validé sur iPad le 27 décembre 2026 : v1.48 (netteté, zoom, glissement) ; v1.49 : « Test toucher » 247 ms avant, 5 ms maintenant ;
   fenêtre et clavier ouverts tout de suite (heure, carburant, PAX).
-- À faire dans la prochaine version : retirer « Test toucher » des Réglages (mesure terminée).
+
+## v1.50 — 27 décembre 2026
+- F151 : à l'écran seulement, les 13 cases rectangulaires (DATE, route, n° d'étape, MILAN, total PAX, FRET, SLOT, cases jaunes et vertes)
+  ont des coins arrondis, un contour fin plus foncé que leur fond (rouge gardé pour SLOT) et une ombre légère sans flou. Places, tailles,
+  fonds, textes et valeurs inchangés. Impression et PDF identiques à la v1.49. Liseré « à remplir » et case touchée arrondis aussi.
+- « Test toucher » retiré des Réglages, mesure faite sur iPad : 247 ms avant, 5 ms depuis la v1.49.
+- Nouveau cache hors ligne.

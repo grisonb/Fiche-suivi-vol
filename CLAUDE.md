@@ -228,6 +228,9 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
   attendues par app, synchro et v18 sont périmées.
 - `outils/nodew.sh tests/v149.test.cjs` (`ANCIEN_V148` = dossier de la v1.48 pour la mesure « avant ») : case ouverte au lever du doigt
   (vrais gestes tactiles Chromium, « click » retenu 350 ms pour imiter Safari), gestes qui n'ouvrent rien, SLOT. Le vrai délai de Safari se
-  mesure seulement sur l'iPad (Réglages → « Test toucher »).
+  mesure seulement sur l'iPad (fait le 27/12/2026 : 247 ms avant, 5 ms après ; outil retiré en v1.50).
+- `outils/nodew.sh tests/v150.test.cjs [ecran,pdf,fluide]` (`ANCIEN_V149` = dossier de la v1.49) : F151, cases arrondies à l'écran
+  seulement (écran et PDF comparés à la v1.49 pixel par pixel ; `fluide` : temps par image, à lancer seul). Cadres : `CASES` dans
+  js/fiche.js, dessin dans js/cases.js ; ne jamais les ajouter à `formesFiche` (PDF).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

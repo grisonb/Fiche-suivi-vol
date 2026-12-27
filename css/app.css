@@ -1181,3 +1181,9 @@ body.sombre .fiche .a-taper { stroke: #7fa0ff; }
 .page-sortante { position: absolute; margin: 0; max-width: none; pointer-events: none; z-index: 1; }
 /* fond net du modèle entier en place : l'image de secours, dessous, n'est plus dessinée (moins de travail) */
 .net-entier image:not(.fond-net) { visibility: hidden; }
+
+/* ---------- v1.50 (F151) : cases arrondies (js/cases.js, écran seulement) ; épaisseurs en unités de la fiche ---------- */
+.fiche .case-contour { fill: none; stroke-width: 1.35; }
+body.telephone .fiche .case-contour { stroke-width: 2; }
+.fiche .case-ombre { fill: rgba(20, 40, 75, .22); }
+body.sombre .fiche .case-ombre { fill: rgba(0, 0, 0, .45); }

@@ -465,6 +465,25 @@ export function teinteObtenue(cible) {
   return '#' + [0, 1, 2].map((i) => { const b = v(FOND_JAUNE, i) * v(multiplier, i); return Math.round(Math.min(1, b / (1 - v(eclaircir, i))) * 255).toString(16).padStart(2, '0'); }).join('');
 }
 
+// ---------- v1.50 (F151) : cases rectangulaires arrondies, À L'ÉCRAN SEULEMENT (js/cases.js ; jamais dans formesFiche) ----------
+// Milieu du trait de chaque cadre [x0, y0, x1, y1], mesuré à l'écran, blocs remontés / descendus compris (PAX, FRET, SLOT).
+// fond : couleur de la case (null : couleur du jour). Les ovales, le cercle POB et les lignes soulignées ne changent pas.
+export const CASES = {
+  date: { cadre: [9.95, 46.67, 237.5, 91.5], fond: null },
+  route: { cadre: [9.77, 102.6, 251.07, 148.38], fond: null },
+  etape: { cadre: [372.4, 43.5, 432.45, 98.2], fond: null },
+  milan: { cadre: [282.2, 112.65, 455.8, 164.88], fond: '#eeeeee' },
+  paxTotal: { cadre: [657.4, 35.05, 755.7, 106.75], fond: '#dee6ef' },
+  fret: { cadre: [554.9, 114.1, 797.35, 172.5], fond: '#dee6ef' },
+  slot: { cadre: [12.64, 337, 136.32, 379.3], fond: '#ffffff', trait: '#ff0000', epais: 2.4 }, // trait rouge du modèle gardé rouge
+  blocDep: { cadre: [174.55, 421.4, 312.3, 470.3], fond: '#ffff00' },
+  tempsBloc: { cadre: [331.6, 421.4, 469.35, 470.3], fond: '#ffff00' },
+  blocArr: { cadre: [492.35, 420.85, 625.8, 470.95], fond: '#ffff00' },
+  fuelDep: { cadre: [174.55, 478.45, 312.3, 525.05], fond: '#bbe33d' },
+  consoReelle: { cadre: [330.75, 477.5, 468.75, 523.85], fond: '#bbe33d' },
+  fuelArr: { cadre: [493.05, 477.5, 627.05, 524.2], fond: '#bbe33d' },
+};
+
 export function formesFiche(f) {
   const o = OVALE_DELESTAGE;
   const [ex, ey, el, eh] = o.effacer;

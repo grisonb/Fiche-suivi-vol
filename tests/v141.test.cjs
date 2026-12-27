@@ -71,6 +71,7 @@ const ZONES = { basCadre: [10, 400, 129, 24], basGauche: [10, 382.5, 5, 40], bas
     verif(`${nom} : case du bas effacée, libellé sous la case, case du haut intacte`, [n.basCadre, n.basGauche, n.basDroite, n.motAvant, n.libelle > 50, n.hautCadre > 20, n.mot > 50], [0, 0, 0, 0, true, true, true]);
   };
   const controleEcran = async (pg, nom, fichier) => {
+    await pg.waitForFunction(() => !document.querySelector('#calque-eclat *')); // halo de la case touchée éteint (v1.50 : il suit le bord de la case)
     await pg.screenshot({ path: path.join(SORTIES, fichier) });
     const r = await pg.evaluate(() => { const m = document.querySelector('#calque-zones').getScreenCTM(); return [m.a, m.e, m.f]; });
     if (nom) await controleZones(pg, nom, fs.readFileSync(path.join(SORTIES, fichier)), r[0] * 2, r[1] * 2, r[2] * 2);
