@@ -210,6 +210,9 @@ export function analyserLog(elements) {
   const manquants = CHAMPS_LOG.filter((k) => !champs[k] && !CHAMPS_FACULTATIFS.includes(k));
   // Valeurs par défaut des cases « Mini Décollage pour » : kg = « Min required », OACI = destination.
   const defauts = { miniKg: c.miniKg || '', miniCode: c.arr || '' };
+  // v1.47 : appareil de l'en-tête, « in MILAN78 » → « 78 » (jamais l'indicatif « as MILANyy », ni la coque « as Mnn »)
+  const app = /\bin\s+MILAN\s*(\d{2})\b/i.exec(tout);
+  defauts.avion = app ? app[1] : '';
   return { champs, manquants, defauts };
 }
 

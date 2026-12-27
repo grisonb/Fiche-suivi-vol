@@ -86,6 +86,7 @@ export function lireFdm(elements) {
       if (c && c.ecart < 25 && ROLES.includes(c.role) && /^[A-Za-z]{2,3}$/.test(t)) lus.push({ rang: ROLES.indexOf(c.role), x: x.x, t: t.toUpperCase() });
     }
     e.equipage = lus.sort((a, b) => a.rang - b.rang || a.x - b.x).map((x) => x.t).join('/');
+    e.pnc = lus.filter((x) => ROLES[x.rang] === 'PNC').map((x) => x.t).join(' / '); // v1.47 (F146)
   }
 
   // Observations : texte de la ligne de chaque étape (avec ses lignes suivantes s'il passe à la ligne).
@@ -119,23 +120,36 @@ export function lireFdm(elements) {
   return { numero: `${t[1]}/${t[2]}`, fdm: `${numeroFdm(t[1])}/${t[2]}`, date, indicatif, etapes };
 }
 
+// v1.47 (F146) : PNC d'une étape, au format « ABC / DEF ». FDM lue avant la v1.47 (colonnes pas gardées) : ce qui suit le
+// copilote dans « equipage » ; copilote absent : ce qui suit le commandant.
+const deux = (t) => t.slice(0, 2).join(' / '); // PSC : 2 trigrammes au plus
+function pncEtape(e) {
+  if (typeof e.pnc === 'string') return deux(e.pnc.split(' / '));
+  const t = (e.equipage || '').split('/').filter(Boolean);
+  const i = e.pil ? t.indexOf(e.pil) : -1;
+  return deux(t.slice(i >= 0 ? i + 1 : 1));
+}
 // v1.43 : FDM lue avec l'équipage complet ? (non : importée avant la v1.43, à relire dans son PDF)
 export const equipageLu = (fdm) => fdm.etapes.every((e) => typeof e.equipage === 'string');
 // Équipage repris d'une nouvelle lecture du même PDF : seules les cases « equipage » des étapes sont remplies.
 export function completerEquipage(fdm, relue) {
-  for (const e of fdm.etapes) e.equipage = (relue.etapes.find((x) => x.n === e.n && x.dep === e.dep && x.arr === e.arr) || {}).equipage || '';
+  for (const e of fdm.etapes) {
+    const r = relue.etapes.find((x) => x.n === e.n && x.dep === e.dep && x.arr === e.arr) || {};
+    e.equipage = r.equipage || ''; e.pnc = r.pnc || '';
+  }
 }
 // Équipage seul posé sur les fiches du jour (toutes = false : seulement celles qui ne l'ont pas encore). → fiches changées.
 export function poserEquipages(fdm, fichesDuJour, toutes) {
   return valeursFdm(fdm, fichesDuJour).filter((v) => {
     if (v.equipage === undefined || v.fiche.equipage === v.equipage || (!toutes && v.fiche.equipage !== undefined)) return false;
     v.fiche.equipage = v.equipage;
+    if (!v.fiche.pscManuel) v.fiche.psc = v.psc; // v1.47 (F146)
     return true;
   }).map((v) => v.fiche);
 }
 
 // Valeurs de la FDM pour les fiches de sa date (triées par ordre chronologique) :
-// [{ fiche, fdm, etape, copi, equipage, indicatif }] (etape / copi / equipage / indicatif = '' quand rien ne correspond ;
+// [{ fiche, fdm, etape, copi, equipage, psc, indicatif }] (etape / copi / equipage / indicatif = '' quand rien ne correspond ;
 // equipage non défini tant que la FDM, importée avant la v1.43, n'a pas été relue).
 // Étape = ligne dont le départ ET l'arrivée sont ceux de la fiche ; plusieurs lignes identiques : dans l'ordre.
 export function valeursFdm(fdm, fichesDuJour) {
@@ -148,6 +162,7 @@ export function valeursFdm(fdm, fichesDuJour) {
     out.push({
       fiche: f, fdm: fdm.fdm, etape: e ? String(e.n) : '', copi: e ? e.pil : '',
       equipage: lue ? (e ? e.equipage : '') : undefined,
+      psc: lue ? (e ? pncEtape(e) : '') : undefined,
       indicatif: fdm.indicatif || (e ? e.indicatif : ''),
     });
   }
@@ -181,6 +196,7 @@ export function appliquerFdm(valeurs, { garderMain = false, initCarnet } = {}) {
     if (v.etape && !garde(f, 'etape')) { poser(f, 'etape', v.etape); poser(f, 'etapeManuelle', true); poser(f, 'etapeSource', 'fdm'); }
     if (v.indicatif && !garde(f, 'indicatif')) { poser(f, 'indicatif', v.indicatif); poser(f, 'indicatifSource', 'fdm'); }
     if (v.equipage !== undefined) poser(f, 'equipage', v.equipage); // v1.43 : jamais tapé à la main : toujours celui de la FDM
+    if (v.psc !== undefined && !f.pscManuel) poser(f, 'psc', v.psc); // v1.47 (F146) : tapé à la main : gardé, sans question
     if (v.copi && !garde(f, 'copi')) {
       const c = initCarnet ? initCarnet(f) : f.carnet;
       if (c && (c.copi !== v.copi || c.copiManuel)) { c.copi = v.copi; c.copiManuel = false; changees.add(f); }

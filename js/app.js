@@ -2,7 +2,7 @@
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
 import { ZONE_NOTES } from './fiche.js';
-import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, CHAMPS_VALEUR_LOG, carburantChange, valeurAffichee, poserAffiches, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue, SLOT_CNL, migrerSlot, historiqueSlot } from './fiche.js';
+import { CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, CHAMPS_VALEUR_LOG, carburantChange, valeurAffichee, poserAffiches, poserDefauts, DEFAUTS_FICHE, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue, SLOT_CNL, migrerSlot, historiqueSlot } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
 import { genererPdf } from './impression.js';
 import { POLICES, preparerPolices } from './polices.js';
@@ -121,7 +121,18 @@ const SAISIE_EFFACABLE = ['pax', 'paxBase', 'fret', 'slot1', 'blocDep', 'blocArr
 const etiquette = (f) => `${f.dep || '????'} – ${f.arr || '????'}`;
 const ficheCourante = () => fiches[index] || null;
 // Volet Carnet de vol d'une fiche (à la première ouverture : valeurs de l'étape précédente).
-const carnetDe = (f) => carnet.carnetDeFiche(f, carnet.etapePrecedente(fiches, fiches.indexOf(f)));
+function carnetDe(f) {
+  const connue = fiches.includes(f);
+  if (f.carnet) { if (connue && !consultation) carnet.rafraichirAvion(fiches, f); return f.carnet; }
+  const p = carnet.etapePrecedente(fiches, fiches.indexOf(f));
+  const c = carnet.carnetDeFiche(f, p);
+  // v1.47 (F145, F146) : configuration et PSC repris aussi de l'étape précédente du même jour ; le PSC de la FDM de l'étape est gardé
+  const jour = p && p.date === f.date;
+  if (jour && p.config && f.configManuel !== true) f.config = p.config;
+  if (jour && p.psc && !f.psc && (p.pscManuel || !f.equipage)) { f.psc = p.psc; f.pscManuel = p.pscManuel ? 'recopie' : false; }
+  if (connue) carnet.majAvion(fiches, f); // numéro d'avion proposé, configuration possible sur cet avion
+  return c;
+}
 // F85 : PDF d'origine : ceux de l'archive quand une mission archivée est ouverte.
 const lirePdf = (cle) => (consultation ? stock.lirePdfArchive(cle) : stock.lireLog(cle));
 const lireOctets = async (chemin) => new Uint8Array(await (await fetch(chemin)).arrayBuffer());
@@ -219,8 +230,15 @@ function afficherMessageFiche() {
 async function enregistrer(f) {
   if (!f || consultation) return; // F85 : mission archivée ouverte en lecture seule : rien n'est écrit
   if (!estDoc(f)) poserAffiches(f); // v1.45 : carburants affichés (Weight & Balance), à chaque enregistrement
+  poserAvion(f);
   synchro.noterModif(f);
   await stock.enregistrerFiche(f);
+}
+
+// v1.47 : appareil de l'étape (Weight & Balance), tenu à jour à chaque enregistrement ; ancienne fiche sans ce champ : posé
+// seulement après une synchro (completerAffiches). Fiche hors de la mission affichée (reprise d'archive) : gardé tel quel.
+function poserAvion(f) {
+  if (!estDoc(f) && fiches.includes(f)) carnet.majAvion(fiches, f);
 }
 
 // v1.46 : ajout fait par l'appli toute seule (équipage, carburants affichés, valeurs du log, numéros) : jamais plus fort
@@ -228,6 +246,7 @@ async function enregistrer(f) {
 async function enregistrerAuto(f) {
   if (!f || consultation) return;
   if (!estDoc(f)) poserAffiches(f);
+  poserAvion(f);
   if (synchro.noterAuto(f)) await stock.enregistrerFiche(f);
 }
 
@@ -438,7 +457,7 @@ function afficher() {
       el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.multiplier, class: 'teinte-jour', style: 'mix-blend-mode: multiply' }, gf);
       if (o.eclaircir) el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.eclaircir, class: 'teinte-jour', style: 'mix-blend-mode: color-dodge' }, gf);
     }
-    else if (o.type === 'ellipse') el('ellipse', { cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, fill: 'none', stroke: ec(o.trait), 'stroke-width': (o.epaisseur / S).toFixed(3) }, gf);
+    else if (o.type === 'ellipse') el('ellipse', { cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, fill: 'none', stroke: ec(o.trait), 'stroke-width': (o.epaisseur / S).toFixed(3), 'data-cle': o.cle || '' }, gf);
     else if (o.type === 'chemin') el('path', { d: o.d, fill: ec(o.remplissage), 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
   }
   zoomFiche.apresDessin(); // F74 : fond net (fiche zoomée) remis dans les morceaux recopiés du modèle
@@ -1505,8 +1524,10 @@ function ouvrirCarburant(cle) {
   $('fuel-split-right').value = '';
   const t = $('fuel-split-total');
   t.value = chiffres(valeurAffichee(f, cle)); // F141 : ce que montre l'ovale
+  $('fuel-split-refuelling').hidden = cle !== 'fuelTO'; // v1.47 (F144)
+  $('fuel-refuelling').checked = f.refuelling === true;
   $('fuel-split-modal').hidden = false;
-  rappelLog('fuel-split-log', cle, () => carburantCle, (v) => { fermerCarburant(); poserValeur(cle, v, 'log'); });
+  rappelLog('fuel-split-log', cle, () => carburantCle, (v) => { noterRefuelling(cle); fermerCarburant(); poserValeur(cle, v, 'log'); });
   // focus immédiat : indispensable sur iPad pour ouvrir le clavier
   t.focus({ preventScroll: false });
   t.select();
@@ -1518,15 +1539,27 @@ function fermerCarburant() {
   carburantCle = null;
 }
 
+// v1.47 (F144) : case « Refuelling » de l'ovale du bas à droite : cette étape seulement, aucun calcul. → vrai si changée.
+function noterRefuelling(cle) {
+  const f = ficheCourante(), v = $('fuel-refuelling').checked;
+  if (!f || cle !== 'fuelTO' || (f.refuelling === true) === v) return false;
+  f.refuelling = v;
+  return true;
+}
+
 async function validerCarburant() {
   if (!carburantCle) return fermerCarburant();
   const cle = carburantCle;
   const total = chiffres($('fuel-split-total').value);
   const valeur = total ? String(parseInt(total, 10)) : '';
+  const plein = noterRefuelling(cle);
   fermerCarburant();
   // F141 : ovale de droite validé sans rien changer : il reste automatique (pas « tapé à la main »)
   const f = ficheCourante();
-  if (f && (cle === 'fuelTO' || cle === 'fuelLdg') && valeur === valeurAffichee(f, cle)) return;
+  if (f && (cle === 'fuelTO' || cle === 'fuelLdg') && valeur === valeurAffichee(f, cle)) {
+    if (plein) { afficher(); await enregistrer(f); }
+    return;
+  }
   await poserValeur(cle, valeur);
 }
 
@@ -1663,7 +1696,7 @@ async function importer(fichiers) {
   const fdmsRemplacees = new Set();
   const nouvelleFiche = async (champs, defauts, cleLog, pdfGarde, nom) => {
     await stock.enregistrerLog(cleLog, pdfGarde, nom);
-    const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', ...defautsMini(defauts), notes: [], log: cleLog, logNom: nom, valeursLog: valeursDuLog(champs, defauts) };
+    const f = { id: nouvelId(), cree: Date.now() + ajoutees.length, ...champs, etape: '', ...defautsMini(defauts), ...DEFAUTS_FICHE, avion: '', avionLog: carnet.texteAvion(defauts.avion), notes: [], log: cleLog, logNom: nom, valeursLog: valeursDuLog(champs, defauts) };
     fiches.push(f);
     ajoutees.push(f);
     await enregistrer(f);
@@ -1814,6 +1847,7 @@ async function importer(fichiers) {
       await stock.enregistrerLog(cleLog, pdfGarde, fic.name);
       appliquerLog(cible, champs, defauts, cleLog, purs);
       cible.logNom = fic.name;
+      cible.avionLog = carnet.texteAvion(defauts.avion); // v1.47
       await enregistrer(cible);
       misesAJour.push(cible);
     } catch (e) {
@@ -2121,10 +2155,44 @@ async function relireEquipages(apresTour) {
 // Appelé SEULEMENT après un tour de synchro réussi (même raison que l'équipage) : une vieille copie n'écrase jamais une
 // fiche plus récente. Fiches d'avant la v1.45, ou modifiées ailleurs par une version plus ancienne. Rien n'est enregistré
 // (ni « maj » avancé) si les trois valeurs sont déjà bonnes.
+// v1.47 : au même moment, valeurs par défaut de config, psc (PNC de la FDM du jour s'il y en a une) et refuelling.
+function pscFdmDe(f) {
+  const fdm = fdmDuJour(f.date);
+  const v = fdm && valeursFdm(fdm, fiches.filter((x) => x.date === f.date)).find((x) => x.fiche === f);
+  if (!fdm) return (f.equipage || '').split('/').slice(2, 4).join(' / '); // FDM retirée depuis : ce qui suit CDB et PIL
+  return (v && v.psc) || '';
+}
+// Appareil de l'en-tête du log, relu une fois dans le PDF gardé (fiches d'avant la v1.47). → undefined : PDF pas encore arrivé.
+const avionsLus = new Map(); // log → « M78 » ou ''
+async function avionDuLog(f) {
+  if (!f.log) return '';
+  if (!avionsLus.has(f.log)) {
+    const enreg = await stock.lireLog(f.log).catch(() => null);
+    if (!enreg) return undefined;
+    let a = '';
+    try { a = carnet.texteAvion(analyserLog(await lireElementsPdf(await pdfjs(), new Uint8Array(enreg.octets.slice(0)))).defauts.avion); } catch (_) { a = ''; }
+    avionsLus.set(f.log, a);
+  }
+  return avionsLus.get(f.log);
+}
+// Ancienne fiche dont on ouvre le volet (ou qu'on envoie) avant d'être complétée : en-tête du log lu tout de suite.
+async function lireAvionLog(f) {
+  if (f.avionLog !== undefined || consultation) return;
+  const a = await avionDuLog(f);
+  if (a !== undefined) f.avionLog = a;
+}
 async function completerAffiches() {
   for (const f of [...fiches]) {
+    const avionLog = f.avionLog === undefined ? await avionDuLog(f) : f.avionLog;
     if (consultation || rechargementEnAttente || notesUI.enEdition()) return; // au prochain tour
-    if (fiches.includes(f) && poserAffiches(f)) await enregistrerAuto(f);
+    if (!fiches.includes(f)) continue;
+    let avion = false;
+    if (f.avionLog === undefined && avionLog !== undefined) { f.avionLog = avionLog; avion = true; }
+    if (f.avion === undefined) f.avion = ''; // calculé juste après (PDF introuvable même après la synchro : comme sans log)
+    if (carnet.majAvion(fiches, f)) avion = true;
+    const affiches = poserAffiches(f);
+    const defauts = poserDefauts(f, f.psc === undefined ? pscFdmDe(f) : ''); // v1.47
+    if (affiches || defauts || avion) await enregistrerAuto(f);
   }
 }
 
@@ -2185,6 +2253,7 @@ async function actualiserAvecLog(f, octets) {
   const { champs, defauts } = analyserLog(await lireElementsPdf(await pdfjs(), octets.slice()));
   preparerCarburants(f); // F141
   f.valeursLog = valeursDuLog(preparerLog({ ...champs }), defauts); // F127
+  f.avionLog = carnet.texteAvion(defauts.avion); // v1.47
   const conflitsAvant = clesConflits(); // F128
   preparerLog(champs, f);
   if (champs.eta) f.etaManuelle = false;
@@ -2323,6 +2392,11 @@ function majVoletCarnet() {
   $('carnet-vol-titre').textContent = `${etiquette(f)}${f.date ? ' du ' + f.date : ''}`;
   if (document.activeElement !== $('carnet-avion')) $('carnet-avion').value = carnet.normaliserAvion(c.avion);
   if (document.activeElement !== $('carnet-copi')) $('carnet-copi').value = c.copi || '';
+  // v1.47 (F145, F146)
+  const configs = carnet.configsPour(c.avion), sel = $('carnet-config');
+  if ([...sel.options].map((o) => o.value).join('|') !== configs.join('|')) sel.replaceChildren(...configs.map((v) => new Option(v, v)));
+  sel.value = configs.includes(f.config) ? f.config : 'Pax';
+  if (document.activeElement !== $('carnet-psc')) $('carnet-psc').value = f.psc || '';
   majChoix('carnet-fonction', c.fonction);
   majChoix('carnet-regles', c.regles);
   majChoix('carnet-heures', c.heures === 'LOC' ? 'LOC' : 'UTC'); // F103
@@ -2391,6 +2465,7 @@ async function ouvrirCarnet() {
   if (!f) return;
   await notesUI.fermerEditeur();
   await chargerTerrains().catch(() => {}); // F103 : fuseaux des terrains (heures LOC → UTC)
+  await lireAvionLog(f); // v1.47
   carnetDe(f);
   carnet.proposerJ2(fiches, f); // F100 : lendemain d'un J.1 : J.2 proposé (modifiable)
   delete $('carnet-etat').dataset.garde;
@@ -2411,15 +2486,67 @@ async function champCarnetModifie(cle, valeur) {
   if (!f) return;
   const c = carnetDe(f);
   c[cle] = valeur;
-  const recopie = { [cle]: valeur };
+  const recopie = cle === 'avion' ? {} : { [cle]: valeur }; // avion : même jour seulement, voir plus bas
   if (cle === 'regles') recopie.approches = c.approches = valeur === 'VFR' ? '0' : '1';
-  if (['avion', 'copi', 'mission'].includes(cle)) carnet.memoriserDefauts(c);
+  if (['copi', 'mission'].includes(cle)) carnet.memoriserDefauts(c);
   if (cle === 'copi') c.copiManuel = valeur !== ''; // protégé contre la FDM (confirmation avant de le remplacer)
+  const i = fiches.indexOf(f);
+  const suivantes = new Set(carnet.propagerCarnet(fiches, i, recopie));
+  if (cle === 'avion') {
+    // v1.47 : numéro tapé : compte ici, et proposé aux étapes suivantes du même jour qui n'ont pas le leur ; effacé : le numéro
+    // proposé revient (visible en quittant la case).
+    c.avionChoisi = valeur !== '';
+    if (!valeur) c.avion = carnet.avionPropose(fiches, f);
+    const avant = f.config;
+    carnet.majAvion(fiches, f);
+    if (f.config !== avant) message(`« ${avant} » n’existe pas sur M${c.avion} : configuration remise à « Pax ».`, 'info', 5000);
+    for (const g of fiches.slice(i + 1)) {
+      if (g.date !== f.date) continue;
+      if (valeur && g.carnet && !g.carnet.envoyeLe && g.carnet.avionChoisi === undefined) g.carnet.avionChoisi = false; // volet d'avant la v1.47
+      if (carnet.majAvion(fiches, g)) suivantes.add(g);
+    }
+  }
   delete $('carnet-etat').dataset.garde;
   majVoletCarnet();
   await enregistrer(f);
   // Recopié sur les étapes suivantes (déjà ouvertes, pas encore envoyées) ; jamais sur les précédentes.
-  for (const g of carnet.propagerCarnet(fiches, fiches.indexOf(f), recopie)) await enregistrer(g);
+  for (const g of suivantes) await enregistrer(g);
+}
+
+// v1.47 (F145, F146) : configuration, PSC : dans la fiche (lus par Weight & Balance), jamais dans le vol envoyé au Carnet.
+async function champFicheModifie(cle, valeur) {
+  const f = ficheCourante();
+  if (!f || consultation) return;
+  f[cle] = valeur; f[`${cle}Manuel`] = true;
+  const suivantes = carnet.propagerFiche(fiches, fiches.indexOf(f), cle, valeur);
+  await enregistrer(f);
+  for (const g of suivantes) await enregistrer(g);
+}
+let pscAvant = '';
+function pscTape(e) {
+  const inp = e.target;
+  // 7e lettre tapée au milieu : refusée (rien d'autre ne bouge) ; au bout ou texte collé : la suite est laissée de côté
+  if (inp.selectionStart < inp.value.length && carnet.pscPlein(inp.value)) {
+    const p = Math.max(0, inp.selectionStart - (inp.value.length - pscAvant.length));
+    inp.value = pscAvant; inp.setSelectionRange(p, p);
+    return;
+  }
+  const brut = inp.value;
+  const efface = brut.length < pscAvant.length;
+  const v = carnet.formaterPsc(brut, efface);
+  if (v !== brut) { // curseur : après le même nombre de lettres (et après le séparateur qui vient d'apparaître)
+    const lettres = (t) => t.replace(/[^A-Za-zÀ-ÿ]/g, '').length;
+    const tete = brut.slice(0, inp.selectionStart ?? brut.length), n = lettres(tete);
+    let p = 0;
+    for (let vus = 0; p < v.length && vus < n; p++) if (/[A-Z]/.test(v[p])) vus++;
+    if (!efface && /[\s/]$/.test(tete) && v.startsWith(' / ', p)) p += 3;
+    inp.value = v;
+    inp.setSelectionRange(p, p);
+  }
+  pscAvant = v;
+  const psc = v.replace(/ \/ $/, '');
+  const f = ficheCourante();
+  if (f && psc !== (f.psc || '')) champFicheModifie('psc', psc);
 }
 
 // F100 : case de frais d'escale touchée : une seule case ; recopiée aux étapes du même jour pas encore envoyées ; J.2 proposé le lendemain.
@@ -2532,6 +2659,7 @@ async function envoyerTout() {
       lignes.push(ligne);
       if (arret) { Object.assign(ligne, { genre: 'erreur', texte: 'erreur : non envoyée (mot de passe NAS refusé)' }); continue; }
       const neuf = !f.carnet;
+      await lireAvionLog(f); // v1.47
       carnetDe(f); // valeurs du panneau de l'étape (comme à son ouverture)
       const j2 = carnet.proposerJ2(fiches, f); // F100 : J.2 proposé le lendemain d'un J.1 (comme à l'ouverture)
       const r = await deposerEtape(f);
@@ -2574,6 +2702,11 @@ function installerCarnet() {
   $('carnet-reessayer').addEventListener('click', envoyerCarnet);
   $('carnet-avion').addEventListener('input', (e) => { e.target.value = carnet.normaliserAvion(e.target.value); champCarnetModifie('avion', e.target.value); });
   $('carnet-copi').addEventListener('input', (e) => { e.target.value = carnet.normaliserCopi(e.target.value); champCarnetModifie('copi', e.target.value); });
+  $('carnet-avion').addEventListener('blur', () => { if (!$('dlg-carnet').hidden) majVoletCarnet(); });
+  $('carnet-config').addEventListener('change', (e) => champFicheModifie('config', e.target.value));
+  $('carnet-psc').addEventListener('focus', (e) => { pscAvant = e.target.value; });
+  $('carnet-psc').addEventListener('input', pscTape);
+  $('carnet-psc').addEventListener('blur', (e) => { e.target.value = e.target.value.replace(/ \/ $/, ''); });
   $('carnet-approches').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); champCarnetModifie('approches', e.target.value); });
   $('carnet-atterrissages').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); champCarnetModifie('atterrissages', e.target.value); });
   $('carnet-mission').addEventListener('input', (e) => { champCarnetModifie('mission', e.target.value); majListeMissions(); });
@@ -2802,7 +2935,7 @@ async function demarrer() {
   const fermerCorbeille = () => { $('dlg-corbeille').hidden = true; };
   $('corbeille-fermer').addEventListener('click', fermerCorbeille);
   const etapeAffichee = (f) => f.etape || String(index + 1);
-  // « Supprimer la saisie » : SEULEMENT PAX (total et POB suivent), FRET, le SLOT et son historique, les cases jaunes et vertes (Δ).
+  // « Supprimer la saisie » : SEULEMENT PAX (total et POB suivent), FRET, le SLOT et son historique, les cases jaunes et vertes (Δ), Refuelling.
   $('corbeille-saisie').addEventListener('click', async () => {
     const f = ficheCourante();
     fermerCorbeille();
@@ -2810,6 +2943,7 @@ async function demarrer() {
     for (const k of SAISIE_EFFACABLE) f[k] = '';
     carburantChange(f, 'fuelDep'); // F141
     f.slotHisto = []; // v1.41 : slot et historique
+    f.refuelling = false; // v1.47 (F144)
     afficher();
     await enregistrer(f);
   });

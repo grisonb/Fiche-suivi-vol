@@ -7,14 +7,14 @@ const LIB = {
   en: { taxi: 'Taxi', etape: 'Destination', route: ['Contingency, 5', '%'], deg: 'Alternate Fuel', finale: 'Final Reserve', supp: 'Additional', min: 'Min required', extra: 'Extra', total: 'Total', att: 'Landing' },
   fr: { taxi: 'Roulage', etape: 'Etape', route: ['Réserve Route,', '5 %'], deg: 'Dégagement', finale: 'Réserve Finale', supp: 'Réserve Supp.', min: 'Min Bloc', extra: 'Extra Fuel', total: 'Total', att: 'Atterrissage' },
 };
-// v : { format, dep, arr, etd, etaZ, fl, nm, ete, etape, deg, min, total, att, alts: [{ code, dist, used }], holding, colles }
+// v : { date ('Mar 11, 2030'), entete ('MILAN00 as MILAN7M'), format, dep, arr, etd, etaZ, fl, nm, ete, etape, deg, min, total, att, alts: [{ code, dist, used }], holding, colles }
 async function fauxLog(nom, v) {
   const L = LIB[v.format], neuf = v.format !== 'ancien';
   const d = await PDFLib.PDFDocument.create();
   const f = await d.embedFont(PDFLib.StandardFonts.Helvetica);
   let p = d.addPage([612, 792]);
   const t = (s, x, y) => p.drawText(String(s), { x, y, size: 8, font: f });
-  t(`${v.dep} — ${v.arr} (Mar 11, 2030) in MILAN00 as MILAN7M (DH8D - DHC-8-400) IFR`, 26, 758);
+  t(`${v.dep} — ${v.arr} (${v.date || 'Mar 11, 2030'}) in ${v.entete || 'MILAN00 as MILAN7M'} (DH8D - DHC-8-400) IFR`, 26, 758);
   if (neuf) { t('Winds', 511, 746); t('Historical', 542, 746); }
   [['ETE', 26, v.ete], ['Distance', 71, `${v.nm}NM`], ['Avg Wind', 130, '13kt head'], ['ETD', 255, `10:00 CET / ${v.etd}Z`], ['ETA', 369, `11:25 CET / ${v.etaZ}Z`], ['Avg TAS', 481, '320kt'], ['Altitude', 539, `FL${v.fl}`]]
     .forEach(([l, x, s]) => { t(l, x, 724); t(s, x, 712); });

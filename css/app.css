@@ -174,8 +174,15 @@ body {
 .champ:focus { outline: none; border-color: #1d4ed8; }
 .champ.court { width: 90px; text-transform: uppercase; }
 .champ.large { width: 100%; margin-bottom: 10px; }
-.carnet-avion { display: inline-flex; align-items: center; gap: 4px; }
+.carnet-avion { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; }
 .carnet-avion .champ { width: 90px; }
+.carnet-paire { display: flex; flex: 1 1 0; min-width: 180px; align-items: center; gap: 6px; padding-left: 8px; }
+.carnet-avion .carnet-paire .champ { flex: 1 1 0; width: 0; }
+/* PSC : exactement 2 trigrammes (« MMM / OOO ») */
+.carnet-paire:has(#carnet-psc) { flex: 0 0 auto; min-width: 0; }
+.carnet-avion .carnet-paire #carnet-psc { flex: 0 0 auto; width: 126px; padding: 8px 7px; }
+.carnet-avion #carnet-config { font-size: 16px; padding: 8px 4px; min-height: 42px; background: #fff; color: inherit; }
+@media (max-width: 480px) { .carnet-paire { padding-left: 0; } .carnet-paire:has(#carnet-config) { flex-wrap: wrap; gap: 2px; } .carnet-avion #carnet-config { flex-basis: 100%; font-size: 18px; } }
 .carnet-m { font-size: 22px; font-weight: 800; color: var(--bleu); }
 .choix { display: inline-flex; border: 2px solid #b8c0d6; border-radius: 10px; overflow: hidden; width: fit-content; }
 .choix button { font: inherit; font-size: 16px; font-weight: 700; padding: 8px 18px; border: 0; background: #fff; color: var(--bleu); min-height: 40px; }
@@ -230,6 +237,11 @@ body {
 .fuel-split-total-field input:focus { border-color: #e3001b; box-shadow: 0 0 0 3px rgba(227, 0, 27, 0.14), inset 0 1px 3px rgba(0,0,0,0.08); }
 .fuel-split-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
 .fuel-split-actions button { min-width: 0; height: 38px; border: none; border-radius: 12px; font-size: 13px; font-weight: 900; cursor: pointer; box-shadow: 0 3px 8px rgba(0,0,0,0.16); }
+.fuel-split-refuelling { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 40px; margin-top: 8px; font-size: 16px; font-weight: 700; color: #0b2a8a; cursor: pointer; }
+.fuel-split-refuelling[hidden] { display: none; }
+.fuel-split-refuelling input { width: 24px; height: 24px; margin: 0; accent-color: #0b2a8a; }
+body.sombre .fuel-split-refuelling { color: #c9d6ff; }
+body.sombre #carnet-config { background: #11131a; color: #e3e6ee; }
 #fuel-split-clear-btn { background: #ffffff; color: #e3001b; border: 2px solid #e3001b; }
 #fuel-split-cancel-btn { background: #eef2f7; color: #374151; border: 2px solid #d1d8e0; }
 #fuel-split-validate-btn { background: #28a745; color: #ffffff; }

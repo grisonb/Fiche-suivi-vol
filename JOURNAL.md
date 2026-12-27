@@ -722,3 +722,15 @@ Corrections :
   pas plus récente ne revient jamais ; une fiche remise par une écriture en cours est retirée (copie gardée 7 jours).
 - Effacement jamais envoyé depuis plus de 24 h : question « Effacer partout … effacées ici ? » (Oui / Non).
 - Même date et contenu différent sur deux appareils : la version du NAS est prise. Rien à changer sur le NAS.
+
+## v1.47 — 27 décembre 2026
+- F144 : case « Refuelling » dans la fenêtre de l'ovale du bas à droite (Fuel TO) : contour bleu deux fois plus épais et « REFUELLING »
+  dessous (Helvetica gras 7 pt, la place entre l'ovale et la ligne du bas), écran et PDF. Prise en compte avec « Valider » ; cette étape
+  seulement ; aucun calcul changé ; « Supprimer la saisie » décoche.
+- F145 : « Configuration » à côté de l'avion (volet Carnet) ; M73 et M74 sans « ECA » ni « Pax + Tank » (retour à « Pax » + message).
+- F146 : « PSC » à droite du copilote : « ABCDEF » ou « ABC DEF » → « ABC / DEF », 2 trigrammes au plus ; pré-rempli avec les PNC de la FDM ; tapé à la main : gardé.
+- Configuration et PSC recopiés sur les étapes suivantes du même jour pas encore envoyées, sauf celles changées à la main ; ni envoyés au Carnet, ni imprimés.
+- Avion proposé dans le volet Carnet : celui tapé avant le même jour, sinon l'en-tête du log, sinon M75 ; plus l'avion de la dernière
+  mission. Un numéro tapé n'est plus recopié sur les jours suivants, ni par-dessus celui tapé sur une autre étape.
+- Champ `avion` (« M73 » à « M80 », jamais vide) : numéro affiché dans ce volet ; jamais l'indicatif.
+- Champs `config`, `psc`, `refuelling`, `avion` pour Weight & Balance ; anciennes fiches complétées après une synchro réussie, « maj » + 1 ms.

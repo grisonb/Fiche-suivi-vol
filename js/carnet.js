@@ -163,6 +163,7 @@ export function carnetDeFiche(f, precedente = null) {
     f.carnet = { avion: d.avion, copi: d.copi, fonction: 'CDB', regles: 'IFR', approches: '1', atterrissages: '1', mission: d.mission, heures: 'UTC', envoyeLe: '', remplace: false };
     const p = precedente && precedente.carnet;
     if (p) for (const k of CHAMPS_CARNET) if (p[k] != null) f.carnet[k] = p[k];
+    f.carnet.avionChoisi = false; // v1.47 : seulement proposé (l'appli pose le bon numéro : avionPropose)
   }
   return f.carnet;
 }
@@ -186,6 +187,71 @@ export function propagerCarnet(fiches, i, valeurs) {
     if (change) out.push(fiches[j]);
   }
   return out;
+}
+
+// v1.47 (F145) : configuration de l'avion (f.config, lue par Weight & Balance : textes définitifs). Ni envoyée, ni imprimée.
+export const CONFIGS = ['Pax', 'Pax + Tank', 'Fret', 'Combi', 'Combi + Tank', 'ECA', 'ABE'];
+export const configsPour = (avion) => (['73', '74'].includes(normaliserAvion(avion)) ? CONFIGS.filter((c) => c !== 'ECA' && c !== 'Pax + Tank') : CONFIGS);
+// v1.47 (F146) : PSC : « ABCDEF » ou « ABC DEF » → « ABC / DEF », 2 trigrammes au plus (la suite est refusée). Le séparateur
+// n'apparaît qu'avec un espace (ou « / ») ou la lettre suivante ; effacement : un séparateur resté au bout disparaît.
+const groupesPsc = (t) => t.split(/[ /]+/).filter(Boolean).flatMap((g) => g.match(/.{1,3}/g));
+const lettresPsc = (texte) => String(texte || '').normalize('NFD').toUpperCase().replace(/\s/g, ' ').replace(/[^A-Z /]/g, '');
+export const pscPlein = (texte) => groupesPsc(lettresPsc(texte)).length > 2;
+export function formaterPsc(texte, effacement = false) {
+  const t = lettresPsc(texte), g = groupesPsc(t);
+  const v = g.slice(0, 2).join(' / ');
+  return g.length === 1 && !effacement && /[ /]$/.test(t) ? `${v} / ` : v;
+}
+// « config » ou « psc » changé à la main à l'étape i : recopié sur les étapes SUIVANTES du MÊME JOUR, pas encore envoyées, volet
+// ouvert ou non (Weight & Balance les lit sans lui). Jamais par-dessus une valeur changée à la main sur l'étape (configManuel,
+// pscManuel = true) ; PSC recopié : pscManuel = 'recopie' (remplaçable par une autre recopie, pas par une FDM). Une
+// configuration interdite sur l'avion de l'étape n'est pas posée. Renvoie les fiches modifiées.
+export function propagerFiche(fiches, i, cle, valeur) {
+  return fiches.slice(i + 1).filter((g) => {
+    if (g.date !== fiches[i].date || (g.carnet && g.carnet.envoyeLe) || g[`${cle}Manuel`] === true) return false;
+    if (cle === 'config' && !configsPour(avionDe(fiches, g)).includes(valeur)) return false;
+    if (g[cle] === valeur && (cle !== 'psc' || g.pscManuel)) return false;
+    g[cle] = valeur;
+    if (cle === 'psc') g.pscManuel = 'recopie';
+    return true;
+  });
+}
+
+// v1.47 : appareil de l'étape pour Weight & Balance (f.avion) : « M73 » à « M80 ». Jamais l'indicatif MILAN ni la coque F98.
+export const AVION_DEFAUT = '75';
+export function texteAvion(v) {
+  const n = +normaliserAvion(v);
+  return n >= 73 && n <= 80 ? `M${n}` : '';
+}
+// Numéro proposé dans le volet : celui TAPÉ (avionChoisi) sur l'étape précédente la plus proche du même jour, sinon l'en-tête du
+// log (f.avionLog), sinon 75. Jamais l'avion de la dernière mission.
+export function avionPropose(fiches, f) {
+  for (let k = fiches.indexOf(f) - 1; k >= 0 && fiches[k].date === f.date; k--) {
+    const c = fiches[k].carnet;
+    if (c && c.avionChoisi === true && normaliserAvion(c.avion)) return normaliserAvion(c.avion);
+  }
+  return normaliserAvion(texteAvion(f.avionLog)) || AVION_DEFAUT;
+}
+// Numéro AFFICHÉ dans le volet (ou qu'il afficherait) → « M78 ». Numéro tapé hors de M73–M80 (ou pas fini) : log, sinon M75.
+export const avionDe = (fiches, f) => texteAvion(f.carnet ? f.carnet.avion : avionPropose(fiches, f)) || texteAvion(f.avionLog) || `M${AVION_DEFAUT}`;
+// Numéro proposé remis à jour dans le volet de l'étape : seulement s'il n'a pas été tapé et si le vol n'est pas envoyé. Volet d'avant
+// la v1.47 (avionChoisi absent) : le numéro affiché est gardé.
+export function rafraichirAvion(fiches, f) {
+  const c = f.carnet;
+  if (!c || c.envoyeLe || c.avionChoisi === true || (c.avionChoisi === undefined && normaliserAvion(c.avion))) return;
+  c.avion = avionPropose(fiches, f);
+  c.avionChoisi = false;
+}
+// Tout ce qui dépend de l'avion de l'étape : numéro proposé, f.avion (s'il existe déjà), configuration absente de cet avion → « Pax ».
+// Renvoie true si quelque chose a changé.
+export function majAvion(fiches, f) {
+  const etat = () => JSON.stringify([f.carnet && f.carnet.avion, f.avion, f.config]);
+  const avant = etat();
+  rafraichirAvion(fiches, f);
+  const a = avionDe(fiches, f);
+  if (f.avion !== undefined) f.avion = a;
+  if (f.config && !configsPour(a).includes(f.config)) { f.config = 'Pax'; f.configManuel = false; }
+  return etat() !== avant;
 }
 
 // v1.26 (F100) : frais d'escale de l'étape (panneau Carnet) : c.frais = 'journee' | 'j1' | 'j2' | '' (une seule case),

@@ -178,6 +178,7 @@
         <span>TOTAL</span>
         <input type="text" id="fuel-split-total" inputmode="numeric" autocomplete="off">
       </label>
+      <label id="fuel-split-refuelling" class="fuel-split-refuelling" hidden><input type="checkbox" id="fuel-refuelling"> Refuelling (plein refait)</label>
       <p id="fuel-split-log" class="rappel-log" hidden><span class="rappel-texte"></span><button type="button" class="bouton">Valeur LOG</button></p>
       <div class="fuel-split-actions">
         <button type="button" id="fuel-split-clear-btn">Effacer</button>
@@ -195,9 +196,11 @@
       <p id="marque-carnet" class="marque-carnet" hidden></p>
       <div class="carnet-grille">
         <label for="carnet-avion">Avion</label>
-        <span class="carnet-avion"><span class="carnet-m" aria-hidden="true">M</span><input id="carnet-avion" class="champ" type="text" inputmode="numeric" maxlength="4" placeholder="00" autocomplete="off" spellcheck="false" aria-label="Numéro de l'avion (après le M)"></span>
+        <span class="carnet-avion"><span class="carnet-m" aria-hidden="true">M</span><input id="carnet-avion" class="champ" type="text" inputmode="numeric" maxlength="4" placeholder="00" autocomplete="off" spellcheck="false" aria-label="Numéro de l'avion (après le M)">
+          <span class="carnet-paire"><label for="carnet-config">Configuration</label><select id="carnet-config" class="champ"></select></span></span>
         <label for="carnet-copi">Copi</label>
-        <input id="carnet-copi" class="champ court" type="text" maxlength="3" placeholder="ABC" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">
+        <span class="carnet-avion"><input id="carnet-copi" class="champ court" type="text" maxlength="3" placeholder="ABC" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">
+          <span class="carnet-paire"><label for="carnet-psc">PSC</label><input id="carnet-psc" class="champ" type="text" placeholder="ABC / DEF" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></span></span>
         <span class="etiquette">Ma fonction</span>
         <span class="choix" id="carnet-fonction"><button type="button" data-v="CDB">CdB</button><button type="button" data-v="TRI">TRI</button></span>
         <span class="etiquette">Règles</span>

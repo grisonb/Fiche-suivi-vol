@@ -30,7 +30,7 @@ et la synchro des fiches entre appareils (`js/synchro.js` → `fiche-sync.php`).
 
 ## Champs lus par l'appli Weight & Balance (contrat, sens unique Suivi → Weight & Balance, clé = n° de FDM)
 Dans chaque fiche (étape) : `id`, `fdm`, `date`, `dep`, `arr`, `etape`, `fuelTO`, `conso`, `pax`, `paxBase`, `fret`, `maj`, et
-`equipage` (v1.43), `fuelTOAffiche`, `etapeFuelAffiche`, `fuelLdgAffiche` (v1.45). **Ne jamais changer leur nom ni leur forme**
+`equipage` (v1.43), `fuelTOAffiche`, `etapeFuelAffiche`, `fuelLdgAffiche` (v1.45), `config`, `psc`, `refuelling`, `avion` (v1.47). **Ne jamais changer leur nom ni leur forme**
 sans accord de l'utilisateur.
 **Carburants à lire par Weight & Balance** (v1.45) : exactement ce que montre la fiche, en kg, nombres ENTIERS ; `null` = rien
 d'affiché ; absents = fiche pas encore complétée (même sens que `null` pour le lecteur : inconnu, ne rien recalculer) :
@@ -44,6 +44,20 @@ seulement APRÈS un tour de synchro réussi, « maj » n'avance que si une des 3
 pas encore relue). Jamais affiché, imprimé ni envoyé au Carnet ; `fiche-sync.php` garde la fiche telle quelle.
 Anciennes FDM : `relireEquipages` (`js/app.js`), seulement APRÈS un tour de synchro réussi (sinon une vieille copie
 écraserait la version récente du NAS) ; sans NAS : gardé sans changer `maj`, envoyé plus tard (`fsv-equipages-a-envoyer`).
+**v1.47** (`fiche-sync.php` garde la fiche telle quelle) ; jamais envoyés au Carnet ; absents = fiche pas encore complétée :
+- `config` : texte exact « Pax », « Pax + Tank », « Fret », « Combi », « Combi + Tank », « ECA » ou « ABE » ; défaut « Pax » (M73, M74 :
+  ni « ECA » ni « Pax + Tank », `configsPour` dans `js/carnet.js`). Volet Carnet, pas imprimé ;
+- `psc` : « ABC / DEF » (espace-barre-espace, 2 trigrammes au plus), "" si aucun : PNC de la FDM (`pnc` de l'étape de la FDM), ou tapé (`pscManuel` : jamais
+  écrasé par une FDM). Volet Carnet, pas imprimé ;
+- `refuelling` : true / false (défaut false) : ovale Fuel TO en bleu + « REFUELLING », écran et PDF, cette étape seulement, aucun calcul.
+- `avion` : appareil de l'étape, texte « M73 » à « M80 », JAMAIS vide (absent = fiche pas encore complétée). C'est le numéro AFFICHÉ
+  dans le volet Carnet, même seulement proposé. Numéro proposé (`avionPropose`, `js/carnet.js`) : celui tapé sur l'étape précédente
+  la plus proche du MÊME JOUR (`carnet.avionChoisi`), sinon l'en-tête du log « in MILAN78 » (`avionLog`), sinon « M75 » ; plus jamais
+  l'avion de la dernière mission. Numéro tapé hors de M73–M80 : log, sinon « M75 ». JAMAIS la case MILAN (`indicatif` = indicatif
+  radio) ni la coque F98. Pas imprimé ; tenu à jour par `majAvion` dans `enregistrer`. L'envoi au Carnet envoie le numéro affiché.
+`config` et `psc` : recopiés sur les étapes suivantes du MÊME JOUR pas encore envoyées (`propagerFiche`), volet ouvert ou non, jamais
+par-dessus une valeur changée à la main sur l'étape (`configManuel`, `pscManuel` = true ; `'recopie'` = PSC recopié). Anciennes
+fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de synchro réussi, par `enregistrerAuto` (« maj » + 1 ms).
 
 ## Organisation
 - `index.html`, `css/app.css`, `js/app.js` : interface (fiche en SVG, saisies, fenêtre carburant G/D/Total).
@@ -206,5 +220,6 @@ Anciennes FDM : `relireEquipages` (`js/app.js`), seulement APRÈS un tour de syn
   de saisie, anciennes fiches complétées après la synchro seulement, appareil hors ligne, archive, export, reprise, Carnet.
 - `outils/nodew.sh tests/v146.test.cjs [cas,cas…]` : une fiche effacée ne revient plus seule (supprimer, journee, oui, non, vieux,
   calcul, synchro, jumelles) ; long d'un seul tenant : lancer les cas en parallèle.
+- `outils/nodew.sh tests/v147.test.cjs [ovale,carnet,avion,champs]` : Refuelling, Configuration, PSC, avion et leurs champs (parties à lancer en parallèle).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.
