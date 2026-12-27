@@ -2,6 +2,8 @@
 // Seul envoi réseau : le vol envoyé au Carnet de vol (bouton) et la lecture de la liste des missions.
 import { VERSION } from './version.js';
 import { ZONE_NOTES } from './fiche.js';
+import { rendreProfil } from './profil.js';
+import { couleurValeur } from './couleurs.js';
 import { rendreCases, formeCase, cheminArrondi, RAYON } from './cases.js';
 import { CASES, CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, CHAMPS_VALEUR_LOG, carburantChange, valeurAffichee, poserAffiches, poserDefauts, DEFAUTS_FICHE, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue, SLOT_CNL, migrerSlot, historiqueSlot } from './fiche.js';
 import { analyserLog, lireElementsPdf } from './analyse.js';
@@ -528,13 +530,15 @@ function afficher() {
     else if (o.type === 'chemin') el('path', { d: o.d, fill: ec(o.remplissage), 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
   }
   rendreCases($('calque-cases'), f, el, ec); // v1.50 (F151) : écran seulement
+  rendreProfil($('calque-profil'), ec); // v1.51 (F152) : écran seulement
   zoomFiche.apresDessin(); // F74 : fond net (fiche zoomée) remis dans les morceaux recopiés du modèle
   for (const t of textesFiche(f)) {
+    const couleur = couleurValeur(t, sombre.estSombre(), ec); // v1.51 (F153) : écran seulement
     const attrs = {
       x: t.x.toFixed(3), y: t.y, 'font-size': (t.taille / S).toFixed(3), class: 'texte', 'data-cle': t.cle,
-      'font-family': POLICES[t.police].css, 'font-weight': POLICES[t.police].poids, fill: ec(t.couleur),
+      'font-family': POLICES[t.police].css, 'font-weight': POLICES[t.police].poids, fill: couleur,
     };
-    if (t.contour) Object.assign(attrs, { stroke: ec(t.couleur), 'stroke-width': (t.contour / S).toFixed(3), 'stroke-linejoin': 'miter' });
+    if (t.contour) Object.assign(attrs, { stroke: couleur, 'stroke-width': (t.contour / S).toFixed(3), 'stroke-linejoin': 'miter' });
     // F75 : écriture amincie : liseré couleur du fond posé sur le contour (dessiné après le remplissage)
     if (t.aminci) Object.assign(attrs, { stroke: ec(t.fond), 'stroke-width': (t.aminci / S).toFixed(3), 'stroke-linejoin': 'round', 'paint-order': 'normal' });
     const e = el('text', attrs, gt);

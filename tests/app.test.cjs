@@ -335,7 +335,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   verif('Carburant réel départ', tt.fuelDep, '2380');
   verif('Carburant réel arrivée (total direct)', tt.fuelArr, '1500');
   verif('Consommation réelle calculée', tt.consoReelle, '880');
-  verif('Cases vertes : Patrick Hand noir + contour 0,9 pt', await style('fuelDep'), ['"Patrick Hand"', '#000000', '#000000']);
+  verif('Cases vertes : Patrick Hand violet (v1.51) + contour 0,9 pt', await style('fuelDep'), ['"Patrick Hand"', '#5b0a91', '#5b0a91']);
   await carburant(pg, 'fuelArr', { total: '2500' });
   tt = await textes(pg);
   verif('Arrivée > départ : case du milieu vide', tt.consoReelle, undefined);

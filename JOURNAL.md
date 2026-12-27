@@ -769,3 +769,12 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
   fonds, textes et valeurs inchangés. Impression et PDF identiques à la v1.49. Liseré « à remplir » et case touchée arrondis aussi.
 - « Test toucher » retiré des Réglages, mesure faite sur iPad : 247 ms avant, 5 ms depuis la v1.49.
 - Nouveau cache hors ligne.
+
+## v1.51 — 27 décembre 2026
+- À l'écran seulement ; impression et PDF identiques à la v1.50. Aucune case ne bouge.
+- F152 : trait du profil bleu-noir, 1,5 fois plus épais, sommets et bouts arrondis, un point au décollage et à l'atterrissage, trois petits
+  avions vus de profil posés dessus (montée, début de croisière, descente).
+- F153 : couleur des valeurs selon leur type : identification en bleu marine, heures et temps en vert, carburants en violet, dégagements en
+  bleu-gris, PAX et FRET en brun-rouille. Rouges, noir du modèle et Refuelling inchangés. Prévisions en écriture fine : même couleur que
+  la valeur réelle (vert, violet). Thème sombre : mêmes familles, plus claires.
+- Nouveau cache hors ligne.

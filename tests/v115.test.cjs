@@ -228,7 +228,7 @@ async function mesurerCentrage(nav, racine, nom, logs) {
   // F71 : estimation de l'arrivée bloc
   await saisir(pT, 'blocDep', '0834');
   const est = await pT.$$eval('#calque-textes text[data-cle="estimArr"]', (t) => t.map((x) => [x.textContent, x.getAttribute('font-weight'), x.getAttribute('fill'), /Helvetica/.test(x.getAttribute('font-family'))]));
-  verif('F71 : estimation 08 H 34 + 0.9 = 09 H 28, Helvetica trait fin, bleu foncé', est, [['09', '400', '#0b2a8a', true], ['28', '400', '#0b2a8a', true]]);
+  verif('F71 : estimation 08 H 34 + 0.9 = 09 H 28, Helvetica trait fin, vert (v1.51)', est, [['09', '400', '#0f6e3c', true], ['28', '400', '#0f6e3c', true]]);
   verif('F71 : l’estimation ne compte pas : pas de dixièmes réels, pas de Δ', [await texte(pT, 'tempsBloc'), await texte(pT, 'blocArr')], ['', '']);
   const fb = (await fichesBase(pT)).find((f) => f.etd === '0830');
   verif('F71 : rien de gardé dans la fiche (ni synchro, ni Carnet)', [fb.blocArr || '', Object.keys(fb).filter((k) => /estim/i.test(k))], ['', []]);

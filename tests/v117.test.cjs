@@ -343,7 +343,7 @@ const valeur = (pg, cle) => pg.evaluate((cle) => new Promise((ok) => { const r =
   // F75 : écriture de l'estimation = celle de l'heure réelle (police, taille, places), trait plus fin, bleu foncé
   const est = await pI.evaluate(() => [...document.querySelectorAll('#calque-textes text[data-cle="estimArr"]')].map((t) => ({ t: t.textContent, police: t.getAttribute('font-family'), taille: t.getAttribute('font-size'), x: +(+t.getAttribute('x')).toFixed(1), y: t.getAttribute('y'), fill: t.getAttribute('fill'), stroke: t.getAttribute('stroke'), sw: t.getAttribute('stroke-width') })));
   console.log('    estimation :', JSON.stringify(est));
-  vrai('F75 : estimation en Patrick Hand, même taille que l’heure réelle, bleu foncé, liseré jaune fin', est.length === 2 && /Patrick/.test(est[0].police) && est[0].fill === '#0b2a8a' && est[0].stroke === '#ffff00' && est[0].taille === (30 / (595.32 / 827)).toFixed(3));
+  vrai('F75 : estimation en Patrick Hand, même taille que l’heure réelle, vert (v1.51), liseré jaune fin', est.length === 2 && /Patrick/.test(est[0].police) && est[0].fill === '#0f6e3c' && est[0].stroke === '#ffff00' && est[0].taille === (30 / (595.32 / 827)).toFixed(3));
   // Carnet (faux NAS) : contrôle rapide
   await pI.click('#btn-prec'); await pI.waitForTimeout(300);
   if (await pI.isHidden('#menu')) await pI.click('#btn-menu');
