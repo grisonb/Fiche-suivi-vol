@@ -135,7 +135,7 @@ const notesBase = (pg) => pg.evaluate(() => new Promise((ok) => {
   verif('Version affichée', await pT.textContent('#version'), 'v1.14');
   verif('F53 : plus de boutons « Coller » en haut', await pT.evaluate(() => [!!document.getElementById('btn-coller'), !!document.getElementById('btn-coller-toutes')]), [false, false]);
   await importer(pT, fichiers);
-  verif('Import : 4 fiches', await pT.textContent('#indication'), 'Étape 1 / 4');
+  verif('Import : 4 fiches', await pT.textContent('#indication'), '1 / 4');
 
   // F59 : boutons du bas
   const bas = () => pT.evaluate(() => {
@@ -150,7 +150,7 @@ const notesBase = (pg) => pg.evaluate(() => new Promise((ok) => {
   verif('F59 : couleurs J.1 bleu, J.2 sarcelle, R orange', b1.couleurs, ['rgb(29, 63, 174)', 'rgb(15, 118, 110)', 'rgb(194, 65, 12)']);
   vrai('F59 : la fiche (zone qui défile) s’arrête au-dessus de la rangée, collée en bas', b1.sousLaScene && b1.enBas <= 1, JSON.stringify(b1));
   await pT.tap('.jour-2 .etape-bas >> nth=1');
-  verif('F59 : toucher « 2 » de J.2 → étape 3 / 4', [await pT.textContent('#indication'), (await bas()).groupes[1][1]], ['Étape 3 / 4', ['1', '2*', '3']]);
+  verif('F59 : toucher « 2 » de J.2 → étape 3 / 4', [await pT.textContent('#indication'), (await bas()).groupes[1][1]], ['3 / 4', ['1', '2*', '3']]);
 
   // Heures bloc : étape 1 de nuit (minuit), étape 2 ; les autres non saisies
   await pT.tap('.jour-1 .etape-bas');
@@ -185,12 +185,12 @@ const notesBase = (pg) => pg.evaluate(() => new Promise((ok) => {
   verif('F59 : « R » plein sur le Récapitulatif', (await bas()).groupes[2][1], ['R*']);
   await pT.screenshot({ path: path.join(SORTIES, 'v114-telephone-recapitulatif.png') });
   await pT.tap('.recap-carte >> nth=2');
-  verif('F57 : toucher une carte ouvre l’étape', await pT.textContent('#indication'), 'Étape 3 / 4');
+  verif('F57 : toucher une carte ouvre l’étape', await pT.textContent('#indication'), '3 / 4');
   await appuiLongSur(pT, '#btn-prec');
-  verif('F57 : appui long sur « ‹ » → étape 1', await pT.textContent('#indication'), 'Étape 1 / 4');
+  verif('F57 : appui long sur « ‹ » → étape 1', await pT.textContent('#indication'), '1 / 4');
   await pT.tap('#etape-bas-recap');
   await pT.tap('#btn-prec');
-  verif('F57 : « ‹ » depuis le Récapitulatif → dernière étape', await pT.textContent('#indication'), 'Étape 4 / 4');
+  verif('F57 : « ‹ » depuis le Récapitulatif → dernière étape', await pT.textContent('#indication'), '4 / 4');
   await pT.tap('#btn-suiv');
   verif('F57 : « › » après la dernière étape → Récapitulatif', await pT.textContent('#indication'), 'Récapitulatif');
   await pT.tap('.recap-carte >> nth=1');

@@ -778,3 +778,11 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
   bleu-gris, PAX et FRET en brun-rouille. Rouges, noir du modèle et Refuelling inchangés. Prévisions en écriture fine : même couleur que
   la valeur réelle (vert, violet). Thème sombre : mêmes familles, plus claires.
 - Nouveau cache hors ligne.
+
+## v1.52 — 27 décembre 2026
+- Copie hors ligne reconstruite en entier : Weight & Balance, jusqu'à sa v1.43, effaçait aussi celle de la Fiche (même adresse de site ;
+  corrigé dans sa v1.44). Ouvrir cette version une fois avec du réseau suffit.
+- F154 : appli de l'écran d'accueil : barre du haut juste sous la barre d'état, même règle que Weight & Balance (zone annoncée par
+  l'appareil, 6 px au moins ; avant : 24 px au moins, plus 4 px). La fiche gagne cette hauteur. Navigateur sur PC : inchangé.
+- F156 : barre du haut : « 1 / 4 » au lieu de « Étape 1 / 4 » ; flèches et boutons à la même place.
+- PDF identique à la v1.51. Nouveau cache hors ligne.

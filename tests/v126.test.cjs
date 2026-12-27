@@ -44,7 +44,7 @@ const menu = async (pg, id) => { if (await pg.isHidden('#menu')) await pg.click(
   });
   await pg.goto(BASE); await pg.waitForSelector('body[data-pret="1"]'); await pg.waitForTimeout(500);
   if (await pg.isVisible('#recap')) await pg.click('.recap-carte');
-  const aller = async (n) => { while (!(await pg.textContent('#indication')).startsWith(`Étape ${n}`)) { await pg.click((await pg.textContent('#indication')).match(/Étape (\d+)/)?.[1] > n ? '#btn-prec' : '#btn-suiv'); await pg.waitForTimeout(250); } };
+  const aller = async (n) => { while (!(await pg.textContent('#indication')).startsWith(`${n}`)) { await pg.click((await pg.textContent('#indication')).match(/(\d+)/)?.[1] > n ? '#btn-prec' : '#btn-suiv'); await pg.waitForTimeout(250); } };
   const frais = () => pg.evaluate(async () => {
     const db = await new Promise((ok) => { const r = indexedDB.open('fiche-suivi-vol'); r.onsuccess = () => ok(r.result); });
     const t = await new Promise((ok) => { const q = db.transaction('fiches').objectStore('fiches').getAll(); q.onsuccess = () => ok(q.result); }); db.close();

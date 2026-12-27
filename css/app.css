@@ -316,7 +316,7 @@ body.visionneuse-ouverte { overflow: hidden; }
   .navigation .bouton { font-size: 14px; padding: 4px 8px; min-height: 40px; }
   .navigation .bouton.fleche { width: 42px; font-size: 26px; }
   .navigation .icone-bouton { width: 44px; height: 40px; }
-  .indication { min-width: 0; font-size: 15px; }
+  .indication { min-width: 74px; font-size: 15px; } /* v1.52 : « 1 / 4 » plus court, flèches à la même place */
   .version { font-size: 11px; }
   .navigation .message { order: 10; flex: 1 1 100%; }
   .navigation .marque-carnet { order: 9; }

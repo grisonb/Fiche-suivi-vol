@@ -62,7 +62,7 @@ async function carburant(pg, cle, total) {
 const ovales = (pg) => pg.$$eval('#calque-textes text[data-cle="fuelLdg"], #calque-textes text[data-cle="fuelTO"]', (ts) => ts.map((t) => [t.dataset.cle, t.textContent, t.getAttribute('font-family'), t.getAttribute('fill')]));
 const cercles = (pg) => pg.$$eval('#calque-manquants .chevauchement', (rs) => rs.map((r) => r.dataset.cle).sort());
 const allerEtape = async (pg, n) => {
-  for (let i = 0; i < 10 && !(await pg.textContent('#indication')).startsWith(`Étape ${n}`); i++) {
+  for (let i = 0; i < 10 && !(await pg.textContent('#indication')).startsWith(`${n}`); i++) {
     const cur = +(/Étape (\d+)/.exec(await pg.textContent('#indication')) || [0, 0])[1];
     await pg.click(cur > n ? '#btn-prec' : '#btn-suiv'); await pg.waitForTimeout(200);
   }

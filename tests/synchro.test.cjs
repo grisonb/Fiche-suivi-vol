@@ -128,7 +128,7 @@ const requetes = (action) => FAUX_SYNC.requetes.filter((q) => q.action === actio
   const pA = A.pg;
   const log1 = await fauxLog(pA, { dep: 'TTTT', arr: 'UUUU', date: 'Mar 4, 2030', etd: '0710', pages: 2 });
   await pA.setInputFiles('#choix-fichiers', log1);
-  await pA.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 1 / 1');
+  await pA.waitForFunction(() => document.querySelector('#indication').textContent === '1 / 1');
   await saisir(pA, 'pax', '5');
   await pA.waitForTimeout(5000); // au-delà du délai de synchro après une modification
   verif('Sans adresse du NAS ni clé : aucune demande de synchro, pas de voyant', [FAUX_SYNC.requetes.length, await voyant(pA)], [0, 'caché']);
@@ -144,7 +144,7 @@ const requetes = (action) => FAUX_SYNC.requetes.filter((q) => q.action === actio
   await regler(pB);
   await synchroniser(pB);
   let tB = await textes(pB);
-  verif('B : la fiche de A apparaît avec ses saisies et sa note', [await indication(pB), tB.dep, tB.arr, tB.pax, await notes(pB)], ['Étape 1 / 1', 'TTTT', 'UUUU', '5', 'Note fictive A']);
+  verif('B : la fiche de A apparaît avec ses saisies et sa note', [await indication(pB), tB.dep, tB.arr, tB.pax, await notes(pB)], ['1 / 1', 'TTTT', 'UUUU', '5', 'Note fictive A']);
   let bB = await base(pB);
   verif('B : PDF du log reçu (même empreinte)', bB.logs, [bB.fiches[0].log]);
   await pB.tap('#btn-log');
@@ -172,13 +172,13 @@ const requetes = (action) => FAUX_SYNC.requetes.filter((q) => q.action === actio
   await pA.waitForFunction(() => / 2$/.test(document.querySelector('#indication').textContent));
   await synchroniser(pA);
   await synchroniser(pB);
-  verif('B : 2 fiches', await indication(pB), 'Étape 1 / 2');
+  verif('B : 2 fiches', await indication(pB), '1 / 2');
   await B.ctx.setOffline(true);
   await pA.evaluate(() => { while (!document.querySelector('#btn-suiv').disabled) document.querySelector('#btn-suiv').click(); });
   await pA.tap('#btn-supprimer');
   await pA.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pA.tap('#confirmer-oui');
-  await pA.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 1 / 1');
+  await pA.waitForFunction(() => document.querySelector('#indication').textContent === '1 / 1');
   await synchroniser(pA);
   await pB.evaluate(() => { while (!document.querySelector('#btn-prec').disabled) document.querySelector('#btn-prec').click(); });
   await saisir(pB, 'pax', '6'); // modifiée hors ligne
@@ -235,7 +235,7 @@ const requetes = (action) => FAUX_SYNC.requetes.filter((q) => q.action === actio
     return { debord: n.scrollWidth > n.clientWidth + 1, dans, page: document.documentElement.scrollWidth <= innerWidth + 1, ficheL: Math.round(f.width), l: innerWidth, barreH: Math.round(n.getBoundingClientRect().height) };
   });
   let g = await geom();
-  verif('Téléphone portrait : fiche reçue du NAS', [await indication(pT), (await textes(pT)).fret], ['Étape 1 / 1', '80 kg']);
+  verif('Téléphone portrait : fiche reçue du NAS', [await indication(pT), (await textes(pT)).fret], ['1 / 1', '80 kg']);
   vrai('Téléphone portrait : barre sans débordement, tous les boutons visibles, fiche à la largeur de l’écran', !g.debord && g.dans && g.page && g.ficheL <= g.l && g.ficheL >= g.l - 40, JSON.stringify(g));
   const tailles = await pT.$$eval('#navigation .bouton:not([hidden]), #navigation label.bouton', (bs) => bs.filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().height)));
   vrai('Téléphone : boutons assez grands pour le doigt (≥ 40 px)', tailles.every((h) => h >= 40), JSON.stringify(tailles));
@@ -293,10 +293,10 @@ const requetes = (action) => FAUX_SYNC.requetes.filter((q) => q.action === actio
   verif('A : rien n’est revenu', await indication(pA), 'Aucune fiche');
   // Nouvelle fiche après la nouvelle journée : synchronisée normalement
   await pB.setInputFiles('#choix-fichiers', await fauxLog(pB, { dep: 'XXXX', arr: 'YYYY', date: 'Mar 5, 2030', etd: '0800' }));
-  await pB.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 1 / 1');
+  await pB.waitForFunction(() => document.querySelector('#indication').textContent === '1 / 1');
   await synchroniser(pB);
   await synchroniser(pA);
-  verif('Après la nouvelle journée : nouvelle fiche de B reçue sur A', [(await textes(pA)).dep, await indication(pA)], ['XXXX', 'Étape 1 / 1']);
+  verif('Après la nouvelle journée : nouvelle fiche de B reçue sur A', [(await textes(pA)).dep, await indication(pA)], ['XXXX', '1 / 1']);
   verif('Chaque PDF envoyé une seule fois au NAS (3 logs, 3 envois)', requetes('pdf-envoyer').length, 3);
   verif('Toutes les demandes de synchro avec « &v=2 » et la clé', FAUX_SYNC.requetes.every((q) => /[?&]v=2(&|$)/.test(q.url) && q.cle), true);
 

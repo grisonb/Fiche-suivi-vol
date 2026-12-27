@@ -160,7 +160,7 @@ const colonnes = (pg) => pg.evaluate(() => {
   await pg.setViewportSize({ width: 1080, height: 810 });
   await pg.waitForTimeout(300);
   await pg.locator('.recap-carte').nth(2).click();
-  verif('F89 : toucher une carte = aller à l’étape', await pg.textContent('#indication'), 'Étape 3 / 7');
+  verif('F89 : toucher une carte = aller à l’étape', await pg.textContent('#indication'), '3 / 7');
 
   // ================= F91 =================
   for (const sombre of [false, true]) {
@@ -186,7 +186,7 @@ const colonnes = (pg) => pg.evaluate(() => {
   await versRecap(pg);
   await pg.locator('.recap-carte').nth(3).click(); // RRRR → SSSS
   await pg.waitForTimeout(400);
-  verif('F90 : sur l’étape de la note', await pg.textContent('#indication'), 'Étape 4 / 7');
+  verif('F90 : sur l’étape de la note', await pg.textContent('#indication'), '4 / 7');
   const notes = async () => (await fichesDb(pg)).find((f) => f.id === fiche3.id).notes;
   const pointNote = (id) => pg.evaluate((id) => { const r = document.querySelector(`#calque-notes rect[data-id="${id}"]`).getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; }, id);
   const toucherNote = async (id) => {

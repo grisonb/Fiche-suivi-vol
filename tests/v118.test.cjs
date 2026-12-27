@@ -86,7 +86,7 @@ const enrDb = (pg) => pg.evaluate(async () => {
     PPPP: { conso: '700', fuelDep: '3000', fuelArr: '2400', blocDep: '1000', blocArr: '1050' },
     QQQQ: { conso: '700', fuelDep: '2400', fuelArr: '', blocDep: '1830', blocArr: '', notes: [NOTE_BAS] },
   });
-  verif('F79 : ouverture sur la 1re étape sans heure d’arrivée réelle', await pg.textContent('#indication'), 'Étape 2 / 2');
+  verif('F79 : ouverture sur la 1re étape sans heure d’arrivée réelle', await pg.textContent('#indication'), '2 / 2');
   verif('F80 : prévision = carburant départ − délestage prévu (2400 − 700)', (await texte(pg, 'fuelArrPrev')).map((x) => x.t), ['1700']);
   verif('F80 : la prévision ne compte pas (pas de Δ, case vide)', (await texte(pg, 'delta')).length, 0);
   await capture(pg, 'tel-clair-fiche-prevision');
@@ -250,7 +250,7 @@ const enrDb = (pg) => pg.evaluate(async () => {
   vrai('F85 : archive ouverte en lecture seule (bandeau, Récapitulatif)', await pg.isVisible('#bandeau-consultation') && await pg.isVisible('#recap'));
   await capture(pg, 'tel-clair-archive-ouverte');
   await pg.click('.recap-carte'); await pg.waitForTimeout(400);
-  verif('F85 : fiches de l’archive affichées', await pg.textContent('#indication'), 'Étape 1 / 2');
+  verif('F85 : fiches de l’archive affichées', await pg.textContent('#indication'), '1 / 2');
   vrai('F85 : zones non touchables (lecture seule)', await pg.evaluate(() => getComputedStyle(document.getElementById('calque-zones')).pointerEvents === 'none'));
   verif('F85 : rien écrit sur l’appareil pendant la consultation', (await enrDb(pg)).length, 0);
   await pg.click('#consultation-fermer'); await pg.waitForTimeout(400);

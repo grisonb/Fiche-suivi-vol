@@ -235,5 +235,7 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
 - `outils/nodew.sh tests/v151.test.cjs [ecran,alt,pdf,fluide]` (`ANCIEN_V150` = dossier de la v1.50) : F152 (trait du profil et avions,
   js/profil.js) et F153 (couleur des valeurs par type, js/couleurs.js), à l'écran seulement ; `fluide` à lancer seul. Les couleurs du PDF
   restent celles de `textesFiche` (js/fiche.js) : ne jamais y mettre celles de l'écran.
+- `outils/nodew.sh tests/v152.test.cjs [ecran,pdf,horsligne]` (`ANCIEN_V151` = dossier de la v1.51) : F154 (barre juste sous la barre
+  d'état), F156 (« 1 / 4 »), et copie hors ligne reconstruite en entier après effacement de tous les caches (service worker réel, WebKit).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

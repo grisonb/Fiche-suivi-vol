@@ -261,7 +261,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   const attendu = { ...ATTENDU, tempsVol: ATTENDU.tempsVol.replace('.', '|'), etd: deux(ATTENDU.etd), eta: deux(ATTENDU.eta) };
   for (const k of Object.keys(attendu)) verif(`Import : ${k}`, t[k], attendu[k]);
   verif('Import : aucune case orange', await oranges(pg), []);
-  verif('Indication', await indication(pg), 'Étape 1 / 1');
+  verif('Indication', await indication(pg), '1 / 1');
 
   // F1 : ovales carburant de droite (haut = atterrissage, bas = décollage)
   const ovales = await pg.$$eval('#calque-textes text[data-cle="fuelLdg"], #calque-textes text[data-cle="fuelTO"]', (ts) => Object.fromEntries(ts.map((t) => [t.dataset.cle, [t.textContent, +t.getAttribute('y')]])));
@@ -298,7 +298,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await menu(pg, '#btn-nouvelle');
   verif('Menu → Nouvelle journée : confirmation dans l\u2019appli', await pg.isVisible('#dlg-confirmer'), true);
   await pg.tap('#confirmer-non');
-  verif('Nouvelle journée annulée : fiche gardée', await indication(pg), 'Étape 1 / 1');
+  verif('Nouvelle journée annulée : fiche gardée', await indication(pg), '1 / 1');
   // Styles (police, couleur)
   const style = (cle) => pg.$eval(`#calque-textes text[data-cle="${cle}"]`, (e) => [e.getAttribute('font-family'), e.getAttribute('fill'), e.getAttribute('stroke') || '']);
   verif('Carburant prévu : Black Ops One violet', (await style('conso')).slice(0, 2), ['"Black Ops One"', '#5b0a91']);
@@ -591,11 +591,11 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
 
   // Copier / coller sur une autre fiche, puis sur toutes
   await pg.setInputFiles('#choix-fichiers', await fauxLog(pg, { dep: 'AAAA', arr: 'BBBB', date: 'Dec 31, 2099', etd: '0830' }));
-  await pg.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 2 / 2');
+  await pg.waitForFunction(() => document.querySelector('#indication').textContent === '2 / 2');
   await pg.setInputFiles('#choix-fichiers', await fauxLog(pg, { dep: 'CCCC', arr: 'DDDD', date: 'Jan 1, 2000', etd: '0700' }));
-  await pg.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 1 / 3');
+  await pg.waitForFunction(() => document.querySelector('#indication').textContent === '1 / 3');
   await pg.tap('#btn-suiv'); // retour sur la fiche du log d'exemple (2 / 3)
-  verif('Fiche du log d\u2019exemple en 2e position (tri par date)', await indication(pg), 'Étape 2 / 3');
+  verif('Fiche du log d\u2019exemple en 2e position (tri par date)', await indication(pg), '2 / 3');
   const avant = await geomNotes(pg);
   const src = avant.find((n) => n.id === n1.id);
   const p = await versEcran(pg, src.x + 20, src.y + 8);
@@ -618,7 +618,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   verif('Coller sur toutes les fiches (notes par fiche)', nb, [1, 3, 2]);
   // Suppression (confirmation dans l'appli)
   await pg.evaluate(() => { document.querySelector('#btn-prec').click(); });
-  verif('Fiche 2 / 3', await indication(pg), 'Étape 2 / 3');
+  verif('Fiche 2 / 3', await indication(pg), '2 / 3');
   let liste = await geomNotes(pg);
   const aSuppr = liste[liste.length - 1];
   const ps = await versEcran(pg, aSuppr.x + aSuppr.l - 10, aSuppr.y + aSuppr.h - 6);
@@ -648,7 +648,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   // Notes : même position à l'écran et dans le PDF (boîte de l'encre, en unités 827)
   await pg.evaluate(() => { const b = document.querySelector('#btn-suiv'); if (!b.disabled) b.click(); });
   await pg.evaluate(() => { document.querySelector('#btn-prec').click(); });
-  verif('Fiche 2 / 3 pour la comparaison écran / PDF', await indication(pg), 'Étape 2 / 3');
+  verif('Fiche 2 / 3 pour la comparaison écran / PDF', await indication(pg), '2 / 3');
   const comp = await pg.evaluate(async ([b64, ECH]) => {
     const fiche = await import('./js/fiche.js');
     const imp = await import('./js/impression.js');
@@ -862,12 +862,12 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pg.waitForSelector('#dlg-confirmer:not([hidden])');
   await pg.tap('#confirmer-non');
-  verif('Suppression annulée', await indication(pg), 'Étape 3 / 3');
+  verif('Suppression annulée', await indication(pg), '3 / 3');
   await pg.tap('#btn-supprimer');
   await pg.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pg.tap('#confirmer-oui');
-  await attendre(pg, () => document.querySelector('#indication').textContent === 'Étape 2 / 2');
-  verif('Fiche supprimée', await indication(pg), 'Étape 2 / 2');
+  await attendre(pg, () => document.querySelector('#indication').textContent === '2 / 2');
+  verif('Fiche supprimée', await indication(pg), '2 / 2');
   pdf = await telechargerPdf(pg, 'test-2-fiches.pdf');
   verif('PDF 2 fiches : 1 feuille A4 paysage', pdf.info, { pages: 1, tailles: [[841.92, 595.32]] });
   await rendrePdf(nav, BASE, pdf.octets, path.join(SORTIES, 'pdf-2-fiches-p1.png'), 1, 2); images.push('pdf-2-fiches-p1.png');
@@ -875,7 +875,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await pg.tap('#btn-supprimer');
   await pg.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pg.tap('#confirmer-oui');
-  await attendre(pg, () => document.querySelector('#indication').textContent === 'Étape 1 / 1');
+  await attendre(pg, () => document.querySelector('#indication').textContent === '1 / 1');
   pdf = await telechargerPdf(pg, 'test-1-fiche.pdf');
   verif('PDF 1 fiche : 1 feuille A4 paysage', pdf.info, { pages: 1, tailles: [[841.92, 595.32]] });
   await rendrePdf(nav, BASE, pdf.octets, path.join(SORTIES, 'pdf-1-fiche-p1.png'), 1, 2); images.push('pdf-1-fiche-p1.png');
@@ -1366,7 +1366,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   verif('F14 : corbeille → demande de confirmation dans l’appli', await pg5.textContent('#confirmer-titre'), 'Supprimer la fiche ?');
   await pg5.tap('#confirmer-non');
   b5 = await base5();
-  verif('F14 : Annuler → rien supprimé (fiches et PDF)', [b5.fiches.length, b5.logs.length, await indication(pg5)], [2, 2, 'Étape 2 / 2']);
+  verif('F14 : Annuler → rien supprimé (fiches et PDF)', [b5.fiches.length, b5.logs.length, await indication(pg5)], [2, 2, '2 / 2']);
   await pg5.tap('#btn-supprimer');
   await pg5.tap('#corbeille-fiche'); // v1.10 : corbeille à trois choix
   await pg5.tap('#confirmer-oui');
@@ -1425,7 +1425,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   const FUEL_A = { dest: 1349, min: 2100, taxi: 100, total: 3100, ldg: 1600 };
   const logA = await fauxLog(pg6, { dep: 'PPPP', arr: 'QQQQ', date: 'Mar 3, 2030', etd: '0700', fl: '180', nm: '300', fuel: FUEL_A });
   await pg6.setInputFiles('#choix-fichiers', logA);
-  await pg6.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 1 / 1');
+  await pg6.waitForFunction(() => document.querySelector('#indication').textContent === '1 / 1');
   let t6 = await textes(pg6);
 
   // F19 : mini décollage rempli par défaut depuis le log (Min required + destination), rouge Black Ops One 22 pt
@@ -1582,7 +1582,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await carburant(pg6, 'miniKg', { total: '2500' }); // mini décollage tapé à la main
   await pg6.setInputFiles('#choix-fichiers', logA);
   await attendre(pg6, () => /Log déjà importé/.test(document.querySelector('#message').textContent));
-  verif('F16 : même log → « Log déjà importé », rien ne change', [/Log déjà importé/.test(await msg6()), await indication(pg6), await pg6.isHidden('#dlg-choix')], [true, 'Étape 1 / 1', true]);
+  verif('F16 : même log → « Log déjà importé », rien ne change', [/Log déjà importé/.test(await msg6()), await indication(pg6), await pg6.isHidden('#dlg-choix')], [true, '1 / 1', true]);
   const logB = await fauxLog(pg6, { dep: 'PPPP', arr: 'QQQQ', date: 'Mar 3, 2030', etd: '0700', fl: '230', nm: '320', fuel: { ...FUEL_A, dest: 1600, min: 2200 }, pages: 2 });
   await pg6.setInputFiles('#choix-fichiers', logB);
   await pg6.waitForSelector('#dlg-choix:not([hidden])');

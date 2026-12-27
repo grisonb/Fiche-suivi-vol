@@ -474,7 +474,7 @@ function afficher() {
   $('page').hidden = n === 0 || recap;
   $('recap').hidden = !recap;
   document.body.classList.toggle('en-recap', recap);
-  $('indication').textContent = recap ? 'Récapitulatif' : n ? `Étape ${index + 1} / ${n}` : 'Aucune fiche';
+  $('indication').textContent = recap ? 'Récapitulatif' : n ? `${index + 1} / ${n}` : 'Aucune fiche'; // v1.52 (F156) : sans « Étape »
   $('btn-prec').disabled = !recap && index <= 0;
   $('btn-suiv').disabled = recap || !n; // F57 : « › » après la dernière étape = Récapitulatif
   rendreBoutonsBas();
@@ -564,18 +564,17 @@ function afficher() {
 }
 
 // F26 (v1.8) : toute l'appli sous la barre d'état (heure, batterie) et sa bande floue d'iPadOS 26.
-// Marge du haut = zone de la barre d'état (env(safe-area-inset-top), mesurée par une sonde) + petite marge.
-// Écran d'accueil iPad / iPhone : iPadOS 26 peut annoncer 0 alors que la barre est là → au moins 24 px.
+// Marge du haut = zone de la barre d'état (env(safe-area-inset-top), mesurée par une sonde), rien de plus.
 // Ailleurs (PC, navigateur, Android sans encoche) : aucune marge ajoutée.
-const BARRE_ETAT_MIN = 24;
-const MARGE_SOUS_BARRE = 4;
+// v1.52 (F154) : même règle que Weight & Balance (max(6 px, zone annoncée)) : la barre est juste sous la barre d'état. Le
+// plancher de 24 px et les 4 px ajoutés laissaient un vide quand iPadOS place déjà l'appli sous sa barre d'état (il annonce 0).
+const MARGE_MIN = 6;
 function majMargeHaut() {
   let s = document.querySelector('.sonde-encoche');
   if (!s) { s = document.createElement('div'); s.className = 'sonde-encoche'; s.setAttribute('aria-hidden', 'true'); document.body.appendChild(s); }
   const encoche = s.getBoundingClientRect().height;
   const ecranAccueilApple = navigator.standalone === true;
-  const barre = ecranAccueilApple ? Math.max(encoche, BARRE_ETAT_MIN) : encoche;
-  const marge = barre > 0 ? Math.round(barre + MARGE_SOUS_BARRE) : 0;
+  const marge = Math.round(ecranAccueilApple ? Math.max(encoche, MARGE_MIN) : encoche);
   document.documentElement.style.setProperty('--marge-haut', `${marge}px`);
   document.documentElement.dataset.margeHaut = String(marge);
   // Avec une barre d'état, la barre grise et le haut de la fiche se resserrent (la marge du haut fait déjà l'espace) :

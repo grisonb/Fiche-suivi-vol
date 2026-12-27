@@ -63,7 +63,7 @@ const stockage = (pg) => pg.evaluate(() => Object.fromEntries(['fsv-carnet-regla
   await pa.setInputFiles('#choix-fichiers', [await fauxLog({ dep: 'PPPP', arr: 'QQQQ', etd: '0800' }), await fauxLog({ dep: 'QQQQ', arr: 'PPPP', etd: '1000' })]);
   await pa.waitForFunction(() => /\/ 2$/.test(document.getElementById('indication').textContent), null, { timeout: 30000 });
   await pa.waitForTimeout(600); await fermerBulle(pa);
-  verif('Import normal : 2 étapes', await pa.textContent('#indication'), 'Étape 1 / 2');
+  verif('Import normal : 2 étapes', await pa.textContent('#indication'), '1 / 2');
   await menu(pa, '#btn-reglages'); await pa.waitForSelector('#dlg-reglages:not([hidden])');
   verif('F135 : Réglages : plus de case d’adresse, la clé seule', [await pa.$$eval('#dlg-reglages input[type="password"], #dlg-reglages input[type="text"]', (x) => x.map((i) => i.id)), await pa.$('#reglage-adresse') === null, /adresse du nas/i.test(await pa.textContent('#dlg-reglages'))], [['reglage-cle'], true, false]);
   await pa.screenshot({ path: path.join(SORTIES, 'v137-reglages-ipad.png') });

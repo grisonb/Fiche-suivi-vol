@@ -112,11 +112,11 @@ const valeur = (pg, cle) => pg.evaluate((cle) => new Promise((ok) => { const r =
   await pc.waitForTimeout(200);
   let d1 = await defil(pc);
   vrai('Un doigt à 250 % : la fiche suit le doigt (gauche et haut)', Math.abs(d1.x - d0.x - 150) <= 12 && Math.abs(d1.y - d0.y - 150) <= 12, `${d0.x},${d0.y} → ${d1.x},${d1.y}`);
-  verif('Glisser n’ouvre aucune case, ne change pas d’étape', await pc.evaluate(() => [document.getElementById('dlg-saisie').hidden, document.getElementById('indication').textContent]), [true, 'Étape 1 / 2']);
+  verif('Glisser n’ouvre aucune case, ne change pas d’étape', await pc.evaluate(() => [document.getElementById('dlg-saisie').hidden, document.getElementById('indication').textContent]), [true, '1 / 2']);
   // balayage horizontal rapide à 250 % : déplace, ne change pas d'étape
   await glisser(350, 500, 100, 500, 5, 10, false);
   await pc.waitForTimeout(900);
-  verif('Balayage à 250 % : pas de changement d’étape', (await pc.textContent('#indication')).trim(), 'Étape 1 / 2');
+  verif('Balayage à 250 % : pas de changement d’étape', (await pc.textContent('#indication')).trim(), '1 / 2');
   // double-tap : pas de zoom
   c = await ecran(pc, 600, 700);
   await tap(c.x, c.y); await pc.waitForTimeout(90); await tap(c.x, c.y); await pc.waitForTimeout(500);
@@ -177,10 +177,10 @@ const valeur = (pg, cle) => pg.evaluate((cle) => new Promise((ok) => { const r =
   c = await ecran(pc, 400, 400);
   await pincer(c.x, c.y, 60, 150);
   await pc.click('#btn-suiv'); await pc.waitForTimeout(300);
-  verif('Bouton › : étape suivante à 100 %', [(await pc.textContent('#indication')).trim(), await zoomFiche(pc)], ['Étape 2 / 2', 100]);
+  verif('Bouton › : étape suivante à 100 %', [(await pc.textContent('#indication')).trim(), await zoomFiche(pc)], ['2 / 2', 100]);
   // balayage à 100 % : change toujours d'étape
   await glisser(80, 500, 350, 500, 5, 10, false); await pc.waitForTimeout(400);
-  verif('Balayage à 100 % : change toujours d’étape', (await pc.textContent('#indication')).trim(), 'Étape 1 / 2');
+  verif('Balayage à 100 % : change toujours d’étape', (await pc.textContent('#indication')).trim(), '1 / 2');
   // ===== v1.16 : la visionneuse zoome toujours =====
   await pc.evaluate(() => document.getElementById('scene').scrollTo(0, 0));
   if (await pc.isHidden('#menu')) await pc.click('#btn-menu');

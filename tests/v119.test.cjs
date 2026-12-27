@@ -144,7 +144,7 @@ const etatNas = (pg) => pg.evaluate(() => ({ etat: document.getElementById('arch
   await B.waitForSelector('#bandeau-consultation:not([hidden])', { timeout: 20000 });
   vrai('F87 : archive du NAS téléchargée puis ouverte (lecture seule, comme dans l’app)', await B.isVisible('#bandeau-consultation') && /PPPP–QQQQ–PPPP/.test(await B.textContent('#consultation-nom')));
   await B.click('.recap-carte').catch(() => {}); await B.waitForTimeout(300);
-  verif('… ses fiches sont là', await B.textContent('#indication'), 'Étape 1 / 2');
+  verif('… ses fiches sont là', await B.textContent('#indication'), '1 / 2');
   await capture(B, 'ouverte-depuis-nas');
   await B.click('#consultation-fermer'); await B.waitForTimeout(400);
   await ouvrirListe(B);

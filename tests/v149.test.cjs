@@ -50,8 +50,8 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const pb = await A.centre('paxBase'); await A.toucher(...pb); await pause(400); verif('Chiffre « 2 + »', await ouverte(A), 'dlg-pax-base'); await A.click('#pax-base-fermer');
   // gestes qui ne doivent rien ouvrir
   const etape = () => A.textContent('#indication');
-  await A.doigts('touchStart', [[600, y]]); for (let i = 1; i <= 6; i++) await A.doigts('touchMove', [[600 - i * 35, y]]); await A.doigts('touchEnd', []); await pause(700); verif('Balayage : étape 2, aucune fenêtre', [await etape(), await ouverte(A)], ['Étape 2 / 2', '']);
-  await A.doigts('touchStart', [[400, y]]); for (let i = 1; i <= 6; i++) await A.doigts('touchMove', [[400 + i * 35, y]]); await A.doigts('touchEnd', []); await pause(700); verif('Balayage retour', [await etape(), await ouverte(A)], ['Étape 1 / 2', '']);
+  await A.doigts('touchStart', [[600, y]]); for (let i = 1; i <= 6; i++) await A.doigts('touchMove', [[600 - i * 35, y]]); await A.doigts('touchEnd', []); await pause(700); verif('Balayage : étape 2, aucune fenêtre', [await etape(), await ouverte(A)], ['2 / 2', '']);
+  await A.doigts('touchStart', [[400, y]]); for (let i = 1; i <= 6; i++) await A.doigts('touchMove', [[400 + i * 35, y]]); await A.doigts('touchEnd', []); await pause(700); verif('Balayage retour', [await etape(), await ouverte(A)], ['1 / 2', '']);
   await A.doigts('touchStart', [[x, y]]); await A.doigts('touchMove', [[x, y - 40]]); await A.doigts('touchMove', [[x, y]]); await A.doigts('touchEnd', []); await pause(400); verif('Doigt qui glisse puis revient : rien', await ouverte(A), '');
   await A.doigts('touchStart', [[x, y]]); await A.doigts('touchStart', [[x, y], [x + 100, y]]); for (let i = 1; i <= 5; i++) await A.doigts('touchMove', [[x, y], [x + 100 + i * 30, y]]); await A.doigts('touchEnd', [[x, y]]); await A.doigts('touchEnd', []); await pause(500);
   verif('Zoom à deux doigts : zoomé, aucune fenêtre', [await A.evaluate(async () => (await import('./js/zoom-fiche.js')).zoom() > 1.2), await ouverte(A)], [true, '']);

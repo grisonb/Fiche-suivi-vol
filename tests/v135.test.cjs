@@ -46,7 +46,7 @@ async function ordre(pg) {
   await pg.click('.etapes-bas-liste button >> nth=0'); await pg.waitForTimeout(200);
   return { fleches, boutons, recap };
 }
-const ATTENDU = { fleches: ROUTES.map((r, i) => `Étape ${i + 1} / 4 ${r}`), boutons: ['1', '2', '3', '4'], recap: ROUTES };
+const ATTENDU = { fleches: ROUTES.map((r, i) => `${i + 1} / 4 ${r}`), boutons: ['1', '2', '3', '4'], recap: ROUTES };
 async function saisir(pg, cle, v) {
   await pg.$eval(`#calque-zones rect[data-cle="${cle}"]`, (r) => r.scrollIntoView({ block: 'center' }));
   await pg.tap(`#calque-zones rect[data-cle="${cle}"]`);
@@ -91,7 +91,7 @@ const recharger = async (pg) => { await pg.reload(); await pg.waitForSelector('b
   await saisir(pg, 'etd', '1500');
   const m = await bulle(pg);
   verif('F132 : ETD étape 1 → 15h00 : alerte F128 sur 1→2', m, 'Arrivée prévue 16h06 après le départ prévu de l’étape 2 (12h30).');
-  verif('F132 : … la fiche affichée reste l’étape 1', [await pg.textContent('#indication'), await texteCase(pg, 'dep')], ['Étape 1 / 4', 'PPPP']);
+  verif('F132 : … la fiche affichée reste l’étape 1', [await pg.textContent('#indication'), await texteCase(pg, 'dep')], ['1 / 4', 'PPPP']);
   await pg.screenshot({ path: path.join(SORTIES, 'v135-etd-1500-telephone.png') });
   await fermerBulle(pg);
   verif('F132 : … ordre inchangé partout (flèches, boutons, Récapitulatif)', await ordre(pg), ATTENDU);

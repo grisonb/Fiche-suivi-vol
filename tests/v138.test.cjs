@@ -72,7 +72,7 @@ const supprimeesNas = () => Object.values(FAUX_SYNC.registre().elements).filter(
   await pa.setInputFiles('#choix-fichiers', [await fauxLog({ dep: 'PPPP', arr: 'QQQQ', etd: '0800' }), await fauxLog({ dep: 'QQQQ', arr: 'PPPP', etd: '1000' })]);
   await pa.waitForFunction(() => /\/ 2$/.test(document.getElementById('indication').textContent), null, { timeout: 30000 });
   await pa.waitForTimeout(600); await fermerBulle(pa);
-  verif('Import normal : 2 étapes', await pa.textContent('#indication'), 'Étape 1 / 2');
+  verif('Import normal : 2 étapes', await pa.textContent('#indication'), '1 / 2');
   for (let k = 0; k < 30 && fichesNas() < 2; k++) await pa.waitForTimeout(500);
   vrai('Synchro simulée OK (appareil déjà réglé, rien retapé)', fichesNas() >= 2 && (await pa.getAttribute('#voyant-synchro', 'data-etat')) === 'ok', `${fichesNas()} fiches sur le NAS simulé, voyant ${await pa.getAttribute('#voyant-synchro', 'data-etat')}`);
   await ouvrirReglages(pa);

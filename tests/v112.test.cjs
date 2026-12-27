@@ -58,7 +58,7 @@ const barre = (pg) => pg.evaluate(() => [...document.querySelectorAll('#navigati
     await pg.goto(base);
     await pg.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
     await pg.setInputFiles('#choix-fichiers', await docs());
-    await pg.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 1 / 2', null, { timeout: 30000 });
+    await pg.waitForFunction(() => document.querySelector('#indication').textContent === '1 / 2', null, { timeout: 30000 });
     await pg.waitForTimeout(300);
     return { ctx, pg };
   };

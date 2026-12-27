@@ -108,7 +108,7 @@ const largeurV17 = (sceneSansMarge, largeurDispo) => Math.floor(Math.max(240, Ma
     await pg.waitForSelector('body[data-pret="1"]', { timeout: 20000 });
     const log = await fauxLog(pg, { dep: 'TTTT', arr: 'UUUU', date: 'Mar 4, 2030', etd: '0710' });
     await pg.setInputFiles('#choix-fichiers', log);
-    await pg.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 1 / 1');
+    await pg.waitForFunction(() => document.querySelector('#indication').textContent === '1 / 1');
     await pg.waitForTimeout(400);
     return { ctx, pg };
   };
@@ -138,7 +138,7 @@ const largeurV17 = (sceneSansMarge, largeurDispo) => Math.floor(Math.max(240, Ma
   for (const [cas, enc] of [['iPadOS 26 annonce 0', 0], ['barre de 24 px annoncée', 24]]) {
     const ip = await appareil(`iPad paysage (${cas})`, IPAD_P, { standalone: true, encoche: enc });
     const m = await mesures(ip.pg);
-    verif(`F26 iPad paysage (${cas}) : marge du haut = 24 + 4 px, barre grise sous la barre d'état`, [m.marge, m.navHaut, m.navHaut >= 24], [28, 28, true]);
+    verif(`F26 iPad paysage (${cas}) : marge du haut = zone annoncée, 6 px au moins (v1.52), barre grise juste dessous`, [m.marge, m.navHaut], [Math.max(enc, 6), Math.max(enc, 6)]);
     console.log(`    iPad paysage (${cas}) : fiche ${m.largeurFiche} px (v1.7 : ${v17} px, ${(((m.largeurFiche - v17) / v17) * 100).toFixed(1)} %), trait noir à ${m.trait} / ${m.ecran}`);
     vrai(`F26 iPad paysage (${cas}) : trait noir au ras du bas de l'écran`, m.trait <= m.ecran + 0.5 && m.trait >= m.ecran - 2.5, `${m.trait} / ${m.ecran}`);
     vrai(`F26 iPad paysage (${cas}) : les notes (partie blanche) se voient en faisant défiler`, m.defile);
@@ -148,7 +148,7 @@ const largeurV17 = (sceneSansMarge, largeurDispo) => Math.floor(Math.max(240, Ma
       await ip.pg.setViewportSize({ width: 810, height: 1080 });
       await ip.pg.waitForTimeout(600);
       const mp = await mesures(ip.pg);
-      verif('F26 iPad portrait : barre grise sous la barre d’état, fiche sur toute la largeur', [mp.marge, mp.navHaut, mp.largeurFiche >= 790], [28, 28, true]);
+      verif('F26 iPad portrait : barre grise sous la barre d’état, fiche sur toute la largeur', [mp.marge, mp.navHaut, mp.largeurFiche >= 790], [Math.max(enc, 6), Math.max(enc, 6), true]);
       await capture(ip.pg, 'f26-ipad-portrait.png', 24);
     }
     await ip.ctx.close();
@@ -157,7 +157,7 @@ const largeurV17 = (sceneSansMarge, largeurDispo) => Math.floor(Math.max(240, Ma
   // ===== F26 : téléphone Android (encoche simulée de 47 px), portrait puis paysage =====
   const tel = await appareil('téléphone', TEL, { encoche: 47 });
   const mT = await mesures(tel.pg);
-  verif('F26 téléphone portrait (encoche 47 px) : marge 47 + 4 px, barre grise dessous', [mT.marge, mT.navHaut], [51, 51]);
+  verif('F26 téléphone portrait (encoche 47 px) : marge 47 px (v1.52 : rien de plus), barre grise dessous', [mT.marge, mT.navHaut], [47, 47]);
   await capture(tel.pg, 'f26-telephone-portrait.png', 47);
   await tel.ctx.close();
   const telP = await appareil('téléphone paysage', TEL_P, { encoche: 0 });
@@ -242,7 +242,7 @@ const largeurV17 = (sceneSansMarge, largeurDispo) => Math.floor(Math.max(240, Ma
   verif('F28 : Fermer (visionneuse LOG) rouge doux', await couleurs(pg, '#vis-fermer'), ROUGE_DOUX);
   verif('F26 : visionneuse LOG : sa barre (même gris) commence en haut et ses boutons sont sous la barre d\u2019état', await pg.evaluate(() => {
     const b = document.querySelector('.visionneuse-barre'); const f = document.querySelector('#vis-fermer').getBoundingClientRect();
-    return [Math.round(b.getBoundingClientRect().top), getComputedStyle(b).backgroundColor, f.top >= 28];
+    return [Math.round(b.getBoundingClientRect().top), getComputedStyle(b).backgroundColor, f.top >= 6];
   }), [0, GRIS, true]);
   await capture(pg, 'f28-visionneuse.png', 24);
   await pg.tap('#vis-fermer');

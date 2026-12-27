@@ -124,20 +124,20 @@ const ROUGE = ['rgb(163, 21, 21)', 'rgb(253, 234, 234)', 'rgb(217, 45, 45)'], OR
       const A = await appareil(); await pause(700);
       const etat = () => A.evaluate(() => { const p = document.getElementById('page').getAnimations(), c = document.querySelectorAll('.page-sortante'); return [document.getElementById('indication').textContent, p.length ? p[0].effect.getTiming().duration : 0, c.length]; });
       const clic = (id) => A.evaluate((i) => document.getElementById(i).click(), id);
-      await clic('btn-suiv'); verif('Flèche : étape changée, glissement de 0,25 s', await etat(), ['Étape 2 / 3', 250, 1]);
-      await pause(1200); verif('… terminé, copie retirée', await etat(), ['Étape 2 / 3', 0, 0]);
+      await clic('btn-suiv'); verif('Flèche : étape changée, glissement de 0,25 s', await etat(), ['2 / 3', 250, 1]);
+      await pause(1200); verif('… terminé, copie retirée', await etat(), ['2 / 3', 0, 0]);
       await clic('btn-suiv');
       verif('Sens : la nouvelle arrive de droite, l’ancienne part à gauche ; pas d’identifiant en double', await A.evaluate(async () => { const p = document.getElementById('page'), c = document.querySelector('.page-sortante'), a = [p.getAnimations()[0], c.getAnimations()[0]]; for (const x of a) { x.pause(); x.currentTime = 80; } for (const x of a) x.effect.updateTiming({ duration: 1e5 }); await new Promise((ok) => setTimeout(ok, 500)); for (const x of a) { x.pause(); x.currentTime = 32000; } const X = (e) => e.getBoundingClientRect().x; const ids = [...document.querySelectorAll('[id]')].map((e) => e.id); return [X(p) > 100, X(c) < -100, ids.length === new Set(ids).size, document.getElementById('scene').scrollLeft]; }), [true, true, true, 0]);
       await A.screenshot({ path: cap('glissement') });
-      await clic('btn-prec'); await clic('btn-prec'); verif('Appuis rapides : dernière étape demandée, une seule copie', await etat(), ['Étape 1 / 3', 250, 1]); await pause(1200);
+      await clic('btn-prec'); await clic('btn-prec'); verif('Appuis rapides : dernière étape demandée, une seule copie', await etat(), ['1 / 3', 250, 1]); await pause(1200);
       const balayer = async (dx) => { await A.mouse.move(540, 500); await A.mouse.down(); await A.mouse.move(540 + dx / 2, 503, { steps: 3 }); await A.mouse.move(540 + dx, 505, { steps: 3 }); await A.mouse.up(); };
-      await balayer(-200); verif('Balayage à gauche', (await etat())[0], 'Étape 2 / 3'); await pause(1200); verif('… rien n’est resté, aucune fenêtre', [await etat(), await A.isVisible('#dlg-saisie')], [['Étape 2 / 3', 0, 0], false]);
-      await balayer(200); await pause(1200); verif('Balayage à droite', await etat(), ['Étape 1 / 3', 0, 0]);
+      await balayer(-200); verif('Balayage à gauche', (await etat())[0], '2 / 3'); await pause(1200); verif('… rien n’est resté, aucune fenêtre', [await etat(), await A.isVisible('#dlg-saisie')], [['2 / 3', 0, 0], false]);
+      await balayer(200); await pause(1200); verif('Balayage à droite', await etat(), ['1 / 3', 0, 0]);
       await A.click(case_('pax')); verif('Case touchée après le glissement', await A.isVisible('#dlg-saisie'), true); await A.click('#saisie-annuler');
       const t = await A.evaluate(() => new Promise((ok) => { document.getElementById('btn-suiv').click(); const d = []; let av = performance.now(); const pas = (x) => { d.push(x - av); av = x; if (document.querySelector('.page-sortante')) requestAnimationFrame(pas); else ok(d.map(Math.round).join(' ')); }; requestAnimationFrame(pas); })); console.log(`     (PC) durée des images pendant le glissement (ms) : ${t}`);
       for (let i = 0; i < 2; i++) { await clic('btn-suiv'); await pause(350); } verif('Dernière étape puis Récapitulatif', await A.textContent('#indication'), 'Récapitulatif');
       const R = await appareil({ reducedMotion: 'reduce' }); await R.evaluate(() => document.getElementById('btn-suiv').click());
-      verif('« Réduire les animations » : aucun glissement', await R.evaluate(() => [document.getElementById('indication').textContent, document.getElementById('page').getAnimations().length, document.querySelectorAll('.page-sortante').length]), ['Étape 2 / 3', 0, 0]);
+      verif('« Réduire les animations » : aucun glissement', await R.evaluate(() => [document.getElementById('indication').textContent, document.getElementById('page').getAnimations().length, document.querySelectorAll('.page-sortante').length]), ['2 / 3', 0, 0]);
     },
   };
   for (const p of (process.argv[2] || Object.keys(PARTIES).join(',')).split(',')) { console.log(`--- ${p}`); try { await PARTIES[p](); } catch (e) { ko++; console.log(`KO  ${p} : ${e.stack.slice(0, 900)}`); } }

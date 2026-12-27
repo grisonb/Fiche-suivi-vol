@@ -58,7 +58,7 @@ async function poser(pg, BASE, parEtd) {
   await pg.waitForTimeout(300);
 }
 async function etape(pg, n) { // va à l'étape n (1…) par les flèches
-  for (let k = 0; k < 12 && !(await pg.textContent('#indication')).startsWith(`Étape ${n} /`); k++) {
+  for (let k = 0; k < 12 && !(await pg.textContent('#indication')).startsWith(`${n} /`); k++) {
     const t = await pg.textContent('#indication');
     const cur = /Étape (\d+)/.exec(t);
     await pg.click(!cur || +cur[1] > n ? '#btn-prec' : '#btn-suiv');

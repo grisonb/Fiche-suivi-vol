@@ -117,7 +117,7 @@ const appels = () => FAUX_NAS.requetes.length + FAUX_SYNC.requetes.length;
   const A = await appareil('iPad A', true);
   const pA = A.pg;
   await pA.setInputFiles('#choix-fichiers', await fauxLog(pA, { dep: 'TTTT', arr: 'UUUU', date: 'Mar 4, 2030', etd: '0710' }));
-  await pA.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 1 / 1');
+  await pA.waitForFunction(() => document.querySelector('#indication').textContent === '1 / 1');
   const VERT = 'rgb(22, 128, 61)', ROUGE = 'rgb(224, 0, 0)', ORANGE = 'rgb(161, 92, 0)';
 
   let r = await tester(pA, BASE + 'mauvais-chemin', CLE0);
@@ -249,7 +249,7 @@ const appels = () => FAUX_NAS.requetes.length + FAUX_SYNC.requetes.length;
   const Q = await appareil('Téléphone Q');
   await regler(P.pg); await regler(Q.pg);
   await P.pg.setInputFiles('#choix-fichiers', await fauxLog(P.pg, { dep: 'VVVV', arr: 'WWWW', date: 'Mar 5, 2030', etd: '0900' }));
-  await P.pg.waitForFunction(() => document.querySelector('#indication').textContent === 'Étape 1 / 1');
+  await P.pg.waitForFunction(() => document.querySelector('#indication').textContent === '1 / 1');
   await saisir(P.pg, 'blocDep', '0905');
   await saisir(P.pg, 'blocArr', '1001');
   await synchroniser(P.pg);
