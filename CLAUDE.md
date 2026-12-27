@@ -221,5 +221,10 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
 - `outils/nodew.sh tests/v146.test.cjs [cas,cas…]` : une fiche effacée ne revient plus seule (supprimer, journee, oui, non, vieux,
   calcul, synchro, jumelles) ; long d'un seul tenant : lancer les cas en parallèle.
 - `outils/nodew.sh tests/v147.test.cjs [ovale,carnet,avion,champs]` : Refuelling, Configuration, PSC, avion et leurs champs (parties à lancer en parallèle).
+- `outils/nodew.sh tests/v148.test.cjs [fenetres,pdf,ecran,glisse]` (`pdf` : `ANCIEN_V147` = dossier de la v1.47) : boutons et fenêtres de
+  saisie, Refuelling bleu clair, PDF comparé pixel par pixel, netteté, feuille, barre, toucher, liserés, glissement ; captures `v148-*`.
+  Aspect : pas d'ombre floutée ni de filtre sur la fiche (chaque dessin ralenti) ; rien de l'écran seul dans `formesFiche` / `textesFiche`.
+  Un test qui mesure la fiche juste après un changement d'étape doit attendre 0,5 s. Les anciennes couleurs des boutons de documents
+  attendues par app, synchro et v18 sont périmées.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

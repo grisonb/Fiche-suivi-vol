@@ -359,12 +359,44 @@ function construireZones() {
   for (const c of CHAMPS) {
     const [x, y, l, h] = c.zone;
     const r = el('rect', { x, y, width: l, height: h, rx: 10, class: 'zone', 'data-cle': c.cle }, g);
+    r.addEventListener('pointerdown', () => eclairer(r));
     r.addEventListener('click', () => { if (!notesUI.enEdition() && !notesUI.clicAbsorbe()) ouvrirSaisie(c.cle); });
   }
   // F92 : « PAX : 2 + » (à gauche du « + ») : choix 0, 1 ou 2
   const [x, y, l, h] = ZONE_PAX_BASE;
   const r = el('rect', { x, y, width: l, height: h, rx: 10, class: 'zone', 'data-cle': 'paxBase' }, g);
+  r.addEventListener('pointerdown', () => eclairer(r));
   r.addEventListener('click', () => { if (!notesUI.enEdition() && !notesUI.clicAbsorbe()) ouvrirPaxBase(); });
+}
+
+// ---------- v1.48 (P4) : retour au toucher (écran seulement, jamais imprimé) ----------
+// Case touchée : éclairée en bleu dès le contact, 0,3 s ; éteinte si le doigt glisse (défilement, balayage).
+let minuterieEclat = 0;
+function eteindre() { clearTimeout(minuterieEclat); $('calque-eclat').replaceChildren(); }
+function eclairer(r) {
+  eteindre();
+  if (notesUI.enEdition()) return;
+  const g = $('calque-eclat');
+  const place = Object.fromEntries(['x', 'y', 'width', 'height', 'rx'].map((a) => [a, r.getAttribute(a)]));
+  for (const c of ['halo', 'contour']) el('rect', { ...place, class: `eclat ${c}` }, g);
+  minuterieEclat = setTimeout(eteindre, 300);
+}
+function installerEclat() {
+  let x = 0, y = 0;
+  $('scene').addEventListener('pointerdown', (e) => { x = e.clientX; y = e.clientY; }, true);
+  $('scene').addEventListener('pointermove', (e) => { if ($('calque-eclat').firstChild && Math.hypot(e.clientX - x, e.clientY - y) > 10) eteindre(); });
+}
+// Cases à taper AVANT le vol, encore vides : liseré bleu pointillé discret (dans la case ; ovales du mini décollage).
+const AVANT_VOL = ['etape', 'pax', 'fret', 'miniKg', 'miniCode'];
+function rendreLiseres(f, g, oranges) {
+  if (consultation) return;
+  for (const cle of AVANT_VOL) {
+    if (String(f[cle] ?? '').trim() !== '' || oranges.includes(cle)) continue;
+    const [x, y, l, h] = champ(cle).zone, a = { class: 'a-taper', 'data-cle': cle };
+    if (cle.startsWith('mini')) el('ellipse', { cx: x + l / 2, cy: y + h / 2, rx: l / 2 - 4, ry: h / 2 - 4, ...a }, g);
+    else if (cle === 'pax') el('rect', { x: x + 1, y, width: 50, height: 33, rx: 5, ...a }, g); // entre le « + » et le « = », au-dessus du trait
+    else el('rect', { x: x + 4, y: y + 4, width: l - 8, height: h - 8, rx: 5, ...a }, g);
+  }
 }
 
 // ---------- v1.21 (F92) : chiffre imprimé de « PAX : 2 + » (2, 1 ou 0) ----------
@@ -481,6 +513,7 @@ function afficher() {
   const orange = manquants(f).map((k) => [k, zoneChamp(k, f)]);
   if (calculs(f).consoReelleInvalide) orange.push(['consoReelle', ZONES_CALCULEES.consoReelle]);
   for (const [k, [x, y, l, h]] of orange) el('rect', { x, y, width: l, height: h, rx: 10, class: 'manquant', 'data-cle': k }, gm);
+  rendreLiseres(f, gm, orange.map(([k]) => k)); // v1.48 (P4)
   // v1.34 (F128) : horaires prévus qui se chevauchent : ovale ETA de l'étape N et ovale ETD de l'étape N+1 cerclés
   // d'orange (écran seulement : ce calque n'est jamais imprimé), tant que le conflit existe.
   for (const k of ovalesEnConflit(f)) {
@@ -625,7 +658,51 @@ function aller(delta) {
   if (delta > 0 && index === fiches.length - 1 && fiches.length) { ouvrirRecap(); return; }
   const i = index + delta;
   if (i < 0 || i >= fiches.length) return;
-  allerA(i);
+  glisser(delta, () => allerA(i));
+}
+
+// ---------- v1.48 (P6) : la fiche glisse d'une étape à l'autre (flèches, balayage) ----------
+// L'ancienne fiche est copiée une fois, puis les deux pages sont seulement déplacées (transform : rien n'est redessiné
+// pendant le mouvement). Rien si « Réduire les animations » est activé ou si la fiche est zoomée ; un toucher ou un
+// autre changement d'étape termine le mouvement tout de suite.
+const DUREE_GLISSE = 250;
+let glisse = null; // { copie, anims, minuterie }
+function finirGlisse() {
+  if (!glisse) return;
+  const g = glisse;
+  glisse = null;
+  clearTimeout(g.minuterie);
+  for (const a of g.anims) a.cancel();
+  g.copie.remove();
+}
+function glisser(sens, changer) {
+  finirGlisse();
+  const p = $('page'), sc = $('scene');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !p.animate || p.hidden || zoomFiche.zoom() > 1.001) { changer(); return; }
+  notesUI.changementDeFiche(); // note en cours d'écriture : fermée avant la copie
+  const r = p.getBoundingClientRect(), s = sc.getBoundingClientRect();
+  const copie = p.cloneNode(true);
+  copie.removeAttribute('id');
+  copie.setAttribute('aria-hidden', 'true');
+  copie.classList.add('page-sortante');
+  for (const x of copie.querySelectorAll('[id]')) x.removeAttribute('id');
+  for (const x of copie.querySelectorAll('defs')) x.remove(); // les coins arrondis restent ceux de la vraie fiche
+  Object.assign(copie.style, { left: `${r.left - s.left}px`, top: `${r.top - s.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  changer();
+  sc.append(copie);
+  const d = sens > 0 ? s.width : -s.width, o = { duration: DUREE_GLISSE, easing: 'cubic-bezier(.25,.6,.3,1)', fill: 'both' };
+  const anims = [
+    p.animate([{ transform: `translateX(${d}px)` }, { transform: 'translateX(0)' }], o),
+    copie.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-d}px)` }], o),
+  ];
+  const g = glisse = { copie, anims, minuterie: 0 };
+  const fin = () => { if (glisse === g) finirGlisse(); };
+  // Les deux pages sont d'abord dessinées à leur place de départ ; le mouvement ne commence qu'ensuite (sinon le temps
+  // du dessin serait pris sur le mouvement : saccade).
+  for (const a of anims) a.pause();
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (glisse === g) for (const a of anims) a.play(); }));
+  anims[0].onfinish = fin;
+  g.minuterie = setTimeout(fin, 6 * DUREE_GLISSE); // secours (appli mise en arrière-plan)
 }
 
 // v1.18 (F79) : étape en cours = la première (ordre date / heure) dont l'heure d'arrivée bloc RÉELLE n'est pas tapée
@@ -1300,7 +1377,9 @@ function ouvrirSaisie(cle) {
   $('saisie-aide').textContent = aides[c.type] || '';
   inp.value = valeurPourSaisie(c.type, f[cle]);
   $('saisie-slot').hidden = cle !== 'slot1';
-  $('saisie-effacer').hidden = cle === 'slot1'; // SLOT : « Vider la case »
+  // v1.48 (F150) : la case a la largeur de ce qu'on y tape
+  for (const t of [...inp.classList]) if (t.startsWith('t-')) inp.classList.remove(t);
+  inp.classList.add(`t-${c.type}`);
   if (cle === 'slot1') majFenetreSlot();
   $('dlg-saisie').hidden = false;
   rappelLog('saisie-log', cle, () => saisieCle, (v) => { fermerSaisie(); poserValeur(cle, v, 'log'); });
@@ -2827,6 +2906,27 @@ function installerBalayage() {
   });
 }
 
+// v1.48 (P3) : bouton du document ouvert en bleu marine (tant que sa fenêtre ou la visionneuse est ouverte)
+function installerDocOuvert() {
+  let courant = null, minuterie = 0;
+  const ouvert = () => visionneuseOuverte() || ['dlg-choix', 'dlg-divers'].some((id) => !$(id).hidden);
+  const verifier = () => { if (courant && !ouvert()) { courant.classList.remove('ouvert'); courant = null; } };
+  const dans = (ms) => { clearTimeout(minuterie); minuterie = setTimeout(verifier, ms); };
+  for (const b of document.querySelectorAll('.navigation .bouton[id]')) {
+    if (!/^btn-(log|fdm|crew|flyops|fuel|gendec|wb|divers)$/.test(b.id)) continue;
+    b.classList.add('doc');
+    b.addEventListener('click', () => {
+      if (courant) courant.classList.remove('ouvert');
+      courant = null;
+      if (b.classList.contains('grise')) return;
+      courant = b; b.classList.add('ouvert'); dans(1500);
+    });
+  }
+  const o = new MutationObserver(() => { if (courant && !ouvert()) dans(200); });
+  o.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  for (const id of ['dlg-choix', 'dlg-divers']) o.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+}
+
 // ---------- Démarrage ----------
 async function demarrer() {
   carnet.migrerAdresseNas(); // v1.37 (F135) : adresse intégrée ; ancienne adresse effacée, clé et états gardés (avant tout)
@@ -2866,7 +2966,9 @@ async function demarrer() {
   });
   new ResizeObserver(ajusterPage).observe($('scene'));
   ajusterPage();
+  $('scene').addEventListener('pointerdown', finirGlisse, true); // P6
   installerBalayage();
+  installerEclat();
   installerCarburant();
   installerCarnet();
   notesUI.installerNotes({
@@ -2970,6 +3072,7 @@ async function demarrer() {
     // Son PDF d'origine est supprimé aussi (sauf s'il sert encore à une autre fiche).
     try { await stock.nettoyerLogs(); } catch (_) { /* rien à nettoyer */ }
   });
+  installerDocOuvert();
   $('btn-log').addEventListener('click', ouvrirLog);
   $('btn-fdm').addEventListener('click', ouvrirFdm);
   $('btn-flyops').addEventListener('click', ouvrirFlyops);

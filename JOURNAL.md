@@ -734,3 +734,20 @@ Corrections :
   mission. Un numéro tapé n'est plus recopié sur les jours suivants, ni par-dessus celui tapé sur une autre étape.
 - Champ `avion` (« M73 » à « M80 », jamais vide) : numéro affiché dans ce volet ; jamais l'indicatif.
 - Champs `config`, `psc`, `refuelling`, `avion` pour Weight & Balance ; anciennes fiches complétées après une synchro réussie, « maj » + 1 ms.
+
+## v1.48 — 27 décembre 2026
+Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47, sauf la couleur du Refuelling.
+- F148 : mêmes boutons dans toutes les fenêtres de saisie, même ordre, 48 px : Effacer (rouge clair), Annuler (orange clair), Valider (vert
+  plein). SLOT a maintenant « Effacer » comme les autres ; « Vider la case » et « CNL » restent.
+- F149 : Refuelling (ovale et texte) en bleu clair #1E9BE0, écran et PDF.
+- F150 : case à la largeur de ce qu'on y tape, centrée ; titre centré ; aide et « Valeur LOG » centrés dessous.
+- P1 : le modèle était affiché en image de 2481 px réduite par l'appareil, donc un peu floue à 100 %. Il est maintenant redessiné depuis
+  le modèle PDF aux pixels réels de l'écran, à tous les zooms ; l'image reste en secours le temps du dessin.
+- P2 : iPad et PC : fond gris doux, coins arrondis, ombre légère (sans flou : une ombre floutée ralentissait le défilement) ; fiche et
+  zone de notes à la même taille et à la même place. Téléphone : rien.
+- P3 : barre du haut : documents tous pareils (présent blanc, absent gris pointillé, ouvert bleu marine), 48 px, 16 px gras (15 avant) ;
+  flèches et menu carrés gris. Téléphone : mêmes tailles qu'avant. iPad portrait (deux rangées) : barre plus haute de 4 px.
+- P4 : case touchée éclairée 0,3 s dès le contact ; liseré bleu pointillé des cases vides à taper avant le vol (étape, PAX, FRET, mini
+  décollage) ; jamais imprimés.
+- P6 : la fiche glisse d'une étape à l'autre en 0,25 s (flèches, balayage) ; rien si « Réduire les animations » ou fiche zoomée.
+- Nouveau cache hors ligne.

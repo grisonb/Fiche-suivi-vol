@@ -407,7 +407,7 @@ export const DELTA = { x: 400, base: 546, taille: 15 }; // centré sur x = 400, 
 // Ovale du délestage prévu (v1.6) : l'ovale imprimé du modèle est effacé et redessiné 15 unités plus bas.
 // v1.47 (F144) : ovale du bas à droite (mesuré sur le modèle : trait de 1 pt) : plein refait = même ovale repassé en bleu, 2 pt,
 // et « REFUELLING » entre l'ovale et la ligne noire du bas de la fiche (y 616,67).
-export const OVALE_REFUELLING = { cx: 722.6, cy: 582, rx: 67.9, ry: 24, trait: 2, texte: 'REFUELLING', taille: 7, base: 615.6 };
+export const OVALE_REFUELLING = { cx: 722.6, cy: 582, rx: 67.9, ry: 24, trait: 2, texte: 'REFUELLING', taille: 7, base: 615.6, couleur: '#1e9be0' }; // v1.48 (F149) : bleu clair
 export const OVALE_DELESTAGE = { effacer: [322, 536, 156, 61], cx: 400, cy: 581.25, rx: 72.5, ry: 26.25, trait: 1 };
 
 // Triangle « Δ » dessiné (Helvetica n'a pas ce caractère) : contour épais = triangle extérieur moins triangle
@@ -485,7 +485,7 @@ export function formesFiche(f) {
     const p = PAX_BASE, m = p.marge;
     out.push({ type: 'rect', x: p.x0 - m, y: dy(p.y0 - m), l: p.x1 - p.x0 + 2 * m, h: p.y1 - p.y0 + 2 * m, remplissage: '#ffffff', cle: 'paxBaseMasque' });
   }
-  if (f && f.refuelling === true) { const r = OVALE_REFUELLING; out.push({ type: 'ellipse', cx: r.cx, cy: r.cy, rx: r.rx, ry: r.ry, trait: BLEU, epaisseur: r.trait, cle: 'refuelling' }); } // F144
+  if (f && f.refuelling === true) { const r = OVALE_REFUELLING; out.push({ type: 'ellipse', cx: r.cx, cy: r.cy, rx: r.rx, ry: r.ry, trait: r.couleur, epaisseur: r.trait, cle: 'refuelling' }); } // F144
   const d = f ? calculs(f).delta : null;
   if (d !== null) {
     const g = placementDelta(d);
@@ -623,7 +623,7 @@ export function textesFiche(f) {
   // F126, F141 : ovales recalculés (affichage et impression ; les valeurs du log restent gardées dans la fiche)
   pose('fuelLdg', valeurAffichee(f, 'fuelLdg'), 759, 510.7, 22, 'd', STYLE.prevu); // ovale du haut
   pose('fuelTO', valeurAffichee(f, 'fuelTO'), 756, 592, 22, 'd', STYLE.prevu); // ovale du bas
-  if (f.refuelling === true) { const r = OVALE_REFUELLING; pose('refuelling', r.texte, r.cx, r.base, r.taille, 'c'); } // v1.47 (F144)
+  if (f.refuelling === true) { const r = OVALE_REFUELLING; pose('refuelling', r.texte, r.cx, r.base, r.taille, 'c', { ...STYLE.bleu, couleur: r.couleur }); } // v1.47 (F144)
   // Mini décollage (v1.6 : rouge ; rempli par défaut depuis le log : « Min required » et destination)
   pose('miniKg', f.miniKg, 111, 518, 22, 'd', STYLE.prevuRouge);
   pose('miniCode', f.miniCode, 78, 597.4, 22, 'c', STYLE.prevuRouge);

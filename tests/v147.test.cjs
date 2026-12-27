@@ -68,7 +68,7 @@ const attendre = async (fn, ms = 15000) => { const fin = Date.now() + ms; while 
       await A.click('#calque-zones [data-cle="fuelTO"]'); await A.check('#fuel-refuelling'); await A.screenshot({ path: path.join(SORTIES, 'v147-fenetre.png') }); await A.click('#fuel-split-cancel-btn');
       verif('Coché puis Annuler : rien', [await ovale(A), (await lire(A))[0].refuelling], [null, false]);
       await saisirTO(A, () => A.check('#fuel-refuelling'));
-      verif('Coché : ovale bleu épais + texte', await ovale(A), ['#0b2a8a', true, 'REFUELLING', '700']);
+      verif('Coché : ovale bleu clair épais + texte', await ovale(A), ['#1e9be0', true, 'REFUELLING', '700']);
       verif('Carburants inchangés', carburants((await lire(A))[0]), avant);
       verif('Cette étape seulement', (await lire(A)).map((f) => f.refuelling), [true, false, false]);
       const place = await A.evaluate(() => { const t = document.querySelector('#calque-textes [data-cle="refuelling"]').getBBox(), y = +document.querySelector('#calque-textes [data-cle="refuelling"]').getAttribute('y'); return { centre: Math.round(t.x + t.width / 2), base: y }; });

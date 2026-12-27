@@ -95,7 +95,7 @@ const ZONES = { basCadre: [10, 400, 129, 24], basGauche: [10, 382.5, 5, 40], bas
   await controleEcran(A, 'iPad', 'v142-ipad.png');
   await ouvrir(A);
   verif('Fenêtre : heure de saisie de l’appareil', (await A.$$eval('#slot-histo span', (l) => l.map((x) => /^tapé à \d\d:\d\d( · actif)?$/.test(x.textContent)))), [true, true]);
-  verif('Fenêtre : « Effacer » remplacé par « Vider la case »', [await A.isVisible('#saisie-effacer'), await A.isVisible('#slot-vider')], [false, true]);
+  verif('Fenêtre : « Effacer » (v1.48, comme partout) et « Vider la case »', [await A.isVisible('#saisie-effacer'), await A.isVisible('#slot-vider')], [true, true]);
   await A.screenshot({ path: path.join(SORTIES, 'v142-ipad-fenetre.png') });
   await A.click('#slot-histo li:nth-child(2) button'); await A.waitForTimeout(150);
   verif('Ancien slot réactivé, sans doublon', [await caseSlot(A), await histo(A)], ['11|30', ['11h45', '11h30*']]);

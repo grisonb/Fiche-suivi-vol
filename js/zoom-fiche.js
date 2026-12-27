@@ -18,7 +18,6 @@ const $ = (id) => document.getElementById(id);
 const etendue = () => ETENDUE.e;
 export const ZOOM_MAX = 4;
 const BOUGE_PX = 10;
-const PX_IMAGE = 3; // px de l'image de fond par unité 827 (img/fond-fiche.png : 2481 px de large)
 const PIXELS_MAX = 12e6;
 
 let Z = 1; // zoom de la fiche
@@ -52,7 +51,8 @@ function appliquerLargeur() {
   if (p.style.width !== l) { p.style.width = l; ctx.apresRedimension(); }
   document.body.classList.toggle('fiche-zoomee', Z > 1.001);
   p.dataset.zoom = String(Math.round(Z * 100));
-  if (Z <= 1.001) { retirerTuile(); etatNormal(); } else planifierNet();
+  if (Z <= 1.001) etatNormal();
+  planifierNet(); // v1.48 (P1) : fond net aussi à 100 %
 }
 
 // v1.18 (F77) : garde-fou : dès que le zoom est à 100 % ou moins (quelle qu'en soit la cause), la fiche revient à son
@@ -243,7 +243,10 @@ function lancerElan(vx, vy) {
   elan = requestAnimationFrame(pas);
 }
 
-// ---------- Fond net à fort zoom (partie visible du modèle redessinée depuis modele.pdf) ----------
+// ---------- Fond net (modèle redessiné depuis modele.pdf aux pixels réels de l'écran) ----------
+// v1.48 (P1) : à TOUS les zooms, 100 % compris (avant : l'image img/fond-fiche.png, 2481 px, réduite par le navigateur,
+// donc un peu floue). À 100 % : le modèle entier, dessiné une fois et gardé d'une étape à l'autre ; zoomé : la partie
+// visible. 1 pixel du dessin = 1 pixel de l'écran, posé juste sur la grille de l'écran. L'image reste dessous en secours.
 function planifierNet(ms = 300) {
   clearTimeout(minuterieNet);
   minuterieNet = setTimeout(rendreNet, ms);
@@ -254,53 +257,72 @@ function retirerTuile() {
   if (tuile) URL.revokeObjectURL(tuile.url);
   tuile = null;
   const f = $('fiche');
-  if (f) delete f.dataset.net;
+  if (f) { delete f.dataset.net; f.classList.remove('net-entier'); }
 }
 const NS = 'http://www.w3.org/2000/svg';
-function poserTuile(cible, t) {
+// dy : morceau du modèle recopié plus haut ou plus bas (F33) ; la tuile est posée juste sur la grille des pixels de
+// l'écran (décalage de moins d'un demi-pixel).
+function poserTuile(t, dy = 0) {
+  const calage = (p) => (Math.round(p * t.dpr) / t.dpr - p) / t.k;
+  const cx = calage(t.gauche + t.x0 * t.k), cy = calage(t.haut + (t.y0 + dy) * t.k);
   const im = document.createElementNS(NS, 'image');
   im.setAttribute('class', 'fond-net');
   im.setAttribute('href', t.url);
-  im.setAttribute('x', t.x0); im.setAttribute('y', t.y0);
+  im.setAttribute('x', t.x0 + cx); im.setAttribute('y', t.y0 + cy);
   im.setAttribute('width', t.x1 - t.x0); im.setAttribute('height', t.y1 - t.y0);
   im.setAttribute('preserveAspectRatio', 'none');
   return im;
 }
 // F84 : thème changé : la partie nette est redessinée dans les nouvelles couleurs.
-export function rafraichirNet() { retirerTuile(); if (Z > 1.001) planifierNet(50); }
+export function rafraichirNet() { retirerTuile(); planifierNet(50); }
 // Après chaque nouveau dessin de la fiche : la tuile est remise dans les morceaux du modèle recopiés (F33, F76).
 export function apresDessin() {
-  if (!tuile) return;
-  document.querySelectorAll('#calque-formes svg.decalage').forEach((v) => { if (!v.querySelector('.fond-net')) v.appendChild(poserTuile(v, tuile)); });
+  if (!tuile) { planifierNet(); return; }
+  document.querySelectorAll('#calque-formes svg.decalage').forEach((v) => { if (!v.querySelector('.fond-net')) v.appendChild(poserTuile(tuile, v.y.baseVal.value - v.viewBox.baseVal.y)); });
 }
 async function rendreNet() {
-  if (Z <= 1.001 || !ctx.rendreFond || geste || elan) return;
+  if (!ctx.rendreFond || geste || elan) return;
   const f = $('fiche');
   const r = f.getBoundingClientRect();
-  const k = r.width / (827 + 2 * etendue()); // px CSS par unité (v1.22, F96 : page élargie)
-  const e = k * Math.min(window.devicePixelRatio || 1, 2); // px de la tuile par unité
-  if (e <= PX_IMAGE * 1.1) { retirerTuile(); return; }
-  const sc = scene().getBoundingClientRect();
-  const marge = 0.15;
-  const g = etendue(); // le modèle commence g unités après le bord gauche de la page
-  const x0 = Math.max(0, (sc.left - r.left) / k - g - (sc.width * marge) / k);
-  const y0 = Math.max(0, (sc.top - r.top) / k - (sc.height * marge) / k);
-  const x1 = Math.min(827, (sc.right - r.left) / k - g + (sc.width * marge) / k);
-  const y1 = Math.min(630, (sc.bottom - r.top) / k + (sc.height * marge) / k);
+  if (!r.width) return; // fiche cachée (Récapitulatif, aucune fiche)
+  const g = etendue(); // le modèle commence g unités après le bord gauche de la page (v1.22, F96 : page élargie)
+  const k = r.width / (827 + 2 * g); // px CSS par unité
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const e = k * dpr; // px de la tuile par unité = px réels de l'écran
+  let x0 = 0, y0 = 0, x1 = 827, y1 = 630;
+  if (Z > 1.001) {
+    const sc = scene().getBoundingClientRect();
+    const marge = 0.15;
+    x0 = Math.max(0, (sc.left - r.left) / k - g - (sc.width * marge) / k);
+    y0 = Math.max(0, (sc.top - r.top) / k - (sc.height * marge) / k);
+    x1 = Math.min(827, (sc.right - r.left) / k - g + (sc.width * marge) / k);
+    y1 = Math.min(630, (sc.bottom - r.top) / k + (sc.height * marge) / k);
+  }
   if (x1 <= x0 || y1 <= y0) return;
   let ee = e;
   if ((x1 - x0) * (y1 - y0) * ee * ee > PIXELS_MAX) ee = Math.sqrt(PIXELS_MAX / ((x1 - x0) * (y1 - y0)));
+  // nombre entier de pixels, sans déformer
+  x0 = Math.floor(x0 * ee) / ee; y0 = Math.floor(y0 * ee) / ee;
+  x1 = x0 + Math.round((x1 - x0) * ee) / ee; y1 = y0 + Math.round((y1 - y0) * ee) / ee;
+  const cle = [x0, y0, x1, y1, ee].map((v) => v.toFixed(3)).join(' ');
+  if (tuile && tuile.cle === cle) return; // déjà dessiné
   const j = ++jetonTuile;
   let url = null;
   try { url = await ctx.rendreFond(x0, y0, x1, y1, ee); } catch (_) { url = null; }
   if (!url) return;
-  if (j !== jetonTuile || Z <= 1.001) { URL.revokeObjectURL(url); return; }
+  const image = new Image(); // décodée avant d'être posée, et gardée : jamais d'éclair blanc en changeant d'étape
+  image.src = url;
+  try { await image.decode(); } catch (_) { /* posée quand même */ }
+  if (j !== jetonTuile) { URL.revokeObjectURL(url); return; }
   document.querySelectorAll('.fond-net').forEach((x) => x.remove());
   if (tuile) URL.revokeObjectURL(tuile.url);
-  tuile = { url, x0, y0, x1, y1 };
-  const fond = f.querySelector(':scope > image');
-  fond.after(poserTuile(f, tuile));
+  tuile = { url, image, cle, x0, y0, x1, y1, k, dpr, gauche: r.left + g * k, haut: r.top };
+  const t = poserTuile(tuile);
+  const coins = f.querySelector(':scope > image').getAttribute('clip-path');
+  if (coins) t.setAttribute('clip-path', coins); // v1.48 (P2) : coins arrondis
+  f.querySelector(':scope > image').after(t);
   apresDessin();
+  f.classList.toggle('net-entier', x0 === 0 && y0 === 0 && x1 > 826.4 && y1 > 629.4);
   f.dataset.net = String(Math.round(ee * 100) / 100);
 }
 

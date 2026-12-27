@@ -71,7 +71,14 @@
   </div>
   <main id="scene" class="scene">
     <div id="page" class="page">
+      <!-- v1.48 (P2) : ombre de la feuille (iPad et PC), derrière la fiche -->
+      <div id="ombre-fiche" class="ombre-feuille" aria-hidden="true"></div>
+      <div id="ombre-notes" class="ombre-feuille" aria-hidden="true"></div>
       <svg id="fiche" class="fiche" viewBox="0 0 827 1169.6" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <clipPath id="coins-fiche"><path id="coins-fiche-d"/></clipPath>
+          <clipPath id="coins-notes"><path id="coins-notes-d"/></clipPath>
+        </defs>
         <rect id="fond-page" x="0" y="0" width="827" height="1169.6" fill="#ffffff"/>
         <rect id="fond-notes" x="0" y="629.8" width="827" height="539.8" fill="#ffffff"/>
         <image href="img/fond-fiche.png" x="0" y="0" width="827" height="630"/>
@@ -83,6 +90,8 @@
         <g id="calque-manquants"></g>
         <g id="calque-textes"></g>
         <g id="calque-zones"></g>
+        <!-- v1.48 (P4) : case touchée éclairée (écran seulement) -->
+        <g id="calque-eclat"></g>
         <g id="calque-notes"></g>
         <g id="calque-outils"></g>
       </svg>
@@ -139,10 +148,10 @@
       <p id="saisie-erreur" class="erreur" hidden></p>
       <p id="saisie-log" class="rappel-log" hidden><span class="rappel-texte"></span><button type="button" class="bouton">Valeur LOG</button></p>
       <p id="saisie-fdm" class="rappel-log" hidden><span class="rappel-texte"></span><button type="button" class="bouton">Valeur FDM</button></p>
-      <div class="boutons">
-        <button type="button" id="saisie-effacer" class="bouton">Effacer</button>
-        <button type="button" id="saisie-annuler" class="bouton bouton-fermer">Annuler</button>
-        <button type="submit" id="saisie-valider" class="bouton principal">Valider</button>
+      <div class="boutons boutons-saisie">
+        <button type="button" id="saisie-effacer" class="bouton b-effacer">Effacer</button>
+        <button type="button" id="saisie-annuler" class="bouton b-annuler">Annuler</button>
+        <button type="submit" id="saisie-valider" class="bouton b-valider">Valider</button>
       </div>
       <!-- v1.41 (F139) : case SLOT : CNL, vider, historique -->
       <div id="saisie-slot" class="saisie-slot" hidden>
@@ -162,8 +171,7 @@
   <div id="fuel-split-modal" class="fuel-split-modal" hidden>
     <div class="fuel-split-modal-content">
       <button id="fuel-split-close-btn" class="fuel-split-close-btn bouton-fermer" type="button" title="Fermer" aria-label="Fermer">&times;</button>
-      <h3>Saisie carburant</h3>
-      <p id="fuel-split-libelle" class="fuel-split-libelle"></p>
+      <h3 id="fuel-split-libelle">Saisie carburant</h3>
       <div class="fuel-split-tanks-row">
         <label class="fuel-split-field">
           <span>G</span>
@@ -178,12 +186,13 @@
         <span>TOTAL</span>
         <input type="text" id="fuel-split-total" inputmode="numeric" autocomplete="off">
       </label>
+      <p class="aide">En kg : TOTAL, ou G et D.</p>
       <label id="fuel-split-refuelling" class="fuel-split-refuelling" hidden><input type="checkbox" id="fuel-refuelling"> Refuelling (plein refait)</label>
       <p id="fuel-split-log" class="rappel-log" hidden><span class="rappel-texte"></span><button type="button" class="bouton">Valeur LOG</button></p>
-      <div class="fuel-split-actions">
-        <button type="button" id="fuel-split-clear-btn">Effacer</button>
-        <button type="button" id="fuel-split-cancel-btn">Annuler</button>
-        <button type="button" id="fuel-split-validate-btn">Valider</button>
+      <div class="fuel-split-actions boutons-saisie">
+        <button type="button" id="fuel-split-clear-btn" class="bouton b-effacer">Effacer</button>
+        <button type="button" id="fuel-split-cancel-btn" class="bouton b-annuler">Annuler</button>
+        <button type="button" id="fuel-split-validate-btn" class="bouton b-valider">Valider</button>
       </div>
     </div>
   </div>

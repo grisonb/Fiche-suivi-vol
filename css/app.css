@@ -214,7 +214,7 @@ body {
 .fuel-split-modal-content h3 {
   margin: 0 34px 8px; text-align: center; color: #005a9c; font-size: 18px; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase;
 }
-.fuel-split-libelle { margin: -4px 0 8px; text-align: center; font-size: 13px; color: #5b6378; }
+
 .fuel-split-close-btn {
   position: absolute; top: 8px; right: 9px; width: 32px; height: 32px; border: 1px solid #d6dde8; border-radius: 999px;
   background: #ffffff; color: #6b7280; font-size: 24px; font-weight: 900; line-height: 1; cursor: pointer; box-shadow: 0 2px 7px rgba(0,0,0,0.12);
@@ -235,16 +235,11 @@ body {
 .fuel-split-total-field span { color: #005a9c; margin-bottom: 1px; }
 .fuel-split-total-field input { height: 46px; border-color: #b8d7ee; font-size: 25px; }
 .fuel-split-total-field input:focus { border-color: #e3001b; box-shadow: 0 0 0 3px rgba(227, 0, 27, 0.14), inset 0 1px 3px rgba(0,0,0,0.08); }
-.fuel-split-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
-.fuel-split-actions button { min-width: 0; height: 38px; border: none; border-radius: 12px; font-size: 13px; font-weight: 900; cursor: pointer; box-shadow: 0 3px 8px rgba(0,0,0,0.16); }
 .fuel-split-refuelling { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 40px; margin-top: 8px; font-size: 16px; font-weight: 700; color: #0b2a8a; cursor: pointer; }
 .fuel-split-refuelling[hidden] { display: none; }
 .fuel-split-refuelling input { width: 24px; height: 24px; margin: 0; accent-color: #0b2a8a; }
 body.sombre .fuel-split-refuelling { color: #c9d6ff; }
 body.sombre #carnet-config { background: #11131a; color: #e3e6ee; }
-#fuel-split-clear-btn { background: #ffffff; color: #e3001b; border: 2px solid #e3001b; }
-#fuel-split-cancel-btn { background: #eef2f7; color: #374151; border: 2px solid #d1d8e0; }
-#fuel-split-validate-btn { background: #28a745; color: #ffffff; }
 
 .fuel-split-modal button, .fuel-split-modal input { font-family: inherit; }
 
@@ -292,7 +287,6 @@ body.visionneuse-ouverte { overflow: hidden; }
 /* ---------- v1.7 ---------- */
 /* F25 : boutons de la barre en couleurs douces (fond clair, texte et bord colorés) ; flèches et menu neutres. */
 .navigation .bouton-import { color: #16803d; border-color: #16803d; background: #dcf5e4; }
-.navigation .bouton-log { color: #0b2a8a; border-color: #0b2a8a; background: #dee8ff; }
 .navigation .bouton-carnet { color: #5b0a91; border-color: #5b0a91; background: #f0e4fa; }
 .navigation .corbeille { color: #e00000; border-color: #e00000; background: #ffe8e8; }
 /* Désactivé (LOG sans PDF, Carnet sans fiche) : même bouton, couleurs éteintes et pâli. */
@@ -362,7 +356,6 @@ body.sombre .connecte-nas { color: #7fdc9b; }
 
 /* ---------- v1.10 ---------- */
 /* F37 : bouton « FDM » : bleu canard doux (ni le vert d'Import, ni le bleu de LOG, ni le violet du Carnet, ni le rouge). */
-.navigation .bouton-fdm { color: #00707a; border-color: #00707a; background: #d9f2f1; }
 /* F35, F39 : corbeille à trois choix, sans texte. */
 .dialogue-corbeille { width: min(420px, 92vw); }
 .boutons-corbeille { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
@@ -383,8 +376,7 @@ body.sombre .connecte-nas { color: #7fdc9b; }
   .visionneuse-barre .vis-fermer { font-size: 16px; min-width: 0; min-height: 44px; padding: 6px 14px; }
 }
 /* F42 : boutons « FLYOPS » (framboise douce) et « FUEL » (moutarde douce), distincts des autres. */
-.navigation .bouton-flyops { color: #a3216b; border-color: #a3216b; background: #fbe6f1; }
-.navigation .bouton-fuel, .bouton.bouton-fuel { color: #7a5f00; border-color: #9c7a00; background: #fff4c2; }
+.bouton.bouton-fuel:not(.doc) { color: #7a5f00; border-color: #9c7a00; background: #fff4c2; }
 .bouton.bouton-fuel:disabled { opacity: .45; }
 #choix-texte:empty { display: none; }
 /* F42 (solution B) : téléphone en portrait : « Import. » et « Carnet » (libellés courts) pour garder la barre sur 2 lignes. */
@@ -394,9 +386,6 @@ body.sombre .connecte-nas { color: #7fdc9b; }
 /* Barre (maquette v3) : version, voyant, ‹ Étape N / M ›, LOG, FDM, CREW, FLYOPS, FUEL, GENDEC, DIVERS, corbeille, ☰.
    iPad paysage : une ligne. iPad portrait et téléphone (≤ 960 px) : 2 lignes. Ligne 1 : version, voyant, ‹ Étape ›
    à gauche, corbeille et ☰ tout à droite. Ligne 2 : les 7 boutons de documents, qui se partagent la largeur. */
-.navigation .bouton-crew { color: #16803d; border-color: #16803d; background: #dcf5e4; }
-.navigation .bouton-gendec { color: #be5000; border-color: #be5000; background: #ffead6; }
-.navigation .bouton-divers { color: #5a606e; border-color: #5a606e; background: #eaecf1; }
 @media (max-width: 960px) {
   .navigation { flex-wrap: wrap; column-gap: 5px; row-gap: 6px; }
   .navigation > .version { order: 1; }
@@ -559,7 +548,6 @@ body.ecriture-note #navigation, body.ecriture-note #etapes-bas { display: none !
   .barre-note .bouton { padding: 6px 8px; font-size: 14px; }
 }
 /* F66 : bouton W&B (violet doux), à droite de GENDEC ; 8 boutons de documents sur la 2e rangée (iPad portrait, téléphone). */
-.navigation .bouton-wb { color: #5b35b5; border-color: #5b35b5; background: #ece6ff; }
 @media (max-width: 960px) {
   .navigation > #btn-wb { order: 17; }
   .navigation > #btn-divers { order: 18; }
@@ -660,14 +648,8 @@ body.sombre .bouton.principal { background: #2f5be0; border-color: #2f5be0; colo
 body.sombre .bouton.danger { color: #ff7b7b; }
 body.sombre .dialogue .bouton.danger { background: #b3261e; border-color: #b3261e; color: #fff; }
 /* boutons colorés : fond sombre, bord et texte de leur couleur (éclaircie) */
-body.sombre .navigation .bouton-log { color: #9fb6ff; border-color: #5d78d6; background: #1a2140; }
-body.sombre .navigation .bouton-fdm { color: #6fd6cf; border-color: #2a9d95; background: #10292a; }
-body.sombre .navigation .bouton-crew, body.sombre .navigation .bouton-import { color: #7fdc9b; border-color: #2f9b55; background: #12271a; }
-body.sombre .navigation .bouton-flyops { color: #f28cc2; border-color: #c2408a; background: #2c1424; }
-body.sombre .navigation .bouton-fuel, body.sombre .bouton.bouton-fuel { color: #f0d36a; border-color: #b39320; background: #2a2510; }
-body.sombre .navigation .bouton-gendec { color: #ffad6b; border-color: #c9661a; background: #2c1c10; }
-body.sombre .navigation .bouton-wb { color: #c2adff; border-color: #7d5fd6; background: #1f1836; }
-body.sombre .navigation .bouton-divers { color: #c3c8d4; border-color: #6b7180; background: #1e2128; }
+body.sombre .navigation .bouton-import { color: #7fdc9b; border-color: #2f9b55; background: #12271a; }
+body.sombre .bouton.bouton-fuel:not(.doc) { color: #f0d36a; border-color: #b39320; background: #2a2510; }
 body.sombre .navigation .bouton-carnet { color: #d6a8ff; border-color: #8a4fc4; background: #241634; }
 body.sombre .navigation .corbeille, body.sombre .bouton-fermer, body.sombre .bouton.bouton-fermer, body.sombre .fuel-split-close-btn.bouton-fermer,
 body.sombre .bouton.bouton-fiche { color: #ff7b7b; border-color: #c43a3a; background: #2e1515; }
@@ -711,8 +693,6 @@ body.sombre .fuel-split-field, body.sombre .fuel-split-total-field { color: #c9d
 body.sombre .fuel-split-field input, body.sombre .fuel-split-total-field input { background: #11131a; color: #e3e6ee; border-color: #444b5c; }
 body.sombre .fuel-split-total-field { background: #18213a; border-color: #5d78d6; }
 body.sombre .fuel-split-total-field span, body.sombre .fuel-split-titre { color: #9fc7ff; }
-body.sombre #fuel-split-clear-btn { background: #2e1515; color: #ff7b7b; border-color: #c43a3a; }
-body.sombre #fuel-split-cancel-btn { background: #262a35; color: #e3e6ee; border-color: #444b5c; }
 body.sombre .fuel-split-close-btn { background: #262a35; color: #c3c8d4; border-color: #444b5c; }
 /* barre des notes, éditeur, poignée */
 body.sombre .barre-note { background: #1c1f27; border-top-color: #3a404e; }
@@ -1132,3 +1112,73 @@ body.sombre .saisie-slot { border-top-color: #444b5c; }
 body.sombre .slot-histo button { background: #11131a; border-color: #444b5c; color: #c4c9d4; }
 body.sombre .slot-histo button.actif { background: #2c1416; border-color: var(--rouge); }
 body.sombre .bouton.slot-cnl { color: var(--rouge); border-color: var(--rouge); }
+
+/* ---------- v1.48 ---------- */
+/* F148 : mêmes boutons dans toutes les fenêtres de saisie : Effacer (rouge), Annuler (orange), Valider (vert plein) */
+.boutons-saisie { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+.boutons-saisie .bouton { min-width: 0; height: 48px; min-height: 48px; padding: 0 6px; border: 2px solid; border-radius: 12px; font-size: 16px; font-weight: 700; box-shadow: none; }
+.bouton.b-effacer { color: #a31515; background: #fdeaea; border-color: #d92d2d; }
+.bouton.b-annuler { color: #9a4a00; background: #fff1de; border-color: #f08a00; }
+.bouton.b-valider { color: #fff; background: #28a745; border-color: #28a745; }
+body.sombre .bouton.b-effacer { color: #ff8a8a; background: #2e1515; border-color: #d64545; }
+body.sombre .bouton.b-annuler { color: #ffb066; background: #2c1c0e; border-color: #d97a1c; }
+body.sombre .bouton.b-valider { color: #fff; background: #23913d; border-color: #23913d; }
+/* F150 : même modèle partout : titre centré, case à la largeur de ce qu'on tape, aide dessous, « Valeur LOG » centré */
+#form-saisie h2, .fuel-split-modal-content h3 { text-align: center; font-size: 20px; font-weight: 700; line-height: 1.25; color: var(--bleu); letter-spacing: 0; text-transform: none; }
+.fuel-split-modal-content h3 { margin: 4px 34px 12px; }
+#form-saisie .ligne-saisie { justify-content: center; }
+#form-saisie .saisie { flex: 0 1 auto; width: 150px; padding-left: 6px; padding-right: 6px; text-align: center; }
+#form-saisie .saisie.t-nombre, #form-saisie .saisie.t-dixieme { width: 116px; }
+#form-saisie .saisie.t-fdm { width: 180px; }
+#form-saisie .saisie.t-date { width: 210px; }
+#form-saisie .saisie.t-fret { width: 250px; }
+#form-saisie .aide, .fuel-split-modal .aide { text-align: center; margin: 8px 0 0 !important; }
+.fuel-split-modal .aide { margin: 0 !important; font-size: 14px; }
+#form-saisie .erreur { text-align: center; margin: 8px 0 0; }
+#form-saisie .rappel-log, .fuel-split-modal .rappel-log { flex-direction: column; justify-content: center; gap: 6px; margin-top: 10px; }
+#form-saisie .rappel-log .bouton, .fuel-split-modal .rappel-log .bouton { min-height: 40px; }
+#form-saisie #slot-histo-vide { text-align: left; }
+.fuel-split-tanks-row { grid-template-columns: 116px 116px; justify-content: center; gap: 20px; }
+.fuel-split-total-field { width: 176px; }
+.fuel-split-total-field input { width: 130px; margin: 0 auto; }
+.fuel-split-modal-content { max-height: calc(var(--vv-hauteur, 100dvh) - 16px); }
+
+/* P2 : feuille posée sur un fond gris doux (iPad et PC) ; téléphone inchangé */
+body:not(.telephone):not(.sombre):not(.en-recap) .scene { background: #dfe5ec; }
+body:not(.telephone) .page { background: transparent; box-shadow: none; isolation: isolate; }
+.ombre-feuille { display: none; }
+/* ombre en fins contours, SANS flou : une ombre floutée de cette taille ralentissait chaque dessin (défilement, glissement) */
+body:not(.telephone) .ombre-feuille { display: block; position: absolute; z-index: -1; box-shadow: 0 0 0 1px rgba(20, 40, 75, .11), 0 1px 0 3px rgba(20, 40, 75, .055), 0 2px 0 5px rgba(20, 40, 75, .03); }
+body.sombre:not(.telephone) .ombre-feuille { box-shadow: 0 0 0 1px rgba(255, 255, 255, .07), 0 1px 0 3px rgba(0, 0, 0, .35), 0 2px 0 5px rgba(0, 0, 0, .2); }
+#ombre-fiche, .page-sortante .ombre-feuille:first-child { border-radius: 14px 14px 0 0; }
+#ombre-notes, .page-sortante .ombre-feuille:nth-child(2) { border-radius: 0 0 14px 14px; }
+
+/* P3 : barre du haut : documents tous pareils (présent : blanc ; absent : gris pointillé ; ouvert : bleu marine) */
+.navigation .bouton.doc { color: #0b2a8a; background: #fff; border: 1.5px solid #9fb0cc; border-radius: 12px; font-weight: 700; }
+.navigation .bouton.doc:disabled, .navigation .bouton.doc.grise { color: #7d8596; background: #eceef2; border: 1.5px dashed #b3bac8; filter: none; opacity: 1; }
+.navigation .bouton.doc.ouvert { color: #fff; background: #0b2a8a; border: 1.5px solid #0b2a8a; }
+.navigation .bouton.fleche, .navigation #btn-menu { color: #0b2a8a; background: #e3e7ee; border-color: #cbd2de; border-radius: 12px; }
+.navigation .corbeille, .navigation .annuler-fiche { border-radius: 12px; }
+body.sombre .navigation .bouton.doc { color: #c9d6ff; background: #1c1f27; border-color: #5a6785; }
+body.sombre .navigation .bouton.doc:disabled, body.sombre .navigation .bouton.doc.grise { color: #7d8596; background: #171a21; border-color: #444b5c; }
+body.sombre .navigation .bouton.doc.ouvert { color: #fff; background: #2f5be0; border-color: #2f5be0; }
+body.sombre .navigation .bouton.fleche, body.sombre .navigation #btn-menu { color: #c9d6ff; background: #262a35; border-color: #444b5c; }
+@media (min-width: 621px) { /* téléphone : tailles inchangées */
+  .navigation { padding-top: 4px; padding-bottom: 4px; } /* boutons plus hauts, barre de la même hauteur */
+  .avec-barre-etat .navigation { padding-top: 0; padding-bottom: 1px; }
+  .navigation .bouton.doc { height: 48px; min-height: 48px; font-size: 16px; }
+  .navigation .bouton.fleche, .navigation .icone-bouton { width: 48px; height: 48px; min-height: 48px; }
+}
+
+/* P4 : case touchée éclairée 0,3 s ; liseré des cases à taper avant le vol (écran seulement) */
+.fiche .zone:active, body.sombre .fiche .zone:active { fill: transparent; }
+.fiche .eclat { pointer-events: none; vector-effect: non-scaling-stroke; }
+.fiche .eclat.halo { fill: none; stroke: rgba(30, 110, 235, .28); stroke-width: 12; }
+.fiche .eclat.contour { fill: rgba(60, 140, 255, .22); stroke: #1e6eeb; stroke-width: 2.5; }
+.fiche .a-taper { fill: none; stroke: #4b7fe0; stroke-opacity: .75; stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+body.sombre .fiche .a-taper { stroke: #7fa0ff; }
+
+/* P6 : ancienne fiche pendant le glissement (copie, retirée au bout de 0,25 s) */
+.page-sortante { position: absolute; margin: 0; max-width: none; pointer-events: none; z-index: 1; }
+/* fond net du modèle entier en place : l'image de secours, dessous, n'est plus dessinée (moins de travail) */
+.net-entier image:not(.fond-net) { visibility: hidden; }

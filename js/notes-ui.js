@@ -130,6 +130,27 @@ export function apresTheme() {
   if (ctx) rendreNotes();
 }
 
+// v1.48 (P2) : iPad et PC : fiche posée sur le fond gris : coins arrondis (14 px) et ombre légère. Le modèle et la zone
+// des notes gardent leur taille et leur place ; téléphone : rien (fiche bord à bord).
+const RAYON_FEUILLE = 14;
+let feuilleFaite = '';
+function majFeuille(f, k, e, h) {
+  const tel = document.body.classList.contains('telephone');
+  const cle = [tel, k.toFixed(3), e, h].join(' ');
+  if (cle === feuilleFaite) return;
+  feuilleFaite = cle;
+  const fiche = [$('fond-page'), ...f.querySelectorAll(':scope > image')], notes = $('fond-notes');
+  if (tel) { for (const x of [...fiche, notes]) x.removeAttribute('clip-path'); return; }
+  const r = +(RAYON_FEUILLE / k).toFixed(2), L = 827 + e;
+  $('coins-fiche-d').setAttribute('d', `M0 ${h - r}V${r}A${r} ${r} 0 0 1 ${r} 0H${827 - r}A${r} ${r} 0 0 1 827 ${r}V${h - r}Z`);
+  $('coins-notes-d').setAttribute('d', `M${-e} 600H${L}V${h - r}A${r} ${r} 0 0 1 ${L - r} ${h}H${r - e}A${r} ${r} 0 0 1 ${-e} ${h - r}Z`);
+  for (const x of fiche) x.setAttribute('clip-path', 'url(#coins-fiche)');
+  notes.setAttribute('clip-path', 'url(#coins-notes)');
+  const l = 827 + 2 * e, pc = (v, t) => `${((100 * v) / t).toFixed(4)}%`;
+  Object.assign($('ombre-fiche').style, { left: pc(e, l), width: pc(827, l), top: '0', height: pc(629.8, h) });
+  Object.assign($('ombre-notes').style, { left: '0', width: '100%', top: pc(629.8, h), height: pc(h - 629.8, h) });
+}
+
 export function majHauteurPage() {
   const f = svg();
   if (!f) return;
@@ -156,6 +177,7 @@ export function majHauteurPage() {
     if (tb) { tb.setAttribute('x', -e); tb.setAttribute('width', 827 + 2 * e); }
     document.body.classList.toggle('notes-etendues', e > 0);
   }
+  majFeuille(f, k, e, h);
 }
 
 // Poignée (HTML, au-dessus de l'éditeur) : réutilisée pendant un geste (le doigt garde sa cible). F52 : une seule,
