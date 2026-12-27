@@ -786,3 +786,15 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
   l'appareil, 6 px au moins ; avant : 24 px au moins, plus 4 px). La fiche gagne cette hauteur. Navigateur sur PC : inchangé.
 - F156 : barre du haut : « 1 / 4 » au lieu de « Étape 1 / 4 » ; flèches et boutons à la même place.
 - PDF identique à la v1.51. Nouveau cache hors ligne.
+
+## v1.53 — 27 décembre 2026
+- F155 : Weight & Balance dans la Fiche (js/wb.js) : bouton « W&B » jaune sur bleu, à droite de la corbeille ; panneau plein écran qui reçoit
+  toutes les étapes de la même FDM (messages, format version 1) et s'ouvre sur l'étape affichée ; « < Fiche » ramène à la même étape.
+  Créé au premier toucher, masqué ensuite ; retiré de la mémoire avant un PDF de plus de 8 Mo. Il faut Weight & Balance 1.45 ou plus.
+  Mission archivée ouverte en lecture seule : bouton absent.
+- Hors ligne : avec du réseau, la Fiche installe et met à jour elle-même la copie hors ligne de Weight & Balance, sans l'ouvrir. État dans le
+  menu ☰ : « Centrage : prêt hors ligne (v…) » ou « Centrage : pas prêt, ouvrir une fois avec du réseau ».
+- F156 : le bouton du PDF devient « W&B PDF ». iPad paysage : les boutons de documents se partagent la largeur (☰ toujours à l'écran).
+- F157 : barre du haut pleine et collée en haut de l'écran, comme Weight & Balance. Elle n'avait pas de fond à elle : iPadOS 26 pose alors sa
+  bande floue près de la barre d'état, et la v1.52 y avait remonté les boutons. Même hauteur. À vérifier sur iPad.
+- PDF identique à la v1.52. Nouveau cache hors ligne.

@@ -18,6 +18,7 @@ import { memeVol, changementsLog, texteChangement, appliquerLog, defautsMini, va
 import { ouvrirVisionneuse, installerVisionneuse, fermerVisionneuse, estOuverte as visionneuseOuverte } from './visionneuse.js';
 import { typePdf, lireFdm, idFdm, valeursFdm, conflitsFdm, appliquerFdm, equipageLu, completerEquipage, poserEquipages } from './fdm.js';
 import { installerRetour } from './retour.js';
+import * as wb from './wb.js';
 import * as zoomFiche from './zoom-fiche.js';
 import * as sombre from './sombre.js';
 import * as archives from './archives.js';
@@ -499,6 +500,7 @@ function afficher() {
   $('btn-crew').disabled = !pageVolDe('crew', f);
   $('btn-gendec').disabled = !pageVolDe('gendec', f);
   $('btn-wb').disabled = !wbDe(f);
+  $('btn-centrage').disabled = !f;
   $('btn-divers').disabled = !diversDe(f).length;
 
   const gt = $('calque-textes');
@@ -566,6 +568,8 @@ function afficher() {
 // F26 (v1.8) : toute l'appli sous la barre d'état (heure, batterie) et sa bande floue d'iPadOS 26.
 // Marge du haut = zone de la barre d'état (env(safe-area-inset-top), mesurée par une sonde), rien de plus.
 // Ailleurs (PC, navigateur, Android sans encoche) : aucune marge ajoutée.
+// v1.53 (F157) : cette marge est DANS la barre, opaque et collée en haut (comme Weight & Balance) : sans barre pleine tout en
+// haut, iPadOS 26 pose sa bande floue sur ce qui touche la barre d'état.
 // v1.52 (F154) : même règle que Weight & Balance (max(6 px, zone annoncée)) : la barre est juste sous la barre d'état. Le
 // plancher de 24 px et les 4 px ajoutés laissaient un vide quand iPadOS place déjà l'appli sous sa barre d'état (il annonce 0).
 const MARGE_MIN = 6;
@@ -678,6 +682,7 @@ function majVue() {
 // Menu (☰) : Importer des logs, PDF à imprimer, Nouvelle journée, Réglages. Se ferme après un choix ou à côté.
 function ouvrirMenu(ouvert) {
   $('menu').hidden = !ouvert;
+  if (ouvert) wb.versionHorsLigne().then((v) => { $('etat-centrage').textContent = wb.texteHorsLigne(v); $('etat-centrage').classList.toggle('pret', !!v); });
   $('btn-menu').setAttribute('aria-expanded', ouvert ? 'true' : 'false');
 }
 function installerMenu() {
@@ -1057,7 +1062,7 @@ function allerEtapeEnCours() {
   if (i >= 0) index = i;
   else { index = fiches.length - 1; recap = true; }
 }
-const fenetreOuverte = () => ['dlg-archives', 'dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-envoi-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => $(id) && !$(id).hidden);
+const fenetreOuverte = () => ['panneau-wb', 'dlg-archives', 'dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-envoi-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => $(id) && !$(id).hidden);
 
 function allerA(i) {
   if (i < 0 || i >= fiches.length) return;
@@ -2078,6 +2083,28 @@ async function departagerFuels(f, cote) {
   for (const u of cands) if (u.id !== v) await supprimerDoc(u);
 }
 // Visionneuse sans « Actualiser Fiche » (rien n'est reporté de ces documents).
+async function voirPdf(octets, titre, options) {
+  wb.libererMemoire(octets.length); // v1.53 (F155)
+  return ouvrirVisionneuse(await pdfjs(), octets, titre, options);
+}
+// v1.53 (F155) : Weight & Balance avec toutes les étapes de la même FDM, dans l'ordre, telles qu'envoyées à la synchro.
+async function ouvrirCentrage() {
+  await notesUI.fermerEditeur();
+  const f = ficheCourante(), numero = (x) => String((x && x.fdm) || '').trim();
+  if (!numero(f)) { message('Pas de FDM pour cette étape', 'alerte', 5000); return; }
+  etapeCentrage = f.id;
+  // Relues dans le magasin : exactement ce que la synchro envoie
+  const envoi = await Promise.all(fiches.filter((x) => numero(x) === numero(f)).map(async (x) => (await stock.lireFiche(x.id).catch(() => null)) || x));
+  await wb.ouvrirPanneau({ fdm: numero(f), ouvrirId: recap ? null : f.id, fiches: envoi });
+}
+let etapeCentrage = '';
+// Au retour : même étape, même si la synchro a ajouté ou retiré des fiches pendant ce temps.
+function retourCentrage(erreur) {
+  const i = fiches.findIndex((x) => x.id === etapeCentrage);
+  if (i >= 0 && i !== index) { index = i; afficher(); }
+  window.scrollTo(0, 0);
+  if (erreur) message(`Weight & Balance : ${erreur}`, 'erreur', 10000);
+}
 async function ouvrirDocument(d, titre) {
   await notesUI.fermerEditeur();
   let enreg = null;
@@ -2086,7 +2113,7 @@ async function ouvrirDocument(d, titre) {
   const octets = new Uint8Array(enreg.octets);
   const nom = nomPdf(enreg, d.nom || `${titre}.pdf`);
   try {
-    await ouvrirVisionneuse(await pdfjs(), octets, titre, { partager: () => partagerOrigine(octets, nom) });
+    await voirPdf(octets, titre, { partager: () => partagerOrigine(octets, nom) });
   } catch (e) {
     message(`Affichage impossible : ${e && e.message ? e.message : e}`, 'erreur');
   }
@@ -2354,7 +2381,7 @@ async function ouvrirLog() {
   const octets = new Uint8Array(enreg.octets);
   const nom = nomPdf(enreg, f.logNom || `log-${f.dep || 'depart'}-${f.arr || 'arrivee'}.pdf`);
   try {
-    await ouvrirVisionneuse(await pdfjs(), octets, `Log ${etiquette(f)}${f.date ? ` — ${f.date}` : ''}`, {
+    await voirPdf(octets, `Log ${etiquette(f)}${f.date ? ` — ${f.date}` : ''}`, {
       partager: () => partagerOrigine(octets, nom),
       actualiser: () => actualiserAvecLog(f, octets),
     });
@@ -2405,7 +2432,7 @@ async function ouvrirFdm() {
   const octets = new Uint8Array(enreg.octets);
   const nom = nomPdf(enreg, fdm.nom || `FDM-${fdm.fdm.replace('/', '-')}.pdf`);
   try {
-    await ouvrirVisionneuse(await pdfjs(), octets, `FDM ${fdm.fdm} — ${fdm.date}`, {
+    await voirPdf(octets, `FDM ${fdm.fdm} — ${fdm.date}`, {
       partager: () => partagerOrigine(octets, nom),
       actualiser: () => actualiserAvecFdm(fdm, octets),
     });
@@ -3120,6 +3147,8 @@ async function demarrer() {
   $('btn-crew').addEventListener('click', () => ouvrirPageVol('crew'));
   $('btn-wb').addEventListener('click', () => { const d = wbDe(ficheCourante()); if (d) ouvrirDocument(d, `W&B ${d.dep}-${d.arr} — ${d.date}`); });
   $('btn-gendec').addEventListener('click', () => ouvrirPageVol('gendec'));
+  $('btn-centrage').addEventListener('click', ouvrirCentrage);
+  wb.installerPanneau({ apresFermeture: retourCentrage });
   $('btn-divers').addEventListener('click', ouvrirDivers);
   $('divers-fermer').addEventListener('click', () => { $('dlg-divers').hidden = true; });
   $('btn-nouvelle').addEventListener('click', async () => {
@@ -3143,6 +3172,7 @@ async function demarrer() {
     message('Toutes les fiches ont été effacées.', 'info', 4000);
   });
   document.addEventListener('keydown', (e) => {
+    if (!$('panneau-wb').hidden) { if (e.key === 'Escape') wb.fermerPanneau(); return; }
     const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-envoi-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => !$(id).hidden);
     if (ouverts || notesUI.enEdition()) {
       if (e.key === 'Escape') { fermerSaisie(); $('dlg-pdf').hidden = true; $('dlg-corbeille').hidden = true; $('dlg-divers').hidden = true; }
@@ -3176,6 +3206,7 @@ async function demarrer() {
   installerRetour([
     { id: 'menu', fermer: () => ouvrirMenu(false) },
     { id: 'visionneuse', fermer: toucher('vis-fermer') },
+    { id: 'panneau-wb', fermer: wb.fermerPanneau },
     { id: 'vis-selection', fermer: toucher('vis-deselect') }, // F62 : retour = retirer la sélection de texte
     { id: 'barre-note', fermer: toucher('note-termine') }, // F63 : retour = fermer la note (comme « Terminé »)
     { id: 'dlg-saisie', fermer: toucher('saisie-annuler') },
@@ -3216,6 +3247,7 @@ async function demarrer() {
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  wb.installerHorsLigne(); // v1.53 (F155)
   document.body.dataset.pret = '1';
   // Synchro entre les appareils par le NAS (seulement si la clé du NAS est réglée).
   $('voyant-synchro').addEventListener('click', () => { const v = $('voyant-synchro'); if (v.title) message(v.title, ['erreur', 'refusee'].includes(v.dataset.etat) ? 'erreur' : v.dataset.etat === 'a-tester' ? 'alerte' : 'info', 6000); });

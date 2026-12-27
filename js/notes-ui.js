@@ -215,7 +215,8 @@ function majEcriture() {
   if (ecrit === b.classList.contains('ecriture-note')) return;
   const sc = $('scene');
   if (ecrit) {
-    const h = $('navigation').getBoundingClientRect().height;
+    // v1.53 : la marge de la barre d'état, comprise dans la barre, passe à la page pendant l'écriture
+    const h = $('navigation').getBoundingClientRect().height - Number(document.documentElement.dataset.margeHaut || 0);
     b.classList.add('ecriture-note');
     sc.style.paddingTop = `${parseFloat(getComputedStyle(sc).paddingTop) + h}px`;
   } else {

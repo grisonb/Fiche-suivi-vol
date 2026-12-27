@@ -10,7 +10,7 @@
 html, body { margin: 0; height: 100%; }
 body {
   display: flex; flex-direction: column; background: var(--fond); color: #1b1f2a;
-  padding: var(--marge-haut, env(safe-area-inset-top)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   overscroll-behavior: none; -webkit-user-select: none; user-select: none;
   height: 100dvh;
 }
@@ -332,7 +332,7 @@ html { background: var(--fond); }
 /* F28 : boutons qui ferment une fenêtre (Fermer, ×, Annuler des saisies et du réimport) : rouge doux, comme la corbeille. */
 .bouton-fermer, .bouton.bouton-fermer, .fuel-split-close-btn.bouton-fermer { color: #e00000; border-color: #e00000; background: #ffe8e8; }
 /* F26 : sous une barre d'état, barre grise et haut de la scène plus serrés (la fiche garde sa taille). */
-.avec-barre-etat .navigation { padding-top: 0; padding-bottom: 3px; }
+.avec-barre-etat .navigation { padding-top: var(--marge-haut); padding-bottom: 3px; }
 .avec-barre-etat .scene { padding-top: 2px; }
 /* F26 : visionneuse du LOG (plein écran) : sa barre grise descend aussi sous la barre d'état, et la zone de la barre
    d'état garde le même gris. */
@@ -880,18 +880,6 @@ body.sombre .navigation .annuler-fiche { color: #a0b8ff; }
 /* F91 : « Nouvelle journée » en sombre : la règle claire, plus précise, l'emportait (fond rose clair, texte illisible) */
 body.sombre .menu .menu-choix.menu-nouvelle { background: #2e1515; border-color: #c43a3a; color: #ff7b7b; }
 body.sombre .menu .menu-choix.menu-nouvelle .menu-libelle { color: #ff7b7b; }
-/* F90 : avec la flèche, la barre grise tient toujours sur une ligne en iPad paysage (☰ jamais hors de l'écran) :
-   boutons de documents un peu resserrés seulement quand la place manque. */
-@media (min-width: 961px) and (max-width: 1240px) {
-  .navigation:has(> .annuler-fiche:not([hidden])) { gap: 6px; }
-  .navigation:has(> .annuler-fiche:not([hidden])) > .bouton:not(.icone-bouton):not(.fleche) { padding-left: 9px; padding-right: 9px; }
-}
-@media (min-width: 961px) and (max-width: 1060px) {
-  .navigation > .bouton:not(.icone-bouton):not(.fleche) { padding-left: 10px; padding-right: 10px; }
-  .navigation:has(> .annuler-fiche:not([hidden])) { gap: 5px; }
-  .navigation:has(> .annuler-fiche:not([hidden])) > .bouton:not(.icone-bouton):not(.fleche) { padding-left: 7px; padding-right: 7px; }
-}
-
 /* ---------- v1.21 ---------- */
 /* F92 : choix du chiffre imprimé de « PAX : 2 + » : trois gros boutons, pas de clavier */
 .dialogue-pax-base { width: min(92vw, 380px); }
@@ -1164,7 +1152,7 @@ body.sombre .navigation .bouton.doc.ouvert { color: #fff; background: #2f5be0; b
 body.sombre .navigation .bouton.fleche, body.sombre .navigation #btn-menu { color: #c9d6ff; background: #262a35; border-color: #444b5c; }
 @media (min-width: 621px) { /* téléphone : tailles inchangées */
   .navigation { padding-top: 4px; padding-bottom: 4px; } /* boutons plus hauts, barre de la même hauteur */
-  .avec-barre-etat .navigation { padding-top: 0; padding-bottom: 1px; }
+  .avec-barre-etat .navigation { padding-top: var(--marge-haut); padding-bottom: 1px; }
   .navigation .bouton.doc { height: 48px; min-height: 48px; font-size: 16px; }
   .navigation .bouton.fleche, .navigation .icone-bouton { width: 48px; height: 48px; min-height: 48px; }
 }
@@ -1187,3 +1175,52 @@ body.sombre .fiche .a-taper { stroke: #7fa0ff; }
 body.telephone .fiche .case-contour { stroke-width: 2; }
 .fiche .case-ombre { fill: rgba(20, 40, 75, .22); }
 body.sombre .fiche .case-ombre { fill: rgba(0, 0, 0, .45); }
+
+/* ---------- v1.53 ---------- */
+/* F157 : barre du haut pleine et collée en haut, marge de la barre d'état comprise (comme Weight & Balance) */
+.navigation { position: sticky; top: 0; background: var(--fond); }
+body.ecriture-note { padding-top: var(--marge-haut, 0px); }
+/* F156 : bouton « W&B » (Weight & Balance dans la Fiche), à droite de la corbeille : couleurs de son icône */
+.navigation .bouton-centrage, body.sombre .navigation .bouton-centrage {
+  color: #f2c94c; background: #0b2a8a; border: 1.5px solid #0b2a8a; border-radius: 12px; font-size: 17px; font-weight: 800; padding: 0 9px; height: 48px; min-height: 48px;
+}
+body.sombre .navigation .bouton-centrage { border-color: #3f5fc4; }
+body.consultation .bouton-centrage { display: none; }
+@media (min-width: 961px) {
+  /* les boutons de documents se partagent la largeur : ☰ reste à l'écran même avec le voyant et « Annuler » */
+  .navigation { gap: 5px; }
+  .indication { min-width: 56px; }
+  .navigation .bouton.doc { flex: 1 0 auto; max-width: 110px; padding-left: 3px; padding-right: 3px; }
+  .navigation #btn-wb { flex: 1 0 min-content; white-space: normal; line-height: 1.1; font-size: 15px; }
+}
+@media (max-width: 960px) { .navigation > .bouton-centrage { order: 8; } }
+@media (max-width: 620px) {
+  .navigation .bouton-centrage, body.sombre .navigation .bouton-centrage { height: 40px; min-height: 40px; font-size: 14px; font-weight: 700; padding: 0 4px; }
+  .navigation > #btn-wb { white-space: normal; line-height: 1.05; }
+  .navigation .icone-bouton { width: 40px; }
+  .indication { min-width: 44px; }
+}
+@media (max-width: 380px) {
+  .navigation .bouton.fleche { width: 38px; }
+  .indication { min-width: 40px; }
+}
+.menu-etat { padding: 10px 8px 2px; font-size: 14px; font-weight: 600; color: #a15c00; }
+.menu-etat.pret { color: #16803d; }
+body.sombre .menu-etat { color: #f4bb66; }
+body.sombre .menu-etat.pret { color: #7fdc9b; }
+/* F155 : panneau plein écran ; la marge du haut est ici, celle du bas dans Weight & Balance */
+.panneau-wb {
+  position: fixed; inset: 0; z-index: 350; background: #e3e8ee; display: flex;
+  padding: var(--marge-haut, 0px) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.panneau-wb iframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #eef2f6; }
+.wb-voile {
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  padding: 24px; background: #eef2f6; color: #1b2533; font-size: 19px; font-weight: 700; text-align: center;
+}
+.wb-voile p { margin: 0; }
+.wb-voile .bouton { min-width: 130px; min-height: 48px; }
+.wb-erreur {
+  position: absolute; z-index: 3; left: 50%; top: calc(var(--marge-haut, 0px) + 56px); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px);
+  padding: 10px 16px; border: 1.5px solid #e00000; border-radius: 12px; background: #fff; color: #b00000; font-size: 16px; font-weight: 700;
+}

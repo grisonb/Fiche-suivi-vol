@@ -64,7 +64,7 @@ const mesures = (pg) => pg.evaluate(() => {
   let q = svg.createSVGPoint(); q.x = 400; q.y = 630.5; q = q.matrixTransform(svg.getScreenCTM());
   const sc = document.getElementById('scene');
   return {
-    marge: +document.documentElement.dataset.margeHaut, navHaut: Math.round(nav.top), navBas: Math.round(nav.bottom),
+    marge: +document.documentElement.dataset.margeHaut, navHaut: Math.round(nav.top + (+document.documentElement.dataset.margeHaut || 0)), /* v1.53 : marge comprise dans la barre */ navBas: Math.round(nav.bottom),
     largeurFiche: Math.round(document.getElementById('page').getBoundingClientRect().width), trait: Math.round(q.y * 10) / 10,
     ecran: innerHeight, sceneH: sc.clientHeight, defile: sc.scrollHeight > sc.clientHeight + 20,
     fondPage: getComputedStyle(document.body).backgroundColor, fondHtml: getComputedStyle(document.documentElement).backgroundColor,
@@ -142,7 +142,7 @@ const largeurV17 = (sceneSansMarge, largeurDispo) => Math.floor(Math.max(240, Ma
     console.log(`    iPad paysage (${cas}) : fiche ${m.largeurFiche} px (v1.7 : ${v17} px, ${(((m.largeurFiche - v17) / v17) * 100).toFixed(1)} %), trait noir à ${m.trait} / ${m.ecran}`);
     vrai(`F26 iPad paysage (${cas}) : trait noir au ras du bas de l'écran`, m.trait <= m.ecran + 0.5 && m.trait >= m.ecran - 2.5, `${m.trait} / ${m.ecran}`);
     vrai(`F26 iPad paysage (${cas}) : les notes (partie blanche) se voient en faisant défiler`, m.defile);
-    verif(`F26 iPad paysage (${cas}) : zone de la barre d'état du même gris que la barre`, [m.fondHtml, m.fondPage, m.fondBarre], [GRIS, GRIS, 'rgba(0, 0, 0, 0)']);
+    verif(`F26 iPad paysage (${cas}) : zone de la barre d'état du même gris que la barre`, [m.fondHtml, m.fondPage, m.fondBarre], [GRIS, GRIS, GRIS]);
     if (enc === 0) {
       await capture(ip.pg, 'f26-ipad-paysage.png', 24);
       await ip.pg.setViewportSize({ width: 810, height: 1080 });
