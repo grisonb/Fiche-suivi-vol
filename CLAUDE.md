@@ -55,6 +55,8 @@ Anciennes FDM : `relireEquipages` (`js/app.js`), seulement APRÈS un tour de syn
   la plus proche du MÊME JOUR (`carnet.avionChoisi`), sinon l'en-tête du log « in MILAN78 » (`avionLog`), sinon « M75 » ; plus jamais
   l'avion de la dernière mission. Numéro tapé hors de M73–M80 : log, sinon « M75 ». JAMAIS la case MILAN (`indicatif` = indicatif
   radio) ni la coque F98. Pas imprimé ; tenu à jour par `majAvion` dans `enregistrer`. L'envoi au Carnet envoie le numéro affiché.
+**Hors contrat** (v1.55) : `saisieCompagnie` : true = étape marquée « saisie dans le logiciel compagnie » (carte grise du Récapitulatif), absent
+sinon. Synchronisé ; jamais imprimé, ni envoyé au Carnet, ni lu par Weight & Balance.
 `config` et `psc` : recopiés sur les étapes suivantes du MÊME JOUR pas encore envoyées (`propagerFiche`), volet ouvert ou non, jamais
 par-dessus une valeur changée à la main sur l'étape (`configManuel`, `pscManuel` = true ; `'recopie'` = PSC recopié). Anciennes
 fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de synchro réussi, par `enregistrerAuto` (« maj » + 1 ms).
@@ -242,5 +244,7 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
 - `outils/nodew.sh tests/v154.test.cjs [avant,bande,panneau,recharge,ecran]` (`ANCIEN_V153`, et deux versions de Weight & Balance `WB_A` <
   `WB_B`) : F158 (bande floue d'iPadOS 26 : règle de WebKit appliquée aux vraies pages), panneau ouvert 8 fois, iframe jamais rechargée.
   **Ne jamais cacher ni retirer `#fond-haut`, ni mettre `#navigation` en `display: none`.**
+- `outils/nodew.sh tests/v155.test.cjs [wb,recap,pdf,nas,horsligne,vrai]` (`ANCIEN_V154` ; `vrai` : `WB_C`) : F158 (nom « W&B … .pdf » gardé : partage, téléchargement,
+  NAS), F159 (message `etape` de Weight & Balance), F160 et F161 (Récapitulatif : aller à l'étape, carte grise `saisieCompagnie`).
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

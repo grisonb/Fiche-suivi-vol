@@ -1233,3 +1233,13 @@ body.sombre .menu-etat.pret { color: #7fdc9b; }
    instant, le flou revient et reste jusqu'à la fermeture de l'appli (aussi par-dessus Weight & Balance). D'où ce bandeau, au-dessus
    de tout et jamais caché. Hauteur nulle sans barre d'état (PC). */
 .fond-haut { position: fixed; top: 0; left: 0; right: 0; z-index: 9999; height: var(--marge-haut, env(safe-area-inset-top)); background: var(--fond); }
+
+/* ---------- v1.55 ---------- */
+/* F160 : numéro et trajet de la carte = vrais boutons, même aspect qu'avant ; numéro : zone de toucher agrandie */
+button.recap-num, button.recap-route { margin: 0; font-family: inherit; text-align: inherit; -webkit-appearance: none; appearance: none; cursor: pointer; }
+button.recap-num { position: relative; padding: 0; border: 0; }
+button.recap-num::after { content: ''; position: absolute; inset: -12px -6px -12px -12px; }
+/* F161 : étape déjà saisie dans le logiciel compagnie : carte grise */
+.recap-carte { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+#recap-liste .recap-carte.saisie-compagnie { background: #cdd1d9; border-color: #b3b9c4; }
+body.sombre #recap-liste .recap-carte.saisie-compagnie { background: #4a505e; border-color: #687082; }

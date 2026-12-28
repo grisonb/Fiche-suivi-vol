@@ -377,8 +377,9 @@ export function envoiPlusRecent(local, recue) {
 
 // v1.43, v1.45 : seuls l'équipage ou les carburants recopiés de l'affichage (jamais montrés eux-mêmes) ont changé : pas de message « remplacée », historique Annuler gardé.
 function memeSaufDiscrets(a, b) {
+  // v1.55 : saisieCompagnie : marque du Récapitulatif seulement
   // v1.47 : psc et avion jamais montrés sur la fiche ; config et refuelling : absent = valeur par défaut
-  const nu = ({ maj, equipage, fuelTOAffiche, etapeFuelAffiche, fuelLdgAffiche, psc, pscManuel, avion, avionLog, configManuel, config = 'Pax', refuelling = false, ...x }) => JSON.stringify([x.type ? x : migrerSlot(x), config, refuelling]); // slots mis à la forme v1.41 des deux côtés
+  const nu = ({ maj, equipage, fuelTOAffiche, etapeFuelAffiche, fuelLdgAffiche, psc, pscManuel, avion, avionLog, configManuel, saisieCompagnie, config = 'Pax', refuelling = false, ...x }) => JSON.stringify([x.type ? x : migrerSlot(x), config, refuelling]); // slots mis à la forme v1.41 des deux côtés
   return nu(a) === nu(b);
 }
 

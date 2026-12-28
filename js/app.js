@@ -1126,6 +1126,16 @@ function reglesEnvoyees(f, i) {
   const c = f.carnet || (carnet.etapePrecedente(fiches, i) || {}).carnet;
   return c && c.regles === 'VFR' ? 'VFR' : 'IFR';
 }
+// v1.55 (F161) : marque « saisie dans le logiciel compagnie » (carte grise) : dans la fiche (`saisieCompagnie`), donc synchronisée ;
+// jamais imprimée, ni envoyée au Carnet, ni lue par Weight & Balance.
+async function basculerSaisieCompagnie(id, carte) {
+  const f = fiches.find((x) => x.id === id);
+  if (!f) return;
+  if (consultation) { message('Mission archivée : lecture seule (touche « Reprendre » pour la modifier).', 'info', 3500); return; }
+  if (f.saisieCompagnie) delete f.saisieCompagnie; else f.saisieCompagnie = true;
+  carte.classList.toggle('saisie-compagnie', !!f.saisieCompagnie);
+  await enregistrer(f);
+}
 function rendreRecap() {
   const zone = $('recap-liste');
   zone.replaceChildren();
@@ -1168,12 +1178,12 @@ function rendreRecap() {
     const c = calculs(f).tempsBloc; // dixièmes, arrondi supérieur, minuit compris (comme sur la fiche)
     const d = enDixiemes(c);
     if (d !== null) { total += d; totalJour += d; saisiJour = true; }
-    const carte = mk('button', 'recap-carte', null, zone);
-    carte.type = 'button';
+    const carte = mk('div', `recap-carte${f.saisieCompagnie ? ' saisie-compagnie' : ''}`, null, zone);
     carte.dataset.index = String(i);
     carte.dataset.jour = String(numJour);
-    mk('span', 'recap-num', f.etape || String(i + 1), carte);
-    mk('span', 'recap-bulle recap-route', `${f.dep || '????'} → ${f.arr || '????'}`, carte);
+    // v1.55 (F160) : numéro et trajet = boutons « aller à l'étape »
+    const num = mk('button', 'recap-num', f.etape || String(i + 1), carte), route = mk('button', 'recap-bulle recap-route', `${f.dep || '????'} → ${f.arr || '????'}`, carte);
+    num.type = 'button'; route.type = 'button'; num.setAttribute('aria-label', `Ouvrir l’étape ${num.textContent}`);
     const bas = mk('span', 'recap-bas', null, carte);
     const hd = heureRecap(f.blocDep), ha = heureRecap(f.blocArr);
     // F71 : tant que l'arrivée réelle manque, « heures non saisies » (l'estimation ne compte jamais)
@@ -1216,7 +1226,8 @@ function rendreRecap() {
       mk('span', 'recap-duree', c, bd);
       mk('span', 'recap-regles', reglesEnvoyees(f, i), bd);
     }
-    carte.addEventListener('click', () => allerA(i));
+    // Numéro, trajet et bulles ouvrent l'étape ; le reste de la carte met ou retire la marque (F161).
+    carte.addEventListener('click', (e) => { if (e.target.closest('.recap-num, .recap-bulle')) allerA(i); else basculerSaisieCompagnie(f.id, carte); });
   });
   finirJour();
   const tot = mk('div', 'recap-total', null, zone);
@@ -2095,13 +2106,17 @@ async function ouvrirCentrage() {
   etapeCentrage = f.id;
   // Relues dans le magasin : exactement ce que la synchro envoie
   const envoi = await Promise.all(fiches.filter((x) => numero(x) === numero(f)).map(async (x) => (await stock.lireFiche(x.id).catch(() => null)) || x));
+  departWb = recap ? (envoi[0] || f).id : f.id; // depuis le Récapitulatif, Weight & Balance ouvre la première étape
   await wb.ouvrirPanneau({ fdm: numero(f), ouvrirId: recap ? null : f.id, fiches: envoi });
 }
-let etapeCentrage = '';
+let etapeCentrage = '', departWb = '';
 // Au retour : même étape, même si la synchro a ajouté ou retiré des fiches pendant ce temps.
-function retourCentrage(erreur) {
+// v1.55 (F159) : autre étape choisie dans Weight & Balance (idWb) : c'est elle qui s'affiche, si elle est dans la mission.
+function retourCentrage(erreur, idWb) {
+  const choisie = idWb && idWb !== departWb ? fiches.findIndex((x) => x.id === idWb) : -1;
   const i = fiches.findIndex((x) => x.id === etapeCentrage);
-  if (i >= 0 && i !== index) { index = i; afficher(); }
+  if (choisie >= 0) allerA(choisie);
+  else if (i >= 0 && i !== index) { index = i; afficher(); }
   window.scrollTo(0, 0);
   if (erreur) message(`Weight & Balance : ${erreur}`, 'erreur', 10000);
 }

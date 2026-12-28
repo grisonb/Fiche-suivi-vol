@@ -808,3 +808,12 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
 - Panneau Weight & Balance : l'iframe n'est plus recréée quand Weight & Balance a été mis à jour entre deux ouvertures (il propose lui-même
   « Nouvelle version prête ») ; avant un gros PDF, elle n'est retirée que si Weight & Balance a confirmé son enregistrement.
 - Écran et PDF inchangés. Nouveau cache hors ligne.
+
+## v1.55 — 28 décembre 2026
+- F158 : nom du PDF de masse et centrage (« W&B FDM … rév. ….pdf ») : fabriqué par Weight & Balance, la Fiche ne le renomme nulle part
+  (partage, téléchargement, copie reçue par le NAS) ; « & » vérifié partout. Rien à changer dans la Fiche.
+- F159 : étape choisie dans le panneau Weight & Balance affichée au retour dans la Fiche. Ajout facultatif au format de messages v1 : `etape`
+  { id } et `id` dans `fermer` (id de la fiche). Suivi seulement à la fermeture ; id absent ou inconnu : même étape qu'avant.
+- F160 : Récapitulatif : le numéro et le trajet de la carte sont des boutons qui ouvrent l'étape ; les autres bulles l'ouvrent toujours.
+- F161 : Récapitulatif : toucher le blanc de la carte la passe en gris (« saisie dans le logiciel compagnie »), un 2e toucher la remet en
+  blanc. Champ `saisieCompagnie`, synchronisé ; ni imprimé, ni envoyé au Carnet, ni lu par Weight & Balance. Mission archivée : lecture seule.
