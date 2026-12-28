@@ -23,7 +23,7 @@
 <body>
   <!-- v1.54 (F158) : bandeau plein de la zone de l'heure ; ne JAMAIS le cacher ni le retirer (voir css/app.css) -->
   <div id="fond-haut" class="fond-haut" aria-hidden="true"></div>
-  <!-- Seule barre : version, ‹ Étape ›, documents (LOG … DIVERS), corbeille, menu ☰ (Import. PDF et Carnet de vol : dans le menu, v1.13) -->
+  <!-- Seule barre : version, ‹ Étape ›, documents (LOG … DIVERS), corbeille, menu ☰ (Import. mission et Carnet de vol : dans le menu, v1.13) -->
   <nav class="navigation" id="navigation">
     <span id="version" class="version"></span>
     <button id="voyant-synchro" class="voyant-synchro" type="button" hidden aria-label="Synchronisation"></button>
@@ -55,7 +55,7 @@
     <div class="menu-conteneur" id="menu-conteneur">
       <button id="btn-menu" class="bouton icone-bouton" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Menu">&#9776;</button>
       <div id="menu" class="menu" role="menu" hidden>
-        <label class="menu-choix" for="choix-fichiers" id="menu-importer" role="menuitem"><span class="menu-icone menu-icone-import"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="3.5" width="15" height="17" rx="1.5"/><path d="M12 7.5v8M8.5 12.5 12 16l3.5-3.5"/></g></svg></span><span class="menu-libelle">Import. PDF</span></label>
+        <button id="menu-importer" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-import"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="3.5" width="15" height="17" rx="1.5"/><path d="M12 7.5v8M8.5 12.5 12 16l3.5-3.5"/></g></svg></span><span class="menu-libelle">Import. mission</span></button>
         <button id="btn-carnet" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-carnet"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M8 3.5v17M11 8h5M11 11.5h5M11 15h5"/></g></svg></span><span class="menu-libelle">Carnet de vol</span></button>
         <button id="btn-pdf" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-pdf"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V4h10v5"/><rect x="3.5" y="9" width="17" height="7" rx="1.5"/><path d="M7 13.5h10V20H7z"/></g></svg></span><span class="menu-libelle">PDF à imprimer</span></button>
         <button id="btn-archiver" class="menu-choix menu-archiver" type="button" role="menuitem"><span class="menu-icone menu-icone-archiver"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="3.5" y="7.5" width="17" height="3" rx=".8" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 10.5v9.5h13v-9.5"/><path d="M12 2.5v13M9 12.5l3 3 3-3"/></g></svg></span><span class="menu-libelle">Archiver la mission</span></button>
@@ -117,7 +117,7 @@
     </section>
     <div id="vide" class="vide" hidden>
       <p>Aucune fiche pour l’instant.</p>
-      <p>Touchez ☰ puis « Import. PDF » et choisissez un ou plusieurs PDF : logs de nav, FDM, CREW, FLYOPS, FUEL, GENDEC ou tout autre PDF (DIVERS).</p>
+      <p>Touchez ☰ puis « Import. mission », « Importer un PDF », et choisissez un ou plusieurs PDF : logs de nav, FDM, CREW, FLYOPS, FUEL, GENDEC ou tout autre PDF (DIVERS).</p>
     </div>
   </main>
   <!-- v1.53 (F155) : panneau Weight & Balance (js/wb.js) ; son iframe est ajoutée au premier toucher -->
@@ -279,6 +279,21 @@
         <button type="button" id="reglages-deconnexion" class="bouton bouton-tester">Déconnexion</button>
       </div>
       <p id="reglages-etat" class="aide"></p>
+      <!-- v1.60 (F178) : script du Drive : adresse et clé masquées, gardées sur cet appareil seulement -->
+      <div class="reglages-drive">
+        <p class="ligne-reglage">Missions du Drive</p>
+        <div id="drive-deconnecte">
+          <label class="ligne-reglage" for="reglage-drive-url">Adresse du script Drive</label>
+          <input id="reglage-drive-url" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Adresse du script Drive">
+          <label class="ligne-reglage" for="reglage-drive-cle">Clé Drive</label>
+          <input id="reglage-drive-cle" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Clé Drive">
+        </div>
+        <div class="ligne-tester">
+          <p id="drive-connecte" class="connecte-nas" hidden>Drive configuré <button type="button" id="drive-effacer" class="lien-discret">Effacer</button></p>
+          <button type="button" id="drive-tester" class="bouton bouton-tester">Tester</button>
+          <p id="drive-test" class="resultat-test" role="status" aria-live="polite"></p>
+        </div>
+      </div>
       <!-- v1.15 (F70) -->
       <div class="ligne-roulage">
         <label class="ligne-reglage" for="reglage-roulage">Roulage ajouté</label>
@@ -316,6 +331,19 @@
       <ul id="recuperer-liste" class="divers-liste"></ul>
       <div class="boutons">
         <button type="button" id="recuperer-fermer" class="bouton bouton-fermer">Fermer</button>
+      </div>
+    </div>
+  </div>
+  <!-- v1.60 (F178) : import manuel, et missions du Drive -->
+  <div id="dlg-import" class="fond-dialogue" hidden>
+    <div class="dialogue dialogue-archives" role="dialog" aria-modal="true" aria-labelledby="import-titre">
+      <h2 id="import-titre">Importer une mission</h2>
+      <label for="choix-fichiers" class="bouton" id="import-pdf">Importer un PDF</label>
+      <h3 class="drive-h">Missions du Drive</h3>
+      <p id="drive-etat" class="drive-etat" role="status" aria-live="polite" hidden></p>
+      <ul id="drive-liste" class="archives-liste"></ul>
+      <div class="boutons">
+        <button type="button" id="import-fermer" class="bouton bouton-fermer">Fermer</button>
       </div>
     </div>
   </div>

@@ -861,3 +861,15 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
 - F177 : double toucher sur l'heure bloc de départ ou d'arrivée : heure actuelle au multiple de 6 min (reste 0 à 3 : en dessous ; 4 et 5 :
   au-dessus), UTC, ou heure du terrain si l'étape est en LOC. La fenêtre s'ouvre toujours au 1er toucher. ↶ l'annule (même pile que les notes).
 - PDF : seul le POB change. Nouveau cache hors ligne.
+
+## v1.60 — 28 décembre 2026
+- F178 : ☰ « Import. PDF » devient « Import. mission » : fenêtre avec « Importer un PDF » (import manuel inchangé, même hors ligne) et la liste
+  des missions du Drive de la compagnie (à venir, la plus proche en haut ; puis dossiers sans date). Toucher une mission :
+  ses PDF sont tous téléchargés, puis passent par l'import habituel. 2e toucher : seulement les fichiers nouveaux ou modifiés. Réseau
+  perdu en route : rien ne change. Résumé : nombre et genres, fichiers ignorés et pourquoi.
+- Réglages : adresse du script et clé Drive masquées, gardées sur l'appareil seulement (ni synchro, ni archive), « Tester », « Effacer ». Une
+  seule adresse possible : celle d'un script Google. Le script (lecture seule) et sa notice sont hors du dépôt.
+- Année d'une mission (absente du nom) : prochaine occurrence à partir d'aujourd'hui, avec 7 jours de tolérance en arrière (les missions passées
+  sont archivées ailleurs).
+- Corrigé (défaut depuis la v1.27) : un PDF inconnu créait une étape vide au lieu d'aller dans DIVERS (cases facultatives comptées à tort).
+- Impression et PDF inchangés. Nouveau cache hors ligne (js/drive.js ajouté).

@@ -27,6 +27,7 @@ import * as archives from './archives.js';
 import * as archivesNas from './archives-nas.js';
 import { chargerTerrains, terrainsPrets, terrain, nuitEtape, texteNuit, heuresUtc } from './nuit.js';
 import { heureArrondie } from './fuseaux.js';
+import * as drive from './drive.js';
 import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure, lirePagesVol, idPageVol, lireWb, idWb } from './documents.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1147,7 +1148,7 @@ async function reprendrePlace(p) {
   afficher();
   requestAnimationFrame(() => { $('scene').scrollTop = p.defil || 0; });
 }
-const fenetreOuverte = () => ['panneau-wb', 'dlg-archives', 'dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-envoi-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => $(id) && !$(id).hidden);
+const fenetreOuverte = () => ['panneau-wb', 'dlg-archives', 'dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-envoi-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'dlg-import', 'fuel-split-modal'].some((id) => $(id) && !$(id).hidden);
 
 function allerA(i) {
   if (i < 0 || i >= fiches.length) return;
@@ -1894,9 +1895,10 @@ function preparerLog(champs, f = null) {
 const jourMois = (d) => String(d || '').slice(0, 5); // « 11/03/2030 » → « 11/03 »
 const etiquetteEtape = (f) => `Étape ${f.etape || '?'} — ETD ${f.etd ? `${f.etd.slice(0, 2)}:${f.etd.slice(2)}` : '?'}`;
 
-// F37 : « Import. PDF » : logs de nav ET fiches de mission (FDM), reconnus par leur texte, plusieurs à la fois,
+// F37 : « Importer un PDF » : logs de nav ET fiches de mission (FDM), reconnus par leur texte, plusieurs à la fois,
 // dans n'importe quel ordre. Une FDM est rattachée à sa journée par la date du vol écrite dedans.
-async function importer(fichiers) {
+// v1.60 (F178) : resume({ erreurs, ignores }) → { parties, alerte } : mission du Drive : début du message (nombre et genres).
+async function importer(fichiers, resume = null) {
   if (!fichiers.length) return;
   const conflitsAvant = clesConflits(); // F128
   message(`Lecture de ${fichiers.length} PDF…`);
@@ -2019,7 +2021,9 @@ async function importer(fichiers) {
       }
       const { champs, manquants: m, defauts } = analyserLog(els);
       preparerLog(champs);
-      if (m.length === CHAMPS_LOG.length) {
+      // v1.60 : les cases facultatives (v1.27) ne sont jamais « manquantes » : comptées à part, sinon tout PDF inconnu devenait une étape
+      // vide. PDF qui n'est pas reconnu comme un log et sans date, départ ni arrivée : DIVERS aussi.
+      if (m.length === CHAMPS_LOG.filter((k) => !CHAMPS_FACULTATIFS.includes(k)).length || (genre !== 'log' && !champs.date && !champs.dep && !champs.arr)) {
         // F50 : tout autre PDF va dans DIVERS (un log de nav illisible reste signalé).
         if (genre === 'log') { erreurs.push(`${fic.name} : log de nav illisible, rien n’est importé`); continue; }
         const cle = await stock.empreinte(pdfGarde);
@@ -2105,6 +2109,7 @@ async function importer(fichiers) {
   }
   if (docsImportes.length) parties.push(`Importé : ${docsImportes.join(' ; ')}.`);
   if (diversImportes.length) parties.push(`DIVERS : ${diversImportes.join(', ')}.`);
+  if (resume) parties.length = 0;
   if (remplaces.length) parties.push(`${remplaces.join(' ; ')}.`.replace(/^./, (c) => c.toUpperCase()));
   if (ignores.length) parties.push(`${ignores.join(' ; ')}.`);
   parties.push(...missionsImportees);
@@ -2115,12 +2120,14 @@ async function importer(fichiers) {
   const docsDeja = dejaImportes.filter((x) => /^(FDM|FLYOPS|FUEL|GENDEC|CREW|DIVERS|W&B) /.test(x));
   const logsDeja = dejaImportes.filter((x) => !docsDeja.includes(x));
   if (logsDeja.length) parties.push(`Log déjà importé : ${logsDeja.join(', ')}.`);
-  if (docsDeja.length) parties.push(`Déjà importé : ${docsDeja.join(', ')}.`);
+  if (docsDeja.length && !resume) parties.push(`Déjà importé : ${docsDeja.join(', ')}.`);
   if (erreurs.length) parties.push(erreurs.join(' ; ') + '.');
   // F128 : conflits d'horaires prévus créés ou révélés par l'import (dans le même message)
   const conflits = conflitsActuels();
   const nouveauConflit = conflits.some((c) => !conflitsAvant.has(cleConflit(c)));
   if (nouveauConflit) parties.push(`${conflits.length === 1 ? '' : 'Horaires prévus qui se chevauchent : '}${conflits.map(texteConflit).join(' ; ')}.`);
+  const r = resume && resume({ erreurs, ignores });
+  if (r) { parties.unshift(...r.parties); if (r.alerte && !erreurs.length) { message(parties.join(' '), 'alerte'); return; } }
   if (!parties.length) { afficherMessageFiche(); return; }
   message(parties.join(' '), erreurs.length ? 'erreur' : incompletes.length || nouveauConflit ? 'alerte' : 'info', erreurs.length || incompletes.length || nouveauConflit ? 0 : 6000);
 }
@@ -2992,6 +2999,7 @@ function installerCarnet() {
     $('reglage-affichage').value = affichageFiche();
     resultatTest('');
     etatReglages();
+    drive.montrerReglages();
     $('dlg-reglages').hidden = false;
   });
   // F31 : « Connexion » (ex-« Tester », F136) : UN appel au NAS (adresse intégrée, F135) avec le mot de passe tapé ;
@@ -3016,6 +3024,7 @@ function installerCarnet() {
   });
   $('form-reglages').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!drive.enregistrerReglages()) return; // v1.60 : adresse du script mal tapée : la fenêtre reste
     $('dlg-reglages').hidden = true;
     // F136 : connecté, la case est cachée : rien à enregistrer pour le NAS (jamais effacé par « Enregistrer »).
     const tape = $('reglage-cle').value;
@@ -3152,9 +3161,19 @@ async function demarrer() {
   });
 
   installerArchives();
+  // v1.60 (F178) : fenêtre « Import. mission » ; clés des PDF gardés → leur genre (résumé de l'import, fichiers déjà pris)
+  const clesPdf = () => {
+    const m = new Map();
+    for (const f of fiches) if (f.log) m.set(f.log, 'log');
+    for (const [l, nom] of [[fdms, 'FDM'], [flyops, 'FLYOPS'], [fuels, 'FUEL'], [wbs, 'W&B'], [divers, 'DIVERS']]) for (const x of l) m.set(x.log, nom);
+    for (const x of pagesVol) m.set(x.orig, LIB_PAGE[x.type]);
+    return m;
+  };
+  drive.installer({ importer, suivi, message, confirmer, cles: clesPdf, empreinte: stock.empreinte, sansEtape: () => !fiches.length, ouvrirReglages: () => $('btn-reglages').click() });
   $('choix-fichiers').addEventListener('change', async (e) => {
     const liste = [...e.target.files];
     e.target.value = '';
+    if (liste.length) drive.fermer(); // v1.60 : fenêtre « Import. mission »
     await suivi(importer)(liste);
   });
   $('btn-prec').addEventListener('click', () => aller(-1));
@@ -3275,9 +3294,9 @@ async function demarrer() {
   });
   document.addEventListener('keydown', (e) => {
     if (!$('panneau-wb').hidden) { if (e.key === 'Escape') wb.fermerPanneau(); return; }
-    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-envoi-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => !$(id).hidden);
+    const ouverts = ['dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-envoi-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'dlg-import', 'fuel-split-modal'].some((id) => !$(id).hidden);
     if (ouverts || notesUI.enEdition()) {
-      if (e.key === 'Escape') { fermerSaisie(); $('dlg-pdf').hidden = true; $('dlg-corbeille').hidden = true; $('dlg-divers').hidden = true; }
+      if (e.key === 'Escape') { fermerSaisie(); $('dlg-pdf').hidden = true; $('dlg-corbeille').hidden = true; $('dlg-divers').hidden = true; if (!$('dlg-import').hidden) drive.fermer(); }
       return;
     }
     if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
@@ -3318,6 +3337,7 @@ async function demarrer() {
     { id: 'dlg-reglages', fermer: toucher('reglages-fermer') },
     { id: 'dlg-corbeille', fermer: toucher('corbeille-fermer') },
     { id: 'dlg-divers', fermer: toucher('divers-fermer') },
+    { id: 'dlg-import', fermer: toucher('import-fermer') },
     { id: 'dlg-recuperer', fermer: toucher('recuperer-fermer') },
     { id: 'dlg-pdf', fermer: toucher('pdf-fermer') },
     { id: 'dlg-confirmer', fermer: toucher('confirmer-non') },
