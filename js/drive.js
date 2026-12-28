@@ -15,8 +15,9 @@ const ecrireJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v));
 export const adresseValide = (u) => RE_ADRESSE.test(u);
 export const lireReglages = () => { const r = lireJson(CLE_REGLAGES); return r.url && r.cle && adresseValide(r.url) ? { url: r.url, cle: r.cle } : null; };
 const dateSaisie = () => Math.max(Date.now(), (lireJson(CLE_REGLAGES).saisiLe || 0) + 1);
-const ecrireReglages = (url, cle) => { ecrireJson(CLE_REGLAGES, { url, cle, saisiLe: dateSaisie() }); ctx.partager(); };
-const oublierReglages = () => { ecrireJson(CLE_REGLAGES, { efface: true, saisiLe: dateSaisie() }); ctx.partager(); };
+const garder = (o) => { ecrireJson(CLE_REGLAGES, { ...o, saisiLe: dateSaisie() }); ecrireJson(CLE_DIAG, {}); montrerDiag(); ctx.partager(); };
+const ecrireReglages = (url, cle) => garder({ url, cle });
+const oublierReglages = () => garder({ efface: true });
 
 // ---------- v1.61 (F179) : partagés entre les appareils par la synchro du NAS (synchro.js) ----------
 // Un seul élément, hors du magasin des fiches. La saisie la plus récente gagne (saisiLe). Il porte type « gendec » sans date ni trajet : la
@@ -24,42 +25,67 @@ const oublierReglages = () => { ecrireJson(CLE_REGLAGES, { efface: true, saisiLe
 // v1.63 (F180) : le NAS ne reçoit plus que { saisiLe, efface: true, bloc } : adresse et clé chiffrées (AES-GCM) par une clé dérivée du mot de
 // passe NAS de l'appareil (PBKDF2, sel aléatoire). « efface » est là pour les v1.61 et v1.62, qui renverraient sinon leurs réglages en clair
 // par-dessus : elles voient un réglage effacé, n'envoient rien, et retrouvent tout une fois en v1.63. Vraiment effacé : pas de bloc.
-// Sur l'appareil (fsv-drive) : { saisiLe, url, cle }, { saisiLe, efface: true } ou { saisiLe, bloc } (bloc illisible ici : à retaper).
+// v1.64 (F181) : le NAS peut accepter des mots de passe différents d'un appareil à l'autre : espace en trop au début ou à la fin (retiré par
+// le navigateur à l'envoi, pas ici) : retiré avant le calcul ; ou l'un de ses deux mots de passe valables : bloc illisible, dit à l'écran.
+// Jamais de réponse automatique à un appareil qui « demanderait » la clé par la synchro : sans secret commun, rien ne prouve qui demande.
+// Sur l'appareil (fsv-drive) : { saisiLe, url, cle }, { saisiLe, efface: true } ou { saisiLe, bloc } (illisible ici) ;
+// fsv-drive-diag : ligne « Clé Drive » du menu ☰.
 export const ID_NAS = 'reglage-drive';
+const CLE_DIAG = 'fsv-drive-diag';
 const ITERATIONS = 600000;
 const enB64 = (o) => btoa(String.fromCharCode(...new Uint8Array(o))), deB64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
-async function cleAes(sel, it) {
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(ctx.motDePasseNas()), 'PBKDF2', false, ['deriveKey']);
+const octets = (t) => new TextEncoder().encode(t), hasard = (n) => crypto.getRandomValues(new Uint8Array(n));
+const secretNas = () => ctx.motDePasseNas().replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, ''); // comme le navigateur à l'envoi (en-tête HTTP)
+async function cleAes(secret, sel, it) {
+  const base = await crypto.subtle.importKey('raw', octets(secret), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: sel, iterations: it }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
-const aesGcm = (iv, date) => ({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`${ID_NAS}|${date}`) }); // date liée au bloc
+const aesGcm = (iv, date) => ({ name: 'AES-GCM', iv, additionalData: octets(`${ID_NAS}|${date}`) }); // date liée au bloc
 async function chiffrer(r) {
-  const sel = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const c = await crypto.subtle.encrypt(aesGcm(iv, r.saisiLe), await cleAes(sel, ITERATIONS), new TextEncoder().encode(JSON.stringify({ url: r.url, cle: r.cle })));
-  return { v: 1, it: ITERATIONS, sel: enB64(sel), iv: enB64(iv), c: enB64(c) };
+  const sel = hasard(16), iv = hasard(12);
+  return { v: 1, it: ITERATIONS, sel: enB64(sel), iv: enB64(iv), c: enB64(await crypto.subtle.encrypt(aesGcm(iv, r.saisiLe), await cleAes(secretNas(), sel, ITERATIONS), octets(JSON.stringify({ url: r.url, cle: r.cle })))) };
 }
 const lisible = (d) => typeof d.url === 'string' && adresseValide(d.url) && typeof d.cle === 'string' && !!d.cle && d.cle.length <= 200;
-const blocBon = (b) => !!b && b.v === 1 && b.it >= 200000 && b.it <= 5000000 && [b.sel, b.iv, b.c].every((x) => typeof x === 'string' && x && x.length < 4000);
-// → { url, cle }, ou null (autre mot de passe NAS, bloc abîmé)
-async function dechiffrer(b, date) {
-  try {
-    const o = await crypto.subtle.decrypt(aesGcm(deB64(b.iv), date), await cleAes(deB64(b.sel), b.it), deB64(b.c));
-    const d = JSON.parse(new TextDecoder().decode(o));
-    return lisible(d) ? { url: d.url, cle: d.cle } : null;
-  } catch (_) { return null; }
+const textes = (...l) => l.every((x) => typeof x === 'string' && x && x.length < 4000);
+const blocBon = (b) => !!b && b.v === 1 && b.it >= 200000 && b.it <= 5000000 && textes(b.sel, b.iv, b.c);
+const relire = (o) => { const d = JSON.parse(new TextDecoder().decode(o)); if (!lisible(d)) throw new Error('contenu'); return { url: d.url, cle: d.cle }; };
+
+// → { url, cle, par } ; ou { refus : raison } sans jamais dire de valeur
+async function dechiffrer(d) {
+  if (!globalThis.crypto || !crypto.subtle) return { refus: 'chiffrement absent sur cet appareil' };
+  if (!ctx.motDePasseNas()) return { refus: 'aucun mot de passe NAS gardé' };
+  let refus = 'déchiffrement refusé (mot de passe NAS différent de celui de l’appareil où elle a été tapée)';
+  for (const [par, secret] of [['mdp', secretNas()], ...(secretNas() !== ctx.motDePasseNas() ? [['brut', ctx.motDePasseNas()]] : [])]) { // brut : bloc fait par une v1.63
+    try { return { ...relire(await crypto.subtle.decrypt(aesGcm(deB64(d.bloc.iv), d.saisiLe), await cleAes(secret, deB64(d.bloc.sel), d.bloc.it), deB64(d.bloc.c))), par }; } catch (x) { if (x.name !== 'OperationError') refus = `erreur de calcul (${x.name})`; }
+  }
+  return { refus };
 }
+
+// ---------- Ligne « Clé Drive » du menu ☰ : jamais l'adresse, la clé ni le mot de passe ----------
+const quand = (t) => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+const noter = (o) => { ecrireJson(CLE_DIAG, { ...o, le: Date.now() }); montrerDiag(); };
+export function montrerDiag() {
+  const r = lireJson(CLE_REGLAGES), g = lireJson(CLE_DIAG), p = $('etat-drive');
+  let t = 'pas configurée';
+  if (r.bloc) t = `bloc reçu le ${quand(g.le || r.saisiLe)}, ${g.refus || 'pas encore lu'}`;
+  else if (r.url) t = `OK, ${g.par ? `lue avec le mot de passe NAS le ${quand(g.le)}` : 'gardée ici'}`;
+  else if (r.efface) t = `effacée le ${quand(r.saisiLe)}`;
+  if (r.saisiLe && secretNas() !== ctx.motDePasseNas()) t += ' ; espace en trop dans le mot de passe NAS : ignoré';
+  p.textContent = `Clé Drive : ${t}`;
+}
+
 export const saisiLe = () => lireJson(CLE_REGLAGES).saisiLe || 0;
 export const aRetaper = () => !!lireJson(CLE_REGLAGES).bloc;
 // Ce qui part au NAS : jamais d'adresse ni de clé en clair (chiffrement impossible : null, rien ne part).
 export async function pourNas() {
   const r = lireJson(CLE_REGLAGES);
   if (!r.saisiLe) return null;
-  let bloc = r.bloc;
+  let { bloc } = r;
   if (!r.efface && !bloc) { try { bloc = await chiffrer(r); } catch (_) { return null; } }
   return { id: ID_NAS, type: 'gendec', date: '', dep: '', arr: '', rang: 0, saisiLe: r.saisiLe, efface: true, ...(bloc ? { bloc } : {}) };
 }
 // Élément du NAS → { pris : les réglages d'ici ont changé, renvoyer : le NAS doit recevoir les nôtres (plus récents, ou à chiffrer) }.
-// verifier (v1.63, ou mot de passe NAS changé) : même saisie qu'ici, mais bloc illisible avec notre mot de passe : le nôtre repart.
+// verifier (nouvelle version, ou mot de passe NAS changé) : même saisie qu'ici, mais bloc illisible avec notre mot de passe : le nôtre repart.
 export async function recevoir(d, verifier = false) {
   const clair = !!d && lisible(d), bloc = d && !clair && blocBon(d.bloc) ? d.bloc : null, efface = !!d && !clair && !bloc && !d.bloc && d.efface === true;
   const avant = localStorage.getItem(CLE_REGLAGES), r = lireJson(CLE_REGLAGES), ici = r.saisiLe || 0;
@@ -67,17 +93,20 @@ export async function recevoir(d, verifier = false) {
   const meme = d.saisiLe === ici;
   if (efface && meme) return { pris: false, renvoyer: !r.efface }; // marque renvoyée par une v1.62 : pas un vrai « Effacer »
   if (bloc && meme && r.url && !verifier) return { pris: false, renvoyer: false };
-  let neuf = efface ? { efface: true } : clair ? { url: d.url, cle: d.cle } : null;
+  let neuf = efface ? { efface: true } : clair ? { url: d.url, cle: d.cle } : null, renvoyer = clair; // en clair (v1.61, v1.62) : à chiffrer
   if (bloc) {
-    neuf = await dechiffrer(bloc, d.saisiLe);
+    const x = await dechiffrer(d);
     if (localStorage.getItem(CLE_REGLAGES) !== avant) return recevoir(d, verifier); // retapé ou effacé pendant le calcul
-    if (!neuf && meme && r.url) return { pris: false, renvoyer: true };
-    neuf = neuf || { bloc };
-  }
+    if (x.refus && meme && r.url) return { pris: false, renvoyer: true };
+    noter(x.refus ? { refus: x.refus } : { par: x.par });
+    neuf = x.refus ? { bloc } : { url: x.url, cle: x.cle };
+    renvoyer = x.par === 'brut'; // fait par une v1.63 avec l'espace en trop : refait sans
+  } else ecrireJson(CLE_DIAG, {});
   neuf.saisiLe = d.saisiLe;
   const pris = ['saisiLe', 'efface', 'url', 'cle'].some((k) => r[k] !== neuf[k]) || JSON.stringify(r.bloc) !== JSON.stringify(neuf.bloc);
-  if (pris) ecrireJson(CLE_REGLAGES, neuf);
-  return { pris, renvoyer: clair }; // en clair (v1.61, v1.62) : remplacé par la version chiffrée
+  ecrireJson(CLE_REGLAGES, neuf);
+  montrerDiag();
+  return { pris, renvoyer };
 }
 // Tapés en v1.60, sans date : la plus ancienne possible (une saisie déjà partagée gagne). → vrai s'ils sont à envoyer
 export function daterAnciens() {
@@ -317,6 +346,7 @@ export function montrerReglages() {
   $('drive-connecte').hidden = !ok;
   $('drive-deconnecte').hidden = ok;
   $('drive-a-retaper').hidden = !aRetaper();
+  $('drive-a-retaper').textContent = A_RETAPER;
   $('drive-partage').textContent = ctx.nasConnecte() ? 'Partagés avec tes autres appareils par le NAS.' : 'Partagés avec tes autres appareils quand le NAS est connecté.';
   $('reglage-drive-url').value = $('reglage-drive-cle').value = '';
   resultat('');
@@ -350,6 +380,8 @@ export function installer(contexte) {
   $('menu-importer').addEventListener('click', ouvrir);
   $('import-fermer').addEventListener('click', fermer);
   $('dlg-import').addEventListener('click', (e) => { if (e.target === $('dlg-import')) fermer(); });
+  montrerDiag();
+  $('btn-menu').addEventListener('click', montrerDiag);
   $('drive-tester').addEventListener('click', tester);
   $('drive-effacer').addEventListener('click', async () => {
     if (!await ctx.confirmer('Effacer l’adresse et la clé Drive ?', ctx.nasConnecte() ? 'Elles seront effacées sur tous tes appareils.' : '', 'Oui')) return;

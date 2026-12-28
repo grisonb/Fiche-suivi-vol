@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const PW = process.env.PW_CHEMIN || path.join(process.env.LOCALAPPDATA || '', 'Temp', 'npf-webkit', 'node_modules', 'playwright');
-const { webkit } = require(PW);
+const { webkit, chromium } = require(PW);
 const RACINE = path.resolve(__dirname, '..');
 
 const TYPES = {
@@ -34,7 +34,7 @@ function fauxNas(req, res, url) {
     const rep = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
     const err = /^erreur-(\d{3})$/.exec(FAUX_NAS.mode);
     if (err) return rep({ erreur: { 403: 'origine', 405: 'methode', 500: 'stockage' }[err[1]] || 'inconnue', code: +err[1] });
-    if ((req.headers['x-carnet-cle'] || '') !== FAUX_NAS.cle) return rep({ erreur: 'mot-de-passe', code: 401 });
+    if (![FAUX_NAS.cle, FAUX_NAS.cle2 || FAUX_NAS.cle].includes(req.headers['x-carnet-cle'] || '')) return rep({ erreur: 'mot-de-passe', code: 401 });
     if (action === 'test' && req.method === 'POST') return rep({ ok: true, copies: 0, cle: 'npf', version: 6 }); // bouton Tester (v1.9)
     if (action === 'missions-liste' && req.method === 'GET') {
       if (FAUX_NAS.mode === 'ancien') return rep({ erreur: 'action', code: 400 });
@@ -89,7 +89,7 @@ function fauxSync(req, res, url) {
     if (url.searchParams.get('v') !== '2') { res.writeHead(401, { 'Content-Type': 'text/html' }); res.end('<html>401</html>'); return; }
     if (action === 'etat') return rep({ pret: true, version: 1 });
     if (req.method !== 'POST') return rep({ erreur: 'methode', code: 405 });
-    if ((req.headers['x-carnet-cle'] || '') !== FAUX_NAS.cle) return rep({ erreur: 'mot-de-passe', code: 401 });
+    if (![FAUX_NAS.cle, FAUX_NAS.cle2 || FAUX_NAS.cle].includes(req.headers['x-carnet-cle'] || '')) return rep({ erreur: 'mot-de-passe', code: 401 });
     const json = () => { try { return JSON.parse(corps.toString('utf8')); } catch (_) { return null; } };
     const sortie = (id, e) => ({ id, rev: e.rev, maj: e.maj, supprime: !!e.supprime, ...(e.supprime ? {} : { donnees: e.donnees }) });
     if (action === 'synchro') {
@@ -185,7 +185,7 @@ function fauxArchives(req, res, url) {
     if (url.searchParams.get('v') !== '2') { res.writeHead(401, { 'Content-Type': 'text/html' }); res.end('<html>401</html>'); return; }
     if (action === 'etat') return rep({ pret: true, version: 1, service: 'fiche-archives' });
     if (req.method !== 'POST') return rep({ erreur: 'methode', code: 405 });
-    if ((req.headers['x-carnet-cle'] || '') !== FAUX_NAS.cle) return rep({ erreur: 'mot-de-passe', code: 401 });
+    if (![FAUX_NAS.cle, FAUX_NAS.cle2 || FAUX_NAS.cle].includes(req.headers['x-carnet-cle'] || '')) return rep({ erreur: 'mot-de-passe', code: 401 });
     const json = () => { try { return JSON.parse(corps.toString('utf8')); } catch (_) { return null; } };
     const M = 262144;
     if (action === 'lister') return rep({ ok: true, version: 1, archives: Object.values(ARC.archives).map((a) => a.meta), supprimees: ARC.supprimees });
@@ -280,7 +280,7 @@ async function decouperPng(navigateur, entree, sortie, fx, fy, fl, fh) {
   await pg.close();
 }
 
-module.exports = { webkit, demarrerServeur, rendrePdf, decouperPng, RACINE, FAUX_NAS, FAUX_SYNC, FAUX_ARCHIVES };
+module.exports = { webkit, chromium, demarrerServeur, rendrePdf, decouperPng, RACINE, FAUX_NAS, FAUX_SYNC, FAUX_ARCHIVES };
 
 // Utilisation directe : node.exe tests/commun.cjs rendre fichier.pdf sortie.png [page] [echelle]
 if (require.main === module && process.argv[2] === 'decouper') {

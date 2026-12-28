@@ -60,6 +60,7 @@ let enCours = null;
 let relancer = false;
 let derniereErreur = '';
 let voyantActuel = '';
+let driveRelu = false;
 
 const url = (action, extra = '') => `${lireReglages().adresse}/fiche-sync.php?action=${action}${extra}&v=2`;
 
@@ -296,8 +297,9 @@ async function unTour() {
   }
   const premiere = !e.init; // ce tour-ci : réception seulement
   if (premiere) drive.oublierEffacement();
-  const sig = signatureReglages();
-  if (e.sigDrive !== sig) e = modifierEtat((x) => { x.sigDrive = sig; if (drive.saisiLe()) { x.reglage = x.reglage || 1; x.verifDrive = true; } });
+  const sig = `2:${signatureReglages()}`, relire = drive.aRetaper() && !driveRelu; // v1.64 : illisible : relu une fois à chaque ouverture
+  driveRelu = true;
+  if (e.sigDrive !== sig || relire) e = modifierEtat((x) => { x.sigDrive = sig; if (drive.saisiLe()) { x.reglage = x.reglage || 1; x.verifDrive = true; } });
   // Mémoire des effacements : 60 jours (le NAS garde ses marques 30 jours)
   e = modifierEtat((x) => {
     for (const [id, t] of Object.entries(x.effaces)) if (Date.now() - t > EFFACES_MS && !x.supprimes[id]) { delete x.effaces[id]; delete x.docs[id]; }

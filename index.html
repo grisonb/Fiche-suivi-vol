@@ -63,6 +63,7 @@
         <button id="btn-reglages" class="menu-choix" type="button" role="menuitem"><span class="menu-icone menu-icone-reglages"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.5"/></g></svg></span><span class="menu-libelle">Réglages</span></button>
         <div id="etat-centrage" class="menu-etat" role="note"></div>
         <button id="etat-maj" class="menu-maj" type="button" aria-label="Chercher une mise à jour"><b></b><small></small></button>
+        <p id="etat-drive" class="menu-drive"></p>
         <button id="btn-nouvelle" class="menu-choix danger menu-nouvelle" type="button" role="menuitem"><span class="menu-icone menu-icone-nouvelle"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M18.5 3.5v4h-4"/></g></svg></span><span class="menu-libelle">Nouvelle journée</span></button>
       </div>
     </div>
@@ -282,7 +283,7 @@
       <!-- v1.60 (F178) : script du Drive : adresse et clé masquées ; v1.61 (F179) : partagées par la synchro du NAS, v1.63 (F180) : chiffrées -->
       <div class="reglages-drive">
         <p class="ligne-reglage">Missions du Drive</p>
-        <p id="drive-a-retaper" class="resultat-test alerte" hidden>Clé Drive à retaper sur cet appareil</p>
+        <p id="drive-a-retaper" class="resultat-test alerte" hidden></p>
         <div id="drive-deconnecte">
           <label class="ligne-reglage" for="reglage-drive-url">Adresse du script Drive</label>
           <input id="reglage-drive-url" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Adresse du script Drive">

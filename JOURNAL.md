@@ -901,3 +901,14 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
 - Copies quotidiennes du registre sur le NAS (14) : gardent l'ancienne version en clair un temps ; sans valeur une fois la clé changée.
 - Script Google (hors dépôt) : ne garde plus que l'empreinte salée de la clé.
 - Impression et PDF inchangés. Nouveau cache hors ligne.
+
+## v1.64 — 28 décembre 2026
+- F181 : « Clé Drive à retaper » alors que la synchro est au vert (v1.63). Cause reproduite : le secret servant au chiffrement était le mot de
+  passe NAS tel que tapé, or le NAS peut en accepter de différents : espace en trop au début ou à la fin (retiré par le navigateur à l'envoi, gardé sur
+  l'appareil), ou l'un de ses deux mots de passe valables. Même mot de passe, Chromium vers WebKit : pas de panne.
+- Espace en trop ignoré ; bloc fait avec l'espace par une v1.63 : refait sans, dès que cet appareil est en v1.64. fiche-sync.php inchangé.
+- Mots de passe vraiment différents : « Clé Drive à retaper sur cet appareil » ; mettre le même mot de passe NAS partout suffit, la clé revient
+  seule. Pas d'échange automatique entre appareils : quelqu'un qui écrit dans le fichier du NAS pourrait déposer une fausse demande.
+- Calcul raté une fois : relu à chaque ouverture de l'appli (la v1.63 ne réessayait jamais).
+- Menu ☰ : ligne « Clé Drive : … » (état et raison d'un échec ; jamais l'adresse, la clé ni le mot de passe).
+- Impression et PDF inchangés. Nouveau cache hors ligne.

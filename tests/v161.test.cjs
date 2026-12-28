@@ -3,7 +3,7 @@
 // v1.63 (F180) : chiffrés sur le NAS ; le test les relit avec son propre déchiffrement (Node).
 // Lancement : outils/nodew.sh tests/v161.test.cjs [partage,journee,concurrence,ancien,auto,tardif,isole,motdepasse,migration]   (VRAI_SYNC : voir CLAUDE.md)
 const fs = require('node:fs'), path = require('node:path');
-const { webkit, demarrerServeur, FAUX_NAS, FAUX_SYNC, RACINE } = require('./commun.cjs');
+const { webkit, chromium, demarrerServeur, FAUX_NAS, FAUX_SYNC, RACINE } = require('./commun.cjs');
 const { fauxLog } = require('./faux-log.cjs');
 let ko = 0, dehors = 0;
 const COURANTE = `v${/'([\d.]+)'/.exec(fs.readFileSync(path.join(RACINE, 'js/version.js'), 'utf8'))[1]}`;
@@ -13,10 +13,11 @@ const URL1 = 'https://script.google.com/macros/s/SCRIPT-FICTIF-DE-TEST-1/exec', 
 const NOM = { [`${URL1} ${CLE1}`]: 1, [`${URL2} ${CLE2}`]: 2 }, ID = 'reglage-drive';
 
 (async () => {
-  const srv = await demarrerServeur(), BASE = `http://127.0.0.1:${srv.address().port}/`, nav = await webkit.launch();
+  const srv = await demarrerServeur(), BASE = `http://127.0.0.1:${srv.address().port}/`, nav = await webkit.launch(); let chrome = null;
   const ouvrir = async (p) => { await p.goto(BASE); await p.waitForSelector('body[data-pret="1"]'); };
-  const appareil = async ({ ancien = false, avant = null } = {}) => {
-    const c = await nav.newContext({ viewport: { width: 1080, height: 786 }, serviceWorkers: 'block' }), d = { ancien, drive: [] };
+  const appareil = async ({ ancien = false, avant = null, pc = false } = {}) => {
+    if (pc && !chrome) chrome = await chromium.launch();
+    const c = await (pc ? chrome : nav).newContext({ viewport: { width: 1080, height: 786 }, serviceWorkers: 'block' }), d = { ancien, drive: [] };
     await c.route(/^https:/, (r) => {
       if (!r.request().url().startsWith('https://script.google.com/macros/s/SCRIPT-FICTIF-DE-TEST-')) { dehors++; return r.abort(); }
       const b = JSON.parse(r.request().postData()); d.drive.push(NOM[`${r.request().url()} ${b.cle}`] || 0);
@@ -27,7 +28,7 @@ const NOM = { [`${URL1} ${CLE1}`]: 1, [`${URL2} ${CLE2}`]: 2 }, ID = 'reglage-dr
     const p = await c.newPage(); p.setDefaultTimeout(9000); p.d = d; p.on('pageerror', (e) => { if (!/Load failed|access control|sw\.js/.test(e.message)) { ko++; console.log('KO  erreur JS :', e.message); } }); p.on('console', (m) => { if (m.text().includes('fictive-')) { ko++; console.log('KO  clé dans la console'); } }); await ouvrir(p); return p;
   };
   const reglages = async (p) => { if (await p.isHidden('#dlg-reglages')) { await p.click('#btn-menu'); await p.click('#btn-reglages'); } }, fermer = (p) => p.click('#reglages-fermer');
-  const nas = async (p) => { await reglages(p); await p.fill('#reglage-cle', FAUX_NAS.cle); await p.click('#reglages-tester'); await p.waitForFunction(() => !document.getElementById('reglages-connecte').hidden); await fermer(p); await tour(p); };
+  const nas = async (p, mdp = FAUX_NAS.cle) => { await reglages(p); await p.fill('#reglage-cle', mdp); await p.click('#reglages-tester'); await p.waitForFunction(() => !document.getElementById('reglages-connecte').hidden); await fermer(p); await tour(p); };
   const taper = async (p, u, k) => { await reglages(p); await p.fill('#reglage-drive-url', u); await p.fill('#reglage-drive-cle', k); await p.click('#reglages-enregistrer'); await tour(p); };
   const effacer = async (p) => { await reglages(p); await p.click('#drive-effacer'); const t = await p.textContent('#confirmer-texte'); await p.click('#confirmer-oui'); await fermer(p); await tour(p); return t; };
   // un tour de synchro complet, tout de suite
@@ -42,6 +43,7 @@ const NOM = { [`${URL1} ${CLE1}`]: 1, [`${URL2} ${CLE2}`]: 2 }, ID = 'reglage-dr
     try { const o = JSON.parse(Buffer.from(await subtle.decrypt({ name: 'AES-GCM', iv: enOctets(b.iv), additionalData: Buffer.from(`${ID}|${x.donnees.saisiLe}`) }, k, enOctets(b.c))).toString()); return NOM[`${o.url} ${o.cle}`] || 0; } catch (_) { return 0; }
   };
   const enClair = (x) => ['script.google.com', URL1, URL2, CLE1, CLE2].some((t) => JSON.stringify(x).includes(t));
+  const diag = (p) => p.evaluate(() => { document.getElementById('btn-menu').click(); const t = document.getElementById('etat-drive').textContent; document.getElementById('btn-menu').click(); return t; });
   const fiches = (p) => p.evaluate(async () => (await (await import('./js/stockage.js')).toutesLesFiches()).length), missions = async (p) => { await p.click('#btn-menu'); await p.click('#menu-importer'); await p.waitForSelector('.drive-mission'); const n = p.d.drive.at(-1); await p.click('#import-fermer'); return n; };
 
   const P = {
@@ -118,13 +120,41 @@ const NOM = { [`${URL1} ${CLE1}`]: 1, [`${URL2} ${CLE2}`]: 2 }, ID = 'reglage-dr
       // saisie faite en v1.62 par un appareil en retard : prise, puis chiffrée
       const D = await appareil({ ancien: 'ANCIEN_V162' }); await nas(D); await taper(D, URL2, CLE2); await tour(A); await tour(D); verif('Saisie plus récente faite en v1.62 : prise et aussitôt chiffrée', [await a(A), enClair(await surNas()), await lireBloc(await surNas())], [2, false, 2]);
     },
+    // v1.64 (F181) : deux appareils bloqués en v1.63, mis à jour sans rien toucher (B d'abord), puis panne passagère du calcul
+    async reprise() {
+      if (!process.env.ANCIEN_V163) { console.log('--  ANCIEN_V163 non donné'); return; }
+      for (const [quoi, mdpA, mdpB, attendu, fin = 1] of [['deux mots de passe', FAUX_NAS.cle, 'cle-de-depot-fictive', 0, 0], ['espace en trop sur B', FAUX_NAS.cle, `${FAUX_NAS.cle} `, 1], ['espace en trop sur A', `${FAUX_NAS.cle} `, FAUX_NAS.cle, 0]]) {
+        FAUX_SYNC.remettre(); FAUX_NAS.cle2 = 'cle-de-depot-fictive'; const v = { ancien: 'ANCIEN_V163' };
+        const A = await appareil({ pc: true, ...v }), B = await appareil(v); await nas(A, mdpA); await nas(B, mdpB); await taper(A, URL1, CLE1); await tour(B); const bloque = await B.evaluate(() => !!JSON.parse(localStorage.getItem('fsv-drive')).bloc);
+        B.d.ancien = false; await ouvrir(B); await tour(B); const seul = await a(B), l = await diag(B); if (!attendu) { await B.click('#btn-menu'); await B.screenshot({ path: cap('diag') }); await B.click('#btn-menu'); }
+        A.d.ancien = false; await ouvrir(A); await tour(A); await tour(B); verif(`${quoi} : bloqué en v1.63, B seul en v1.64, puis A aussi`, [bloque, seul, await a(B), await a(A)], [true, attendu, fin, 1]); console.log('      avant :', l, '| après :', await diag(B)); await A.context().close(); await B.context().close();
+      }
+      FAUX_SYNC.remettre(); FAUX_NAS.cle2 = ''; const A = await appareil(), B = await appareil(); await nas(A); await taper(A, URL1, CLE1); await B.evaluate(() => { SubtleCrypto.prototype.vrai = SubtleCrypto.prototype.decrypt; SubtleCrypto.prototype.decrypt = async () => { throw new TypeError('panne'); }; }); await nas(B); const l = await diag(B); await ouvrir(B); await tour(B); verif('Panne passagère du calcul : relu à l’ouverture suivante', [/erreur de calcul \(TypeError\)/.test(l), await a(B)], [true, 1]);
+    },
+    async fausse() { // quelqu'un écrit dans le fichier du NAS, sans aucun mot de passe : fausse demande avec sa clé publique → aucune réponse
+      const A = await appareil(); await nas(A); await taper(A, URL1, CLE1); const x = await surNas(), k = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), p = Buffer.from(await subtle.exportKey('raw', k.publicKey)).toString('base64');
+      await fetch(`${BASE}faux-nas/fiche-sync.php?action=synchro&v=2`, { method: 'POST', headers: { 'X-Carnet-Cle': FAUX_NAS.cle }, body: JSON.stringify({ depuis: 0, modifs: [{ id: ID, maj: x.maj + 1, donnees: { ...x.donnees, demandes: { '0123456789abcdef': { p, le: Date.now() } } } }] }) });
+      await tour(A); await ouvrir(A); await tour(A); await effacer(A); await taper(A, URL2, CLE2); const y = await surNas(); verif('Fausse demande déposée dans le fichier : ignorée, aucune réponse, disparaît à la saisie suivante', [(await a(A)), 'env' in y.donnees, 'demandes' in y.donnees, enClair(y), await lireBloc(y)], [2, false, false, false, 2]); verif('Rien d’autre que le bloc du mot de passe', Object.keys(y.donnees).sort(), Object.keys(x.donnees).sort());
+    },
+    // v1.64 (F181) : séquence réelle : A (PC, Chromium) et B (iPad, WebKit) déjà réglés ; sur A : Effacer, puis nouvelle clé. VERSION_TEST = ancien dossier
+    async reel() {
+      for (const [quoi, mdpA, mdpB, deux = false] of [['même mot de passe', FAUX_NAS.cle, FAUX_NAS.cle], ['espace en trop sur B', FAUX_NAS.cle, `${FAUX_NAS.cle} `], ['espace en trop sur A', ` ${FAUX_NAS.cle}`, FAUX_NAS.cle], ['deux mots de passe acceptés par le NAS', FAUX_NAS.cle, 'cle-de-depot-fictive', true]].filter((_, i) => !process.env.CAS || +process.env.CAS === i)) { // CAS : un seul (vrai PHP : pas remis à zéro entre deux)
+        FAUX_SYNC.remettre(); FAUX_NAS.cle2 = 'cle-de-depot-fictive'; const v = process.env.VERSION_TEST ? { ancien: 'VERSION_TEST' } : {};
+        const A = await appareil({ pc: true, ...v }), B = await appareil(v); await nas(A, mdpA); await taper(A, URL1, CLE1); await nas(B, mdpB); await tour(A); await tour(B); const avant = await a(B); await effacer(A); await tour(B); await taper(A, URL2, CLE2); await tour(B); await tour(A); await tour(B);
+        verif(`${quoi} : point vert sur B, nouvelle clé ${deux ? 'illisible' : 'reçue'}`, [await B.evaluate(() => document.getElementById('voyant-synchro').dataset.etat), avant, await a(B)], ['ok', deux ? 0 : 1, deux ? 0 : 2]);
+        if (deux && !process.env.VERSION_TEST) { console.log('     ', await diag(B)); await reglages(B); await B.click('#reglages-deconnexion'); await B.click('#confirmer-oui'); await pause(200); await nas(B, mdpA); verif('… même mot de passe NAS que A mis sur B : clé lue, sans la retaper', await a(B), 2); }
+        if (!process.env.VERSION_TEST) { const r0 = (await surNas()).rev; for (let i = 0; i < 2; i++) for (const p of [A, B]) await tour(p); const l = await diag(B), n = JSON.stringify(await surNas()); verif('… jamais en clair, aucun aller-retour, Import. mission', [enClair(n), (await surNas()).rev - r0, await missions(B)], [false, 0, 2]); console.log('     ', l, '|', (await diag(A)).slice(0, 110)); }
+        await A.context().close(); await B.context().close();
+      }
+      FAUX_NAS.cle2 = '';
+    },
     async isole() {
       const A = await appareil(); await nas(A); await taper(A, URL1, CLE1); const B = await appareil(); await taper(B, URL2, CLE2); verif('Sans NAS : utilisables sur l’appareil, rien n’est envoyé', [await missions(B), await a(A)], [2, 1]);
       verif('Sans NAS : « Effacer » ne parle pas des autres appareils', await effacer(B), ''); await nas(B); await tour(A); verif('Effacés avant la première connexion : rien d’effacé ailleurs, B reçoit', [await a(A), await a(B)], [1, 1]);
       await reglages(B); await B.click('#reglages-deconnexion'); await B.click('#confirmer-oui'); await pause(300); await tour(A); verif('Déconnexion du NAS sur B : A inchangé', await a(A), 1);
     },
   };
-  for (const x of (process.argv[2] || 'partage,journee,concurrence,ancien,auto,tardif,isole,motdepasse,migration').split(',')) { FAUX_SYNC.remettre(); try { await P[x](); } catch (er) { ko++; console.log(`KO  ${x} : ${String(er.message).split('\n')[0]}`); } for (const c of nav.contexts()) await c.close(); }
+  for (const x of (process.argv[2] || 'partage,journee,concurrence,ancien,auto,tardif,isole,motdepasse,migration,reel,reprise,fausse').split(',')) { FAUX_SYNC.remettre(); try { await P[x](); } catch (er) { ko++; console.log(`KO  ${x} : ${String(er.message).split('\n')[0]}`); } for (const c of nav.contexts()) await c.close(); }
   verif('Aucun appel au vrai NAS ni au vrai Google', dehors, 0);
-  await nav.close(); console.log(ko ? `${ko} KO` : 'TOUT OK'); process.exit(ko ? 1 : 0);
+  if (chrome) await chrome.close(); await nav.close(); console.log(ko ? `${ko} KO` : 'TOUT OK'); process.exit(ko ? 1 : 0);
 })();
