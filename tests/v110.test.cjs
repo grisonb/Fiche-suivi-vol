@@ -49,7 +49,7 @@ const fuel = async (nom, o) => fichier(nom, await fabriquerFuel(PDFLib, o));
 // ---------- Aides page ----------
 const textes = (pg) => pg.evaluate(() => {
   const r = {};
-  for (const t of document.querySelectorAll('#calque-textes text')) { const k = t.dataset.cle; r[k] = r[k] ? r[k] + '|' + t.textContent : t.textContent; }
+  for (const t of document.querySelectorAll('#calque-textes .texte')) { const k = t.dataset.cle, v = t.getAttribute('aria-label') || t.textContent; r[k] = r[k] ? r[k] + '|' + v : v; }
   return r;
 });
 const indication = (pg) => pg.textContent('#indication');

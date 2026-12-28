@@ -251,5 +251,7 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
   **Jamais de rechargement pendant une recherche de version (`update()`)** : WebKit bloque alors les suivantes jusqu'à la fermeture de l'appli.
 - `outils/nodew.sh tests/v157.test.cjs [ipad,portrait,telephone,pob,maj,pdf]` (`ANCIEN_V156` ; `POB_DE` = dossier à mesurer) : F166 (palier du profil
   remonté, js/profil.js `MONTE`) et F167 (date aérée), écran seulement ; F168 (POB centré sur l'encre mesurée de la police, écran et PDF).
+- `outils/nodew.sh tests/v158.test.cjs [ipad,portrait,telephone,pob,maj,pdf]` (`ANCIEN_V157`) : F168 bis (POB en contours embarqués,
+  js/chiffres-pob.js, généré par outils/generer-chiffres-pob.cjs ; `cheminPob`, écran et PDF) ; F169 à F175 (lettres et couleurs, avion), écran seulement.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

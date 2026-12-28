@@ -837,3 +837,14 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
 - F168 : POB centré sur l'encre réelle des chiffres, mesurée sur la police de l'appareil (avant : table fixe d'Helvetica), et sur le centre
   exact du rond du modèle. Écart mesuré en test : 0,2 px au plus (environ 1 px avant), écran et PDF.
 - F166 et F167 : écran seulement. PDF : seul le POB change. Nouveau cache hors ligne.
+
+## v1.58 — 28 décembre 2026
+- F168 bis : POB dessiné avec des contours embarqués (js/chiffres-pob.js : TeX Gyre Heros Bold, équivalent libre d'Helvetica Bold), plus avec
+  la police de l'appareil : même dessin et même place sur iPad, téléphone, PC et PDF. Boîte de l'encre centrée sur le rond (0,1 px).
+  Correction à l'œil, vers la gauche : « 1 » (2 unités), « 11 » (1,5), « 4 » (1). La mesure de police de la v1.57 est retirée.
+- F169, F171 : « H » des ovales d'heures et « Kg » des ovales violets en gras. F174 : « FL » et « Nm » en gras, 20 % plus gros.
+- F170 : avion de croisière au milieu du palier.
+- F172, F173 : cases jaunes et vertes : « H », « . » et « Kg » dans la couleur et l'écriture des chiffres dès qu'une valeur est montrée ; case vide
+  ou simple prévision (écriture fine) : lettres noires du modèle.
+- F175 : ligne(s) de dégagement d'une seule couleur (#3e5570), pointillé noir gardé.
+- F169 à F175 : écran seulement. PDF : seul le POB change. Nouveau cache hors ligne.

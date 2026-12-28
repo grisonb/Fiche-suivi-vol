@@ -3,7 +3,7 @@
 import { VERSION } from './version.js';
 import { ZONE_NOTES } from './fiche.js';
 import { rendreProfil } from './profil.js';
-import { rendreOvales, texteEcran, zoneEcran } from './ovales.js';
+import { rendreOvales, texteEcran, zoneEcran, formesEcran } from './ovales.js';
 import { installerMaj, placeARetrouver } from './maj.js';
 import { couleurValeur } from './couleurs.js';
 import { rendreCases, formeCase, cheminArrondi, RAYON } from './cases.js';
@@ -515,7 +515,7 @@ function afficher() {
   // Formes dessinées par l'appli (ovale du délestage redessiné, triangle Δ) : mêmes tracés que dans le PDF.
   const gf = $('calque-formes');
   gf.replaceChildren();
-  for (const o of formesFiche(f)) {
+  for (const o of formesEcran(formesFiche(f), f, sombre.estSombre())) {
     if (o.type === 'decalage') {
       // F33 : zone du modèle effacée, puis le même morceau de l'image de fond posé dy plus haut (découpé).
       // v1.27 (F104) : « copie » : rien d'effacé (le morceau reste aussi à sa place)
@@ -531,7 +531,7 @@ function afficher() {
       if (o.eclaircir) el('rect', { x: o.x, y: o.y, width: o.l, height: o.h, fill: o.eclaircir, class: 'teinte-jour', style: 'mix-blend-mode: color-dodge' }, gf);
     }
     else if (o.type === 'ellipse') el('ellipse', { cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, fill: 'none', stroke: ec(o.trait), 'stroke-width': (o.epaisseur / S).toFixed(3), 'data-cle': o.cle || '' }, gf);
-    else if (o.type === 'chemin') el('path', { d: o.d, fill: ec(o.remplissage), 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
+    else if (o.type === 'chemin') el('path', { d: o.d, fill: o.ecran || ec(o.remplissage), 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
   }
   rendreOvales($('calque-ovales'), f, ec, sombre.estSombre()); // v1.56 (F163 à F165) : écran seulement
   rendreCases($('calque-cases'), f, el, ec); // v1.50 (F151) : écran seulement
@@ -540,6 +540,7 @@ function afficher() {
   for (const brut of textesFiche(f)) {
     const t = texteEcran(brut, f); // v1.56 (F165)
     const couleur = couleurValeur(t, sombre.estSombre(), ec); // v1.51 (F153) : écran seulement
+    if (t.chemin) { el('path', { d: t.chemin, fill: couleur, class: 'texte', 'data-cle': t.cle, 'aria-label': t.t }, gt); continue; } // v1.58 (F168 bis) : POB
     const attrs = {
       x: t.x.toFixed(3), y: t.y, 'font-size': (t.taille / S).toFixed(3), class: 'texte', 'data-cle': t.cle,
       'font-family': POLICES[t.police].css, 'font-weight': POLICES[t.police].poids, fill: couleur,

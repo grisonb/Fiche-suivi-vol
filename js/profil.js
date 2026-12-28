@@ -20,10 +20,10 @@ const milieu = ([x, y], [u, v]) => [(x + u) / 2, (y + v) / 2];
 const pente = ([x, y], [u, v]) => (Math.atan2(v - y, u - x) * 180) / Math.PI;
 const pt = (p) => p.map(n).join(' ');
 
-// Place et inclinaison des trois avions : milieu de la montée ; début du palier ; milieu de la descente.
+// Place et inclinaison des trois avions : milieu de la montée, du palier (v1.58, F170) et de la descente.
 export function placesAvions() {
   const { depart: a, montee: b, descente: c, arrivee: d } = PROFIL;
-  return [[milieu(a, b), pente(a, b)], [[306, b[1]], 0], [milieu(c, d), pente(c, d)]];
+  return [[milieu(a, b), pente(a, b)], [milieu(b, c), 0], [milieu(c, d), pente(c, d)]];
 }
 // ecran : couleur claire → couleur d'écran (mode sombre). Redessiné seulement si le thème change.
 export function rendreProfil(g, ecran) {

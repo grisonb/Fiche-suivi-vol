@@ -4,7 +4,7 @@
 // [thème clair, thème sombre]. Sur les cases jaunes, vert plus clair en sombre (l'autre y serait illisible).
 export const HEURE = ['#0f6e3c', '#6fd39b'], HEURE_JAUNE = ['#0f6e3c', '#bdf5d3'];
 export const CARBURANT = ['#5b0a91', '#ddaaff'];
-const DEGAGEMENT = ['#546e8c', '#9fb4c6'];
+export const DEGAGEMENT = ['#3e5570', '#9fb4c6']; // v1.58 (F175) : un peu plus foncé ; aussi « ALT », « / », « Nm », « Kg »
 const CHARGE = ['#9a3412', '#f59e7c'];
 export const COULEURS_VALEURS = {
   etd: HEURE, eta: HEURE, tempsVol: HEURE,

@@ -32,13 +32,13 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const ATTENDU = {
     '#0b2a8a': ['date', 'dep', 'arr', 'etape', 'indicatif', 'fl', 'nm', 'jour'], '#0f6e3c': ['etd', 'eta', 'tempsVol', 'blocDep', 'tempsBloc', 'blocArr', 'estimArr'],
-    '#5b0a91': ['conso', 'fuelLdg', 'fuelTO', 'fuelDep', 'consoReelle', 'fuelArr', 'fuelArrPrev', 'consoKg'], '#546e8c': ['altCode', 'altDist', 'altFuel', 'altHautCode', 'altHautDist', 'altHautFuel'],
+    '#5b0a91': ['conso', 'fuelLdg', 'fuelTO', 'fuelDep', 'consoReelle', 'fuelArr', 'fuelArrPrev', 'consoKg'], '#3e5570': ['altCode', 'altDist', 'altFuel', 'altHautCode', 'altHautDist', 'altHautFuel'],
     '#9a3412': ['pax', 'paxTotal', 'fret'], '#e00000': ['slot1', 'miniKg', 'miniCode', 'pob'], '#ff0000': ['slotTolerance'], '#000000': ['fdm', 'paxBase'], '#1e9be0': ['refuelling'],
   };
-  const couleurs = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#calque-textes text')].map((t) => [t.dataset.cle, t.getAttribute('fill')])));
+  const couleurs = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#calque-textes .texte')].map((t) => [t.dataset.cle, t.getAttribute('fill')])));
   const ecarts = (c) => Object.entries(c).filter(([k, v]) => k !== 'delta' && !(ATTENDU[v] || []).includes(k));
   // valeurs, zones : mêmes places et polices qu'en v1.50 (couleur à part ; FL, distance, temps de vol, date et POB déplacés en v1.56 et v1.57)
-  const places = async (p) => JSON.stringify((await textes(p)).filter((s) => !/^(fl|nm|tempsVol|date|pob)[|]/.test(s)).map((s) => s.replace(/[|][^|]*$/, '')));
+  const places = async (p) => JSON.stringify((await textes(p)).filter((s) => !/^(fl|nm|tempsVol|date|pob|consoKg)[|]/.test(s)).map((s) => s.replace(/[|][^|]*$/, '')));
   // le nouveau trait et les avions ne touchent ni valeur, ni ovale, ni case : boîtes (unités) + tracé des ovales
   const touche = (p) => p.evaluate(async () => {
     const { CASES } = await import('./js/fiche.js'), svg = document.getElementById('fiche'), m = svg.getScreenCTM().inverse(), out = [];
@@ -72,7 +72,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
       const seul = logs[0]; logs[0] = await fauxLog('c.pdf', { ...L, dep: 'PPPP', arr: 'QQQQ', etd: '0800', etaZ: '0901', alts: [{ code: 'RRRR', dist: 41, used: 205 }, { code: 'SSSS', dist: 88, used: 390 }] });
       const [A, S] = await Promise.all([appareil(neuf), appareil(neuf, { colorScheme: 'dark' })]);
       await A.screenshot({ path: cap('alt2') }); const c = await couleurs(A);
-      verif('Deux dégagements : ALT 1 et ALT 2 en bleu-gris', ['altHautCode', 'altHautDist', 'altHautFuel', 'altCode', 'altDist', 'altFuel'].map((k) => c[k]), Array(6).fill('#546e8c'));
+      verif('Deux dégagements : ALT 1 et ALT 2 en bleu-gris', ['altHautCode', 'altHautDist', 'altHautFuel', 'altCode', 'altDist', 'altFuel'].map((k) => c[k]), Array(6).fill('#3e5570'));
       verif('Avec 2 dégagements : trait et avions libres', await touche(A), [true, []]);
       await remplir(S); await pause(800); await S.screenshot({ path: cap('sombre') });
       verif('Thème sombre : contraste des valeurs d’au moins 3 sur leur fond', await S.evaluate(async () => {

@@ -1,10 +1,10 @@
 // Service worker : met toute l'application en cache pour un fonctionnement hors ligne.
 // Changer VERSION à chaque livraison (même valeur que js/version.js).
-const VERSION = '1.57';
+const VERSION = '1.58';
 const CACHE = 'fiche-suivi-vol-v' + VERSION;
 const FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/analyse.js', 'js/fiche.js', 'js/cases.js', 'js/profil.js', 'js/ovales.js', 'js/couleurs.js', 'js/wb.js', 'js/maj.js', 'js/impression.js', 'js/stockage.js', 'js/version.js',
+  'js/app.js', 'js/analyse.js', 'js/fiche.js', 'js/cases.js', 'js/chiffres-pob.js', 'js/profil.js', 'js/ovales.js', 'js/couleurs.js', 'js/wb.js', 'js/maj.js', 'js/impression.js', 'js/stockage.js', 'js/version.js',
   'js/polices.js', 'js/notes.js', 'js/notes-ui.js', 'js/carnet.js', 'js/clavier.js', 'js/visionneuse.js', 'js/reimport.js', 'js/synchro.js', 'js/fdm.js', 'js/documents.js', 'js/retour.js', 'js/test-gestes.js', 'js/zoom-fiche.js', 'js/nuit.js', 'js/fuseaux.js', 'js/glyphes-alt.js', 'js/sombre.js', 'js/archives.js', 'js/archives-nas.js',
   'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/pdf-lib.min.js', 'vendor/fontkit.umd.min.js',
   'polices/BlackOpsOne-Regular.ttf', 'polices/PatrickHand-Regular.ttf',

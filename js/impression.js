@@ -49,6 +49,7 @@ export async function genererPdf({ PDFLib, fontkit, modele, fiches, lireOctets }
       else if (o.type === 'chemin') feuille.drawSvgPath(o.d, { x: X(0), y: Y(0), scale: S * K, color: couleur(o.remplissage) });
     }
     for (const t of textesFiche(f)) {
+      if (t.chemin) { feuille.drawSvgPath(t.chemin, { x: X(0), y: Y(0), scale: S * K, color: couleur(t.couleur) }); continue; } // v1.58 (F168 bis) : POB
       const opts = { x: X(t.x), y: Y(t.y), size: t.taille * K, font: polices[t.police], color: couleur(t.couleur) };
       if (t.contour) {
         // Faux gras : texte rempli ET contouré (0,9 pt), même couleur.

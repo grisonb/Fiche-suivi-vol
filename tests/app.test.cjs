@@ -30,8 +30,8 @@ const IPAD = {
 // Textes affichés sur la fiche, regroupés par champ.
 const textes = (pg) => pg.evaluate(() => {
   const r = {};
-  for (const t of document.querySelectorAll('#calque-textes text')) {
-    const k = t.dataset.cle; r[k] = r[k] ? r[k] + '|' + t.textContent : t.textContent;
+  for (const t of document.querySelectorAll('#calque-textes .texte')) {
+    const k = t.dataset.cle, v = t.getAttribute('aria-label') || t.textContent; r[k] = r[k] ? r[k] + '|' + v : v; // POB : contour (v1.58)
   }
   return r;
 });
@@ -359,7 +359,7 @@ const segmentsNote = (pg, id) => pg.$$eval(`#calque-notes .note[data-id="${id}"]
   await saisir(pg, 'pax', '3');
   tt = await textes(pg);
   verif('PAX 3 → cadre 5, POB 7', [tt.pax, tt.paxTotal, tt.pob], ['3', '5', '7']);
-  verif('POB en rouge 48 pt', await pg.$eval('#calque-textes text[data-cle="pob"]', (e) => [e.getAttribute('fill'), (+e.getAttribute('font-size') * 595.32 / 827).toFixed(1)]), ['#e00000', '48.0']);
+  verif('POB en rouge, contour fixe (v1.58)', await pg.$eval('#calque-textes [data-cle="pob"]', (e) => [e.getAttribute('fill'), e.tagName]), ['#e00000', 'path']);
 
   // FRET
   await saisir(pg, 'fret', '250');

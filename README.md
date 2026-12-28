@@ -40,4 +40,4 @@ Sans réglages, aucun appel n'est fait.
 - [pdf.js](https://github.com/mozilla/pdf.js) (Apache 2.0), [pdf-lib](https://github.com/Hopding/pdf-lib) (MIT)
   et [@pdf-lib/fontkit](https://github.com/Hopding/fontkit) (MIT), dans `vendor/`.
 - Polices [Black Ops One](https://fonts.google.com/specimen/Black+Ops+One) et
-  [Patrick Hand](https://fonts.google.com/specimen/Patrick+Hand) (licence SIL OFL 1.1, textes dans `polices/`).
+  [Patrick Hand](https://fonts.google.com/specimen/Patrick+Hand) (licence SIL OFL 1.1, textes dans `polices/`) ; chiffres du POB : contours de TeX Gyre Heros Bold (GUST Font License).

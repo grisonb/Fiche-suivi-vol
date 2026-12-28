@@ -1,6 +1,6 @@
 // Test ciblé et COURT de la v1.57 : F166 (profil aéré) et F167 (date aérée), écran seulement ; F168 (POB centré sur l'encre, écran et PDF).
 // Tout est INVENTÉ. ANCIEN_V156 = dossier de la v1.56 ; POB_DE : dossier à mesurer pour « pob » (la version courante par défaut).
-// Lancement : outils/nodew.sh tests/v157.test.cjs [ipad,portrait,telephone,pob,maj,pdf]
+// Lancement : outils/nodew.sh tests/v157.test.cjs [ipad,portrait,telephone,maj,pdf] (« pob » : remplacé par celui de v158)
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { webkit, demarrerServeur, rendrePdf, RACINE } = require('./commun.cjs');
 const { fauxLog } = require('./faux-log.cjs');
@@ -140,7 +140,7 @@ document.getElementById('f').onclick=()=>dire('fermer');if(M==='ok'||M==='sans-f
         for (const [i, n] of NOMBRES.entries()) {
           if (i) await p.click('#btn-suiv'); await p.waitForFunction((k) => document.getElementById('indication').textContent.startsWith(`${k} /`), i + 1); await p.waitForFunction(() => { const r = document.getElementById('fiche').getBoundingClientRect(), v = `${r.x} ${r.y}`, ok = r.x >= 0 && r.x < innerWidth / 3 && window.vue === v && !document.querySelector('.page-sortante'); window.vue = v; return ok; }, null, { polling: 120 }); await pause(60);
           const z = await p.evaluate(([x, y, l, h]) => { const M = document.getElementById('fiche').getScreenCTM(), a = new DOMPoint(x, y).matrixTransform(M), b = new DOMPoint(x + l, y + h).matrixTransform(M); return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y }; }, zone(1));
-          r[n].lu = await p.textContent('#calque-textes [data-cle="pob"]'); const png = await p.screenshot({ clip: z }); if (/^[147]$|47/.test(n)) fs.writeFileSync(cap(`pob-${process.env.POB_DE ? 'avant' : 'apres'}-${nom}-${n}`), png); r[n][nom] = (await mesurerPob(m, png)).map((v) => +(v / 3).toFixed(2));
+          r[n].lu = await p.getAttribute('#calque-textes [data-cle="pob"]', 'aria-label'); const png = await p.screenshot({ clip: z }); if (/^[147]$|47/.test(n)) fs.writeFileSync(cap(`pob-${process.env.POB_DE ? 'avant' : 'apres'}-${nom}-${n}`), png); r[n][nom] = (await mesurerPob(m, png)).map((v) => +(v / 3).toFixed(2));
         }
         if (nom !== 'ipad') return;
         const octets = Buffer.from(await p.evaluate(async () => { const { genererPdf } = await import('./js/impression.js'), s = await import('./js/stockage.js'), lire = async (u) => new Uint8Array(await (await fetch(u)).arrayBuffer()); const f = (await s.toutesLesFiches()).filter((x) => !x.type).sort((a, b) => +a.pax - +b.pax); const o = await genererPdf({ PDFLib: window.PDFLib, fontkit: window.fontkit, modele: await lire('modele/modele.pdf'), fiches: f, lireOctets: lire }); let t = ''; for (const c of o) t += String.fromCharCode(c); return btoa(t); }), 'base64');
@@ -155,7 +155,7 @@ document.getElementById('f').onclick=()=>dire('fermer');if(M==='ok'||M==='sans-f
       await revenir(p); verif('v1.56 ouverte : v1.57 téléchargée en fond, page non rechargée', [avant.version, await attendre(async () => (await vu(p)).attend), (await vu(p)).temoin], ['v1.56', true, 1]);
       await pause(500); await revenir(p); verif('Retour suivant : v1.57, même étape', [await charge(p, VERSION), await ind(p)], [true, '2 / 3']); await pause(500);
       verif('Cache complet, ancien retiré', await p.evaluate(async () => { const l = (await caches.keys()).filter((x) => /fiche/.test(x)); return [l, (await (await caches.open(l[0])).keys()).length]; }), [[`fiche-suivi-vol-v${VERSION}`], FICHIERS.length + 1]);
-      e.coupe = true; await p.reload(); await p.waitForSelector('body[data-pret="1"]'); await etape(p, 2); await saisirPax(p, '2'); verif('SANS RÉSEAU : v1.57, fiches gardées, POB affiché', [(await vu(p)).version, await ind(p), await p.textContent('#calque-textes [data-cle="pob"]')], [`v${VERSION}`, '2 / 3', '6']); e.fin();
+      e.coupe = true; await p.reload(); await p.waitForSelector('body[data-pret="1"]'); await etape(p, 2); await saisirPax(p, '2'); verif('SANS RÉSEAU : v1.57, fiches gardées, POB affiché', [(await vu(p)).version, await ind(p), await p.getAttribute('#calque-textes [data-cle="pob"]', 'aria-label')], [`v${VERSION}`, '2 / 3', '6']); e.fin();
     },
     // sans PAX : PDF identique à la v1.56 au pixel près ; avec PAX : seul l'intérieur du rond POB change
     async pdf() {
@@ -164,6 +164,6 @@ document.getElementById('f').onclick=()=>dire('fermer');if(M==='ok'||M==='sans-f
       const [n, , z] = await ecart(im[0][1], im[1][1]), u = im[0][1].readUInt32BE(16) / 2 / 827; verif('PDF avec POB 6 : seuls des points dans le rond POB changent', [n > 0, z[0] > 657 * u && z[2] < 796 * u && z[1] > 243 * u && z[3] < 363 * u], [true, true]);
     },
   };
-  for (const n of (process.argv[2] || 'ipad,portrait,telephone,pob,maj,pdf').split(',')) { try { await PARTIES[n](); } catch (x) { ko++; console.log(`KO  ${n} :`, x.message.slice(0, 500)); } }
+  for (const n of (process.argv[2] || 'ipad,portrait,telephone,maj,pdf').split(',')) { try { await PARTIES[n](); } catch (x) { ko++; console.log(`KO  ${n} :`, x.message.slice(0, 500)); } }
   verif('Aucun appel extérieur (vrai NAS compris)', vraiNas, 0); console.log(ko ? `${ko} KO` : 'TOUT OK'); fs.rmSync(TEMP, { recursive: true, force: true }); await nav.close(); process.exit(ko ? 1 : 0);
 })();

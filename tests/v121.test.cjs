@@ -66,7 +66,7 @@ async function etape(pg, n) { // va à l'étape n (1…) par les flèches
   }
   await pg.waitForTimeout(250);
 }
-const textes = (pg, cle) => pg.evaluate((cle) => [...document.querySelectorAll(`#calque-textes text[data-cle="${cle}"]`)].map((t) => t.textContent), cle);
+const textes = (pg, cle) => pg.evaluate((cle) => [...document.querySelectorAll(`#calque-textes [data-cle="${cle}"]`)].map((t) => t.getAttribute('aria-label') || t.textContent), cle);
 const bulle = (pg) => pg.evaluate(() => {
   const b = document.getElementById('bulle-message');
   if (!b || b.hidden) return null;

@@ -2,7 +2,8 @@
 // Coordonnées en « unités 827 » depuis le coin HAUT-GAUCHE de la page A4 portrait du modèle.
 // En points PDF : X = x × S, Y = 841.92 − y × S, avec S = 595.32 / 827 (Y = ligne de base).
 
-import { largeur, encre, encreAppareil } from './polices.js';
+import { largeur, encre } from './polices.js';
+import { CHIFFRES } from './chiffres-pob.js';
 import { GLYPHES, CADRATIN } from './glyphes-alt.js';
 
 export const PAGE_L = 595.32;
@@ -116,6 +117,18 @@ export const CENTRES_ENCRE = {
   etd: { cx: null, cy: 451.6 },
   eta: { cx: null, cy: 447.2 },
 };
+// v1.58 (F168 bis) : POB dessiné avec des contours EMBARQUÉS (js/chiffres-pob.js), plus avec la police de l'appareil : même
+// dessin et même place sur iPad, téléphone, PC et dans le PDF. Boîte de l'encre du nombre centrée sur le rond ; OPTIQUE :
+// petite correction à l'œil [vers la droite, vers le bas] en unités.
+const OPTIQUE = { 1: [-2, 0], 4: [-1, 0], 11: [-1.5, 0] }; // leur barre verticale, à droite, les fait paraître décalés
+export function cheminPob(t, cx, cy, taille) {
+  const k = taille / S / 1000, c = [...t].map((x) => CHIFFRES[x]), [ox, oy] = OPTIQUE[t] || [0, 0];
+  let a = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const debuts = c.map((g) => { const x = a; a += g.a; x0 = Math.min(x0, x + g.b[0]); x1 = Math.max(x1, x + g.b[2]); y0 = Math.min(y0, g.b[1]); y1 = Math.max(y1, g.b[3]); return x; });
+  const X = (v) => +(cx + ox + (v - (x0 + x1) / 2) * k).toFixed(3), Y = (v) => +(cy + oy - (v - (y0 + y1) / 2) * k).toFixed(3);
+  const d = c.map((g, i) => g.d.replace(/([MLQC])([^MLQCZ]*)/g, (m, l, n) => l + n.trim().split(/\s+/).map((v, j) => (j % 2 ? Y(+v) : X(debuts[i] + +v))).join(' '))).join('');
+  return { d, x: X(0), y: Y(0), largeur: a * k };
+}
 // Ligne de base pour centrer verticalement l'encre de « texte » sur cy.
 export const baseEncre = (texte, police, taille, cy) => { const e = encre(texte, police, taille); return +(cy + (e.y0 + e.y1) / 2 / S).toFixed(2); };
 // Début du texte pour centrer horizontalement son encre sur cx.
@@ -198,12 +211,12 @@ export const CHAMPS_DEGAGEMENTS = ['altHautCode', 'altHautDist', 'altHautFuel', 
 // Ligne 1 : valeurs à 202 (haut des chiffres ≈ 182 : 17 sous MILAN) ; ligne 2 : valeurs à 240 (pointillé 243,8 à 246,3 :
 // 9 au-dessus de l'ovale FL ; bas des kg à 15). Écart entre les lignes : 38 (18 entre l'encre des deux lignes).
 export const ALT_BASES = [202, 240];
-const ALT_MODELE = { base: 220, basePolice: (PAGE_H - 682.92) / S, taille: 21, x: [10.92, 135.98, 202.04, 316.48] }; // points PDF
+export const ALT_MODELE = { base: 220, basePolice: (PAGE_H - 682.92) / S, taille: 21, x: [10.92, 135.98, 202.04, 316.48] }; // points PDF
 const ALT_MASQUE = [9, 195.5, 466, 33]; // ligne « ALT: » d'origine (lettres, valeurs, pointillé) ; rien d'autre dedans
 const ALT_POINTILLE = [14, 223.8, 455, 2.8];
 export const deuxDegagements = (f) => !!(f && (f.altHautCode || f.altHautDist || f.altHautFuel));
 // Contour d'un texte (lettres du modèle) : chemin SVG en unités 827, début x (points PDF), ligne de base y (unités).
-function cheminTexte(t, xPt, yBase, taille) {
+export function cheminTexte(t, xPt, yBase, taille) {
   const k = taille / S / CADRATIN;
   let x = xPt / S, d = '';
   for (const ch of t) {
@@ -662,9 +675,9 @@ export function textesFiche(f) {
     // F67 : centré sur l'encre
     pose('paxTotal', c.paxTotal, debutEncre(c.paxTotal, 'hb', taille, cx), baseEncre(c.paxTotal, 'hb', taille, cy), taille, 'g');
   }
-  if (c.pob) { // v1.57 (F168) : centré sur l'encre mesurée de la police de l'appareil
-    const e = encreAppareil(c.pob, 'hb', 48), { cx, cy } = CENTRES_ENCRE.pob;
-    pose('pob', c.pob, +(cx - (e.x0 + e.x1) / 2 / S).toFixed(2), +(dy(cy) + (e.y0 + e.y1) / 2 / S).toFixed(2), 48, 'g', STYLE.rouge);
+  if (c.pob) { // v1.58 (F168 bis) : contour fixe (chemin), le même à l'écran et dans le PDF
+    const { d, x, y, largeur: l } = cheminPob(c.pob, CENTRES_ENCRE.pob.cx, dy(CENTRES_ENCRE.pob.cy), 48);
+    out.push({ cle: 'pob', t: c.pob, chemin: d, x, y, taille: 48, police: 'hb', couleur: ROUGE, contour: 0, largeur: l });
   }
   // FRET : rapetissé pour tenir dans 226 unités (minimum 10 pt)
   const tf = texteFret(f.fret);
