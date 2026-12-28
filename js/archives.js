@@ -2,6 +2,7 @@
 // notes et volet Carnet de chaque étape ; FDM, FLYOPS, FUEL, GENDEC, CREW, W&B, DIVERS) + les PDF d'origine.
 // Gardée sur l'appareil seulement (IndexedDB, jamais synchronisée) ; « Exporter » en fait UN fichier .json
 // (PDF en base64) qu'on peut réimporter sans doublon (même mission = même identifiant).
+import { ID_NAS } from './drive.js';
 import * as stock from './stockage.js';
 import { ordonnerEtapes } from './fiche.js';
 
@@ -94,7 +95,7 @@ export async function fichierExport(id) {
     const p = await stock.lirePdfArchive(cle).catch(() => null);
     if (p) pdfs.push({ cle, nom: p.nom || '', b64: enBase64(p.octets) });
   }
-  const contenu = { format: FORMAT, version: 1, id: a.id, nom: a.nom, creeLe: a.creeLe, etapes: a.etapes, enregs: a.enregs, pdfs };
+  const contenu = { format: FORMAT, version: 1, id: a.id, nom: a.nom, creeLe: a.creeLe, etapes: a.etapes, enregs: a.enregs.filter((x) => x.id !== ID_NAS), pdfs };
   const nomFichier = `Mission ${a.nom}`.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').slice(0, 120) + '.json';
   return { texte: JSON.stringify(contenu), nomFichier };
 }
@@ -107,7 +108,7 @@ export async function importer(texte) {
   let c;
   try { c = JSON.parse(texte); } catch (_) { throw new Error('fichier illisible'); }
   if (!c || c.format !== FORMAT || !Array.isArray(c.enregs)) throw new Error('ce n’est pas une mission exportée');
-  const enregs = c.enregs.filter((x) => x && typeof x.id === 'string');
+  const enregs = c.enregs.filter((x) => x && typeof x.id === 'string' && x.id !== ID_NAS); // v1.61 : jamais les réglages Drive
   const id = await idMission(enregs);
   const pdfs = [];
   for (const p of c.pdfs || []) {

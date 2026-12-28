@@ -873,3 +873,12 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
   sont archivées ailleurs).
 - Corrigé (défaut depuis la v1.27) : un PDF inconnu créait une étape vide au lieu d'aller dans DIVERS (cases facultatives comptées à tort).
 - Impression et PDF inchangés. Nouveau cache hors ligne (js/drive.js ajouté).
+
+## v1.61 — 28 décembre 2026
+- F179 : l'adresse du script et la clé Drive, tapées sur un seul appareil, arrivent sur les autres par la synchro du NAS (fiche-sync.php inchangé).
+  La saisie la plus récente gagne ; « Effacer » efface sur tous les appareils. Réglages tapés en v1.60 : envoyés tout seuls. Nouvelle journée :
+  gardés. Jamais dans la base des fiches, les archives, les missions exportées, les messages ni à l'écran.
+- Sur le NAS : élément « reglage-drive » du registre de la synchro, EN CLAIR (dossier privé hors du web, lu avec le mot de passe seulement) ;
+  effacé = marque sans adresse ni clé, mais les copies quotidiennes du registre (14) gardent l'ancienne valeur un temps.
+- Une version plus ancienne de l'appli range cet élément sans l'afficher ; la v1.61 le reprend à la mise à jour.
+- Impression et PDF inchangés. Nouveau cache hors ligne.

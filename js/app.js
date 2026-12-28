@@ -1078,7 +1078,7 @@ async function reprendreArchive() {
   }
   await new Promise((r) => setTimeout(r, 5)); // dates de modification après celle de la Nouvelle journée
   consultation = null;
-  for (const x of JSON.parse(JSON.stringify(a.enregs))) { delete x.maj; await enregistrer(x); }
+  for (const x of JSON.parse(JSON.stringify(a.enregs))) { if (x.id === drive.ID_NAS) continue; delete x.maj; await enregistrer(x); }
   try { localStorage.setItem(CLE_REPRISE, id); } catch (_) {}
   document.body.classList.remove('consultation');
   $('bandeau-consultation').hidden = true;
@@ -3169,7 +3169,7 @@ async function demarrer() {
     for (const x of pagesVol) m.set(x.orig, LIB_PAGE[x.type]);
     return m;
   };
-  drive.installer({ importer, suivi, message, confirmer, cles: clesPdf, empreinte: stock.empreinte, sansEtape: () => !fiches.length, ouvrirReglages: () => $('btn-reglages').click() });
+  drive.installer({ partager: synchro.noterReglageDrive, nasConnecte: () => carnet.etatAcces() === 'ok', importer, suivi, message, confirmer, cles: clesPdf, empreinte: stock.empreinte, sansEtape: () => !fiches.length, ouvrirReglages: () => $('btn-reglages').click() });
   $('choix-fichiers').addEventListener('change', async (e) => {
     const liste = [...e.target.files];
     e.target.value = '';
@@ -3316,6 +3316,7 @@ async function demarrer() {
     message(`Polices indisponibles : ${e && e.message ? e.message : e}`, 'erreur');
   }
 
+  await synchro.reprendreReglageDrive().catch(() => {}); // v1.61 (F179)
   await synchro.retirerRevenantes().catch(() => {}); // v1.46
   try { separer(await stock.toutesLesFiches()); } catch (e) { fiches = []; fdms = []; flyops = []; fuels = []; pagesVol = []; wbs = []; divers = []; message('Stockage local indisponible : les fiches ne seront pas conservées.', 'erreur'); }
   // PDF gardés qu'aucune fiche ni FDM n'utilise plus (par exemple appli fermée pendant une suppression) : retirés.
@@ -3375,7 +3376,7 @@ async function demarrer() {
   // Synchro entre les appareils par le NAS (seulement si la clé du NAS est réglée).
   $('voyant-synchro').addEventListener('click', () => { const v = $('voyant-synchro'); if (v.title) message(v.title, ['erreur', 'refusee'].includes(v.dataset.etat) ? 'erreur' : v.dataset.etat === 'a-tester' ? 'alerte' : 'info', 6000); });
   carnet.migrerAcces(); // v1.9 : appareils déjà synchronisés = déjà testés
-  synchro.installerSynchro({ apresDistant, message, voyant: voyantSynchro, demanderEffacement, demanderAncien, apresTour: async () => { await relireEquipages(true).catch(() => {}); await completerAffiches(); } });
+  synchro.installerSynchro({ reglageDrive: drive.reglagesRecus, apresDistant, message, voyant: voyantSynchro, demanderEffacement, demanderAncien, apresTour: async () => { await relireEquipages(true).catch(() => {}); await completerAffiches(); } });
   if (carnet.etatAcces() !== 'ok') relireEquipages(false).catch(() => {});
   // Liste des missions (si réseau et réglages) : gardée pour le hors ligne. Lue APRÈS le premier tour de synchro :
   // une clé refusée par la synchro coupe aussi cette lecture (un seul appel refusé, F29).

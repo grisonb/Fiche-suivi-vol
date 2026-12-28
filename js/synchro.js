@@ -22,8 +22,13 @@
 // - L'absence d'une fiche sur le NAS ne veut jamais dire « à effacer » : elle est renvoyée.
 // - Plus d'une fiche à effacer d'un coup : question « Effacer N fiches venant d'un autre appareil ? » ; « Non » =
 //   gardées et renvoyées au NAS. Tout ce que la synchro efface est copié 7 jours (stockage.js, Réglages).
+// v1.61 (F179) — réglages Drive (adresse du script, clé) : un élément « reglage-drive » du même registre, hors des fiches (jamais dans la
+// base, les archives ni les questions d'effacement). La saisie la plus récente gagne (saisiLe). « Effacer » = l'élément remplacé par une
+// marque { efface } ; la suppression ordinaire du NAS veut dire « Nouvelle journée » : les réglages sont alors remis. L'envoi porte la date
+// de saisie, ou celle de la version vue sur le NAS + 1 ms : jamais par-dessus une version qu'on n'a pas vue.
 import { migrerSlot } from './fiche.js';
 import * as stock from './stockage.js';
+import * as drive from './drive.js';
 import { lireReglages, empreinteAdresse, messageErreur, DELAI_MS, etatAcces, noterCleRefusee, surChangementAcces, MESSAGE_CLE_REFUSEE, MESSAGE_A_TESTER } from './carnet.js';
 
 const CLE_ETAT = 'fsv-synchro';
@@ -36,7 +41,7 @@ const ENVOI_MAX = 700 * 1024;
 const SUPPRESSION_MAX_MS = 24 * 3600 * 1000; // suppressions / Nouvelle journée plus vieilles : question avant l'envoi
 const EFFACES_MS = 60 * 86400000;
 
-const etatVide = () => ({ curseur: 0, attente: {}, supprimes: {}, journee: 0, pdfEnvoyes: {}, init: false, derniere: '', nas: '', effaces: {}, docs: {}, confirmes: {}, journeeOk: 0 });
+const etatVide = () => ({ curseur: 0, attente: {}, supprimes: {}, journee: 0, pdfEnvoyes: {}, init: false, derniere: '', nas: '', effaces: {}, docs: {}, confirmes: {}, journeeOk: 0, reglage: 0 });
 // Empreinte courte de l'adresse du NAS (pas l'adresse elle-même) : un autre NAS = nouvelle première synchro.
 const empreinteNas = () => empreinteAdresse(lireReglages().adresse);
 function lireEtat() {
@@ -77,7 +82,7 @@ async function appeler(action, { corps, entetes = {}, extra = '', binaire = fals
   }
 }
 
-const enAttente = (e) => Object.keys(e.attente).length + Object.keys(e.supprimes).length + (e.journee ? 1 : 0);
+const enAttente = (e) => Object.keys(e.attente).length + Object.keys(e.supprimes).length + (e.journee ? 1 : 0) + (e.reglage ? 1 : 0);
 
 function voyant(etat) {
   const textes = {
@@ -115,6 +120,25 @@ export function noterAuto(f) {
   ecrireEtat(e);
   planifier(APRES_MODIF_MS);
   return true;
+}
+// v1.61 (F179) : réglages Drive tapés ou effacés sur cet appareil
+export function noterReglageDrive() { modifierEtat((e) => { e.reglage = drive.saisiLe(); }); planifier(500); }
+// À l'ouverture, avant de lire les fiches : réglages tapés en v1.60 (à partager), ou reçus par la v1.60, qui les rangeait avec les documents.
+export async function reprendreReglageDrive() {
+  if (drive.daterAnciens()) modifierEtat((e) => { e.reglage = drive.saisiLe(); });
+  const x = await stock.lireFiche(drive.ID_NAS);
+  if (x) {
+    const r = drive.recevoir(x);
+    modifierEtat((e) => { delete e.attente[x.id]; delete e.supprimes[x.id]; e.reglage = r === 'ancien' ? (x.maj || 0) + 1 : r === 'illisible' ? e.reglage : 0; });
+    await stock.supprimerFiche(x.id);
+  }
+  if (await stock.lireSauvegarde(drive.ID_NAS)) await stock.retirerSauvegarde(drive.ID_NAS);
+}
+function appliquerReglage(el, rep, bilan) {
+  bilan.reglageVu = true;
+  const r = el.supprime ? 'efface' : drive.recevoir(el.donnees);
+  if (r === 'pris' || r === 'meme') { modifierEtat((e) => { e.reglage = 0; }); if (r === 'pris') bilan.reglage = true; return; }
+  if (drive.saisiLe()) modifierEtat((e) => { e.reglage = Math.max(el.maj, rep.videLe || 0) + 1; }); // Nouvelle journée, ou le nôtre plus récent
 }
 // Suppression volontaire (corbeille « Supprimer la fiche », DIVERS…) : envoyée seulement si cet appareil est déjà
 // synchronisé avec ce NAS ; sinon elle reste locale (un appareil jamais branché n'efface rien ailleurs).
@@ -269,6 +293,7 @@ async function unTour() {
     ecrireEtat(e);
   }
   const premiere = !e.init; // ce tour-ci : réception seulement
+  if (premiere) drive.oublierEffacement();
   // Mémoire des effacements : 60 jours (le NAS garde ses marques 30 jours)
   e = modifierEtat((x) => {
     for (const [id, t] of Object.entries(x.effaces)) if (Date.now() - t > EFFACES_MS && !x.supprimes[id]) { delete x.effaces[id]; delete x.docs[id]; }
@@ -291,7 +316,7 @@ async function unTour() {
       const toutes = await stock.toutesLesFiches();
       for (const f of toutes) if (!f.maj) { f.maj = f.cree || 1; await stock.enregistrerFiche(f); }
       // (une fiche locale plus récente que celle du NAS part aussi ; une identique ou plus ancienne, non)
-      e = modifierEtat((x) => { for (const f of toutes) if (!x.attente[f.id] && !(recus.get(f.id) >= f.maj)) x.attente[f.id] = f.maj; x.init = true; });
+      e = modifierEtat((x) => { for (const f of toutes) if (!x.attente[f.id] && !(recus.get(f.id) >= f.maj)) x.attente[f.id] = f.maj; x.init = true; if (!bilan.reglageVu) x.reglage = drive.saisiLe(); });
       break;
     }
     await demanderAnciens();
@@ -330,12 +355,15 @@ async function unTour() {
       modifs.push(m); taille += t;
     }
     for (const [id, maj] of Object.entries(e.supprimes).slice(0, PAR_ENVOI)) modifs.push({ id, maj, supprime: true });
+    const reglage = e.reglage && drive.pourNas();
+    if (reglage) modifs.push({ id: drive.ID_NAS, maj: e.reglage, donnees: reglage });
     const journee = e.journee || 0;
     const r = await appeler('synchro', { corps: JSON.stringify({ depuis: e.curseur, modifs, journee }), entetes: { 'Content-Type': 'application/json' } });
     if (!r.d) return echec(r);
     derniereErreur = '';
     // 3. Ce qui est parti sort de la file (sauf si la fiche a encore changé entre-temps)
     modifierEtat((x) => {
+      if (x.reglage === e.reglage) x.reglage = 0;
       for (const m of modifs) {
         if (m.supprime) { if (x.supprimes[m.id] === m.maj) delete x.supprimes[m.id]; } else if (x.attente[m.id] === m.maj) delete x.attente[m.id];
       }
@@ -358,6 +386,7 @@ async function unTour() {
     if (t.ok) { modifierEtat((x) => { x.pdfEnvoyes[c] = true; }); bilan.recues++; }
     else if (t.injoignable) return echec(t);
   }
+  if (bilan.reglage && ctx && ctx.reglageDrive) ctx.reglageDrive();
   if (bilan.recues || bilan.supprimees || bilan.remplacees.length) {
     if (bilan.supprimees) await stock.nettoyerLogs(await stock.toutesLesFiches()).catch(() => {});
     if (ctx) await ctx.apresDistant(bilan);
@@ -389,6 +418,7 @@ async function appliquer(elements, rep, bilan) {
   for (const el of elements) {
     if (vus.has(el.id + ':' + el.rev)) continue;
     vus.add(el.id + ':' + el.rev);
+    if (el.id === drive.ID_NAS) { appliquerReglage(el, rep, bilan); continue; }
     const local = await stock.lireFiche(el.id).catch(() => null);
     let e = lireEtat(); // relu à chaque élément (v1.13) : ce que l'appli a noté entre-temps compte
     // v1.46 : effacée ici, et pas modifiée depuis : jamais reprise ; l'effacement que le NAS n'a pas repart
@@ -432,6 +462,7 @@ async function appliquer(elements, rep, bilan) {
   // effacée ici (l'absence ne veut pas dire « supprimée ») : elle est renvoyée au NAS.
   if (rep.complet && Array.isArray(rep.ids)) {
     const vivants = new Set(rep.ids);
+    if (!vivants.has(drive.ID_NAS) && drive.saisiLe()) modifierEtat((x) => { x.reglage = x.reglage || drive.saisiLe(); });
     const aRenvoyer = (await stock.toutesLesFiches()).filter((f) => !vivants.has(f.id) && !bilan.aEffacer.some((y) => y.id === f.id));
     if (aRenvoyer.length) modifierEtat((x) => { for (const f of aRenvoyer) if (!x.attente[f.id]) x.attente[f.id] = f.maj || f.cree || 1; });
   }

@@ -1,7 +1,7 @@
 // v1.60 (F178) : fenêtre « Import. mission » : import manuel de PDF, et missions du Drive de la compagnie.
 // Un petit script Google (hors de ce dépôt, lecture seule) donne la liste des missions et leurs PDF. Son adresse et sa clé sont tapées
-// dans les Réglages et gardées sur CET appareil seulement (localStorage) : ni synchro, ni archive, ni message. Aucune autre adresse
-// n'est jamais appelée. Les PDF reçus passent par l'import habituel (app.js, importer) : mêmes règles que le choix de fichiers.
+// dans les Réglages d'UN appareil ; v1.61 (F179) : les autres les reçoivent par la synchro du NAS. Jamais dans une archive, un message ni le
+// dépôt. Aucune autre adresse n'est jamais appelée. Les PDF reçus passent par l'import habituel (app.js, importer) : mêmes règles que le choix de fichiers.
 const CLE_REGLAGES = 'fsv-drive';
 const CLE_VUS = 'fsv-drive-vus'; // { idMission: { idFichier: { m: date de modification, c: empreinte du PDF } } }
 const RE_ADRESSE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{10,200}\/exec$/;
@@ -14,8 +14,45 @@ const ecrireJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v));
 // ---------- Réglages ----------
 export const adresseValide = (u) => RE_ADRESSE.test(u);
 export const lireReglages = () => { const r = lireJson(CLE_REGLAGES); return r.url && r.cle && adresseValide(r.url) ? { url: r.url, cle: r.cle } : null; };
-const ecrireReglages = (url, cle) => ecrireJson(CLE_REGLAGES, { url, cle });
-const oublierReglages = () => { try { localStorage.removeItem(CLE_REGLAGES); } catch (_) { /* rien */ } };
+const dateSaisie = () => Math.max(Date.now(), (lireJson(CLE_REGLAGES).saisiLe || 0) + 1);
+const ecrireReglages = (url, cle) => { ecrireJson(CLE_REGLAGES, { url, cle, saisiLe: dateSaisie() }); ctx.partager(); };
+const oublierReglages = () => { ecrireJson(CLE_REGLAGES, { efface: true, saisiLe: dateSaisie() }); ctx.partager(); };
+
+// ---------- v1.61 (F179) : partagés entre les appareils par la synchro du NAS (synchro.js) ----------
+// Un seul élément, hors du magasin des fiches : { saisiLe, url, cle } ou, effacé, { saisiLe, efface: true }. La saisie la plus récente gagne
+// (saisiLe). Il porte type « gendec » sans date ni trajet : la v1.60 et Weight & Balance, qui lisent aussi la synchro, ne le montrent pas.
+export const ID_NAS = 'reglage-drive';
+export const saisiLe = () => lireJson(CLE_REGLAGES).saisiLe || 0;
+export function pourNas() {
+  const r = lireJson(CLE_REGLAGES);
+  if (!r.saisiLe) return null;
+  return { id: ID_NAS, type: 'gendec', date: '', dep: '', arr: '', rang: 0, saisiLe: r.saisiLe, ...(r.efface ? { efface: true } : { url: r.url, cle: r.cle }) };
+}
+// → 'pris' (plus récent que le nôtre), 'meme', 'ancien' (le nôtre est plus récent) ou 'illisible'
+export function recevoir(d) {
+  const bon = d && d.saisiLe > 0 && (d.efface === true || (typeof d.url === 'string' && adresseValide(d.url) && typeof d.cle === 'string' && d.cle && d.cle.length <= 200));
+  if (!bon) return 'illisible';
+  if (d.saisiLe < saisiLe()) return 'ancien';
+  const neuf = d.efface ? { efface: true, saisiLe: d.saisiLe } : { url: d.url, cle: d.cle, saisiLe: d.saisiLe };
+  const r = lireJson(CLE_REGLAGES);
+  if (r.saisiLe === neuf.saisiLe && !!r.efface === !!neuf.efface && r.url === neuf.url && r.cle === neuf.cle) return 'meme';
+  ecrireJson(CLE_REGLAGES, neuf);
+  return 'pris';
+}
+// Tapés en v1.60, sans date : la plus ancienne possible (une saisie déjà partagée gagne). → vrai s'ils sont à envoyer
+export function daterAnciens() {
+  const r = lireJson(CLE_REGLAGES);
+  if (r.saisiLe || !r.url) return false;
+  ecrireJson(CLE_REGLAGES, { url: r.url, cle: r.cle, saisiLe: 1 });
+  return true;
+}
+// « Effacer » touché sur un appareil jamais synchronisé : n'efface rien ailleurs (même règle que les fiches, F60)
+export function oublierEffacement() { if (lireJson(CLE_REGLAGES).efface) { try { localStorage.removeItem(CLE_REGLAGES); } catch (_) { /* rien */ } } }
+// Reçus d'un autre appareil : fenêtres ouvertes mises à jour
+export function reglagesRecus() {
+  if (!$('dlg-reglages').hidden) montrerReglages();
+  if (!$('dlg-import').hidden && !document.querySelector('.drive-mission')) chargerListe();
+}
 
 // ---------- Demandes au script ----------
 // POST en texte simple : pas de demande préalable (OPTIONS), que Google n'accepte pas ; la redirection vers la réponse est suivie.
@@ -237,6 +274,7 @@ export function montrerReglages() {
   const ok = !!lireReglages();
   $('drive-connecte').hidden = !ok;
   $('drive-deconnecte').hidden = ok;
+  $('drive-partage').textContent = ctx.nasConnecte() ? 'Partagés avec tes autres appareils par le NAS.' : 'Partagés avec tes autres appareils quand le NAS est connecté.';
   $('reglage-drive-url').value = $('reglage-drive-cle').value = '';
   resultat('');
 }
@@ -271,7 +309,7 @@ export function installer(contexte) {
   $('dlg-import').addEventListener('click', (e) => { if (e.target === $('dlg-import')) fermer(); });
   $('drive-tester').addEventListener('click', tester);
   $('drive-effacer').addEventListener('click', async () => {
-    if (!await ctx.confirmer('Effacer l’adresse et la clé Drive de cet appareil ?', '', 'Oui')) return;
+    if (!await ctx.confirmer('Effacer l’adresse et la clé Drive ?', ctx.nasConnecte() ? 'Elles seront effacées sur tous tes appareils.' : '', 'Oui')) return;
     oublierReglages();
     montrerReglages();
   });
