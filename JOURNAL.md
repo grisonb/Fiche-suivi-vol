@@ -817,3 +817,15 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
 - F160 : Récapitulatif : le numéro et le trajet de la carte sont des boutons qui ouvrent l'étape ; les autres bulles l'ouvrent toujours.
 - F161 : Récapitulatif : toucher le blanc de la carte la passe en gris (« saisie dans le logiciel compagnie »), un 2e toucher la remet en
   blanc. Champ `saisieCompagnie`, synchronisé ; ni imprimé, ni envoyé au Carnet, ni lu par Weight & Balance. Mission archivée : lecture seule.
+
+## v1.56 — 28 décembre 2026
+- F162 : nouvelle version prise sans fermer l'appli (js/maj.js). Recherchée à chaque retour au premier plan et toutes les 15 min, téléchargée en
+  entier en fond, puis en attente : la page ouverte garde ses fichiers. Au retour suivant, si rien n'est en cours et que l'écran n'a pas été
+  touché, rechargement sur la même mission, la même étape et la même page ; sinon bouton « Nouvelle version prête ». Prête à l'ouverture de
+  l'appli : prise tout de suite. Hors ligne : rien. Le passage de la v1.55 à la v1.56 se fait encore à l'ancienne (fermer, rouvrir).
+  Trouvé en test : recharger pendant une recherche de version bloque les suivantes dans WebKit ; les deux ne se croisent donc jamais.
+- F163 : ovales des heures (départ, temps de vol, arrivée) : contour, « H » et point en vert. Le SLOT reste rouge.
+- F164 : ovales de carburant : contour et « Kg » en violet ; l'ovale en Refuelling ne change pas.
+- F165 (essai) : l'ovale FL passe sous le trait du profil, à gauche de la distance ; lettres et contours en bleu marine ; zones de toucher
+  déplacées avec les ovales.
+- F163 à F165 : écran seulement (js/ovales.js). PDF identique à la v1.55. Nouveau cache hors ligne.

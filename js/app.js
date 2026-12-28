@@ -3,6 +3,8 @@
 import { VERSION } from './version.js';
 import { ZONE_NOTES } from './fiche.js';
 import { rendreProfil } from './profil.js';
+import { rendreOvales, texteEcran, zoneEcran } from './ovales.js';
+import { installerMaj, placeARetrouver } from './maj.js';
 import { couleurValeur } from './couleurs.js';
 import { rendreCases, formeCase, cheminArrondi, RAYON } from './cases.js';
 import { CASES, CHAMPS, CHAMPS_LOG, CHAMPS_FACULTATIFS, CHAMPS_DEGAGEMENTS, CHAMPS_VALEUR_LOG, carburantChange, valeurAffichee, poserAffiches, poserDefauts, DEFAUTS_FICHE, zoneChamp, definirBlocUtc, ZONES_CALCULEES, ZONE_PAX_BASE, paxBase, champ, textesFiche, formesFiche, calculs, normaliser, valeurPourSaisie, cleTri, ordonnerEtapes, conflitsHoraires, numeroterEtapes, S, lireRoulage, ecrireRoulage, plusRoulage, arriveePrevue, PAGE_H_U, ETENDUE, BORDS_IMPRIMES, definirEtendue, SLOT_CNL, migrerSlot, historiqueSlot } from './fiche.js';
@@ -361,7 +363,7 @@ function el(nom, attrs, parent) {
 function construireZones() {
   const g = $('calque-zones');
   for (const c of CHAMPS) {
-    const [x, y, l, h] = c.zone;
+    const [x, y, l, h] = zoneEcran(c.cle); // v1.56 (F165) : FL et distance à leur place de l'écran
     const r = el('rect', { x, y, width: l, height: h, rx: 10, class: 'zone', 'data-cle': c.cle }, g);
     r.addEventListener('pointerdown', () => eclairer(r));
     r.addEventListener('click', () => ouvrirCase(c.cle)); // souris (au doigt : installerToucher)
@@ -531,10 +533,12 @@ function afficher() {
     else if (o.type === 'ellipse') el('ellipse', { cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, fill: 'none', stroke: ec(o.trait), 'stroke-width': (o.epaisseur / S).toFixed(3), 'data-cle': o.cle || '' }, gf);
     else if (o.type === 'chemin') el('path', { d: o.d, fill: ec(o.remplissage), 'fill-rule': 'nonzero', 'data-cle': o.cle || '' }, gf);
   }
+  rendreOvales($('calque-ovales'), f, ec, sombre.estSombre()); // v1.56 (F163 à F165) : écran seulement
   rendreCases($('calque-cases'), f, el, ec); // v1.50 (F151) : écran seulement
   rendreProfil($('calque-profil'), ec); // v1.51 (F152) : écran seulement
   zoomFiche.apresDessin(); // F74 : fond net (fiche zoomée) remis dans les morceaux recopiés du modèle
-  for (const t of textesFiche(f)) {
+  for (const brut of textesFiche(f)) {
+    const t = texteEcran(brut, f); // v1.56 (F165)
     const couleur = couleurValeur(t, sombre.estSombre(), ec); // v1.51 (F153) : écran seulement
     const attrs = {
       x: t.x.toFixed(3), y: t.y, 'font-size': (t.taille / S).toFixed(3), class: 'texte', 'data-cle': t.cle,
@@ -552,7 +556,7 @@ function afficher() {
     const r = document.querySelector(`#calque-zones [data-cle="${k}"]`), [x, y, l, h] = zoneChamp(k, f);
     if (r) { r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', l); r.setAttribute('height', h); }
   }
-  const orange = manquants(f).map((k) => [k, zoneChamp(k, f)]);
+  const orange = manquants(f).map((k) => [k, zoneEcran(k, f)]);
   if (calculs(f).consoReelleInvalide) orange.push(['consoReelle', ZONES_CALCULEES.consoReelle]);
   for (const [k, [x, y, l, h]] of orange) el('rect', { x, y, width: l, height: h, rx: 10, class: 'manquant', 'data-cle': k }, gm);
   rendreLiseres(f, gm, orange.map(([k]) => k)); // v1.48 (P4)
@@ -1037,7 +1041,7 @@ async function reprendreArchive() {
 function installerArchives() {
   $('btn-archiver').addEventListener('click', async () => {
     if (consultation) { message('Cette mission est déjà archivée.', 'info', 3000); return; }
-    await archiverMission();
+    await suivi(archiverMission)();
   });
   $('btn-archives').addEventListener('click', async () => { await majListeArchives(); $('dlg-archives').hidden = false; archivesNas.synchroniser(); });
   // F87 : archives sur le NAS (file d'envoi, liste de tous les appareils)
@@ -1049,10 +1053,10 @@ function installerArchives() {
     if (!fic) return;
     const t = await fic.text();
     if (!archives.estFichierMission(t.slice(0, 200))) { message(`${fic.name} : ce n’est pas une mission exportée.`, 'erreur', 6000); return; }
-    await importerMission(t);
+    await suivi(importerMission)(t);
   });
   $('consultation-fermer').addEventListener('click', quitterConsultation);
-  $('consultation-reprendre').addEventListener('click', reprendreArchive);
+  $('consultation-reprendre').addEventListener('click', suivi(reprendreArchive));
 }
 
 function allerEtapeEnCours() {
@@ -1061,6 +1065,30 @@ function allerEtapeEnCours() {
   const i = fiches.findIndex((f) => !f.blocArr);
   if (i >= 0) index = i;
   else { index = fiches.length - 1; recap = true; }
+}
+// v1.56 (F162) : rechargement d'une nouvelle version : ce qui l'empêche, et la page à retrouver ensuite.
+// Travaux longs (import, PDF, archives) : comptés le temps de leur exécution.
+let travaux = 0;
+const suivi = (fn) => async (...a) => { travaux++; try { return await fn(...a); } finally { travaux--; } };
+let choixFichier = 0; // choix d'un fichier ouvert (Android cache l'appli pendant ce temps) : heure
+document.addEventListener('click', (e) => { if (e.target.type === 'file') choixFichier = Date.now(); }, true);
+for (const t of ['change', 'cancel']) document.addEventListener(t, (e) => { if (e.target.type === 'file') choixFichier = 0; }, true);
+function occupeMaj() {
+  const a = document.activeElement;
+  if (fenetreOuverte() || visionneuseOuverte() || !$('menu').hidden || !$('dlg-pax-base').hidden || !$('barre-note').hidden || notesUI.notesOccupees()
+    || (a && a.offsetParent && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) || wb.nonEnregistre() || Date.now() - choixFichier < 10 * 60000) return 'saisie';
+  return travaux || envoiEnCours || envoiGroupe || telechargementEnCours || relectureEnCours || synchro.enTour() || archivesNas.enTour() ? 'fond' : '';
+}
+const placeMaj = () => ({ id: (fiches[index] || {}).id, recap, archive: consultation && consultation.id, defil: $('scene').scrollTop });
+async function reprendrePlace(p) {
+  if (!p) return;
+  if (p.archive) await ouvrirArchive(p.archive);
+  const i = fiches.findIndex((f) => f.id === p.id);
+  if (i < 0) return;
+  index = i;
+  recap = !!p.recap;
+  afficher();
+  requestAnimationFrame(() => { $('scene').scrollTop = p.defil || 0; });
 }
 const fenetreOuverte = () => ['panneau-wb', 'dlg-archives', 'dlg-saisie', 'dlg-confirmer', 'dlg-choix', 'dlg-pdf', 'dlg-carnet', 'dlg-envoi-carnet', 'dlg-reglages', 'dlg-corbeille', 'dlg-divers', 'dlg-recuperer', 'fuel-split-modal'].some((id) => $(id) && !$(id).hidden);
 
@@ -3068,7 +3096,7 @@ async function demarrer() {
   $('choix-fichiers').addEventListener('change', async (e) => {
     const liste = [...e.target.files];
     e.target.value = '';
-    await importer(liste);
+    await suivi(importer)(liste);
   });
   $('btn-prec').addEventListener('click', () => aller(-1));
   $('btn-suiv').addEventListener('click', () => aller(1));
@@ -3106,8 +3134,8 @@ async function demarrer() {
       e.target.setSelectionRange(p, p);
     }
   });
-  $('btn-pdf').addEventListener('click', creerPdf);
-  $('pdf-partager').addEventListener('click', partagerPdf);
+  $('btn-pdf').addEventListener('click', suivi(creerPdf));
+  $('pdf-partager').addEventListener('click', suivi(partagerPdf));
   $('pdf-telecharger').addEventListener('click', telechargerPdf);
   $('pdf-fermer').addEventListener('click', () => { $('dlg-pdf').hidden = true; });
   // F35, F39 : corbeille à trois choix ; chacun demande une confirmation simple (Oui / Fermer).
@@ -3246,6 +3274,7 @@ async function demarrer() {
   await trierEtNumeroter();
   allerEtapeEnCours();
   afficher();
+  await reprendrePlace(placeARetrouver()); // v1.56 (F162)
   signalerConflits(); // F128 : contrôle à l'ouverture de l'appli
   // F79 : retour dans l'appli après plus de 30 min en arrière-plan : étape en cours (rien après un retour rapide).
   let cacheeDepuis = 0;
@@ -3261,7 +3290,7 @@ async function demarrer() {
   });
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  installerMaj({ occupe: occupeMaj, place: placeMaj, enregistrer: () => stock.toutesLesFiches(), finirSaisie: async () => { await notesUI.fermerEditeur(); notesUI.changementDeFiche(); }, message, bouton: $('maj-prete') }); // v1.56 (F162)
   wb.installerHorsLigne(); // v1.53 (F155)
   document.body.dataset.pret = '1';
   // Synchro entre les appareils par le NAS (seulement si la clé du NAS est réglée).

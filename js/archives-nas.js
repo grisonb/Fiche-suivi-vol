@@ -119,6 +119,7 @@ async function envoyer(a) {
 }
 
 // ---------- Tour : liste, suppressions en attente, marques « supprimée », envois ----------
+export const enTour = () => !!enCours; // v1.56 (F162)
 export function synchroniser(dire = false) {
   if (enCours) { relancer = true; return enCours; }
   enCours = (async () => {

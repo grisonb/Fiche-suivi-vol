@@ -213,6 +213,7 @@ async function demanderAnciens() {
 // Fin du tour de synchro en cours (s'il y en a un) : au démarrage, la liste des missions attend ce tour pour qu'une
 // clé refusée ne donne qu'UN appel refusé (F29).
 export const attendreTour = () => (enCours || Promise.resolve()).catch(() => {});
+export const enTour = () => !!enCours; // v1.56 (F162)
 export function synchroniser() {
   if (enCours) { relancer = true; return enCours; }
   const racine = document.documentElement.dataset;

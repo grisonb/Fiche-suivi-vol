@@ -246,5 +246,8 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
   **Ne jamais cacher ni retirer `#fond-haut`, ni mettre `#navigation` en `display: none`.**
 - `outils/nodew.sh tests/v155.test.cjs [wb,recap,pdf,nas,horsligne,vrai]` (`ANCIEN_V154` ; `vrai` : `WB_C`) : F158 (nom « W&B … .pdf » gardé : partage, téléchargement,
   NAS), F159 (message `etape` de Weight & Balance), F160 et F161 (Récapitulatif : aller à l'étape, carte grise `saisieCompagnie`).
+- `outils/nodew.sh tests/v156.test.cjs [ipad,portrait,telephone,maj,saisie,touche,ancien,pdf]` (`ANCIEN_V155`) : F162 (js/maj.js : nouvelle version prise au retour au
+  premier plan, vrai service worker et fausses versions), F163 à F165 (js/ovales.js : ovales colorés, FL à côté de la distance ; écran seulement).
+  **Jamais de rechargement pendant une recherche de version (`update()`)** : WebKit bloque alors les suivantes jusqu'à la fermeture de l'appli.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

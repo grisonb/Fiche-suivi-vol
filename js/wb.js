@@ -106,6 +106,9 @@ export function ouvrirPanneau(donnees) {
 // Avant un gros PDF : la mémoire du panneau masqué est rendue, seulement si tout y est enregistré.
 export function libererMemoire(octets) { if (cadre && !ouvert && enregistre && octets > GROS_PDF) detruire(); }
 
+/** v1.56 (F162) : panneau ouvert, ou refermé sans que Weight & Balance ait confirmé son enregistrement. */
+export const nonEnregistre = () => ouvert || (!!cadre && !enregistre);
+
 export function installerPanneau(options) {
   apresFermeture = options.apresFermeture;
   window.addEventListener('message', recevoir);

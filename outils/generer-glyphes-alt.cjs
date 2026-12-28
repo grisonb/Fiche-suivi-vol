@@ -19,7 +19,7 @@ const fontkit = require('@pdf-lib/fontkit');
   }
   const f = fontkit.create(Buffer.from(ttf));
   const out = {};
-  for (const ch of 'ALT/NmKg 2:') {
+  for (const ch of 'ALT/NmKg 2:FH.') {
     const g = f.glyphForCodePoint(ch.charCodeAt(0));
     out[ch] = { a: g.advanceWidth, d: g.path.commands.map((k) => ({ moveTo: 'M', lineTo: 'L', quadraticCurveTo: 'Q', bezierCurveTo: 'C', closePath: 'Z' })[k.command] + k.args.map((v) => Math.round(v)).join(' ')).join('') };
   }

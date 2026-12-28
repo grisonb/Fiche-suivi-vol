@@ -1,10 +1,10 @@
 // Service worker : met toute l'application en cache pour un fonctionnement hors ligne.
 // Changer VERSION à chaque livraison (même valeur que js/version.js).
-const VERSION = '1.55';
+const VERSION = '1.56';
 const CACHE = 'fiche-suivi-vol-v' + VERSION;
 const FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/analyse.js', 'js/fiche.js', 'js/cases.js', 'js/profil.js', 'js/couleurs.js', 'js/wb.js', 'js/impression.js', 'js/stockage.js', 'js/version.js',
+  'js/app.js', 'js/analyse.js', 'js/fiche.js', 'js/cases.js', 'js/profil.js', 'js/ovales.js', 'js/couleurs.js', 'js/wb.js', 'js/maj.js', 'js/impression.js', 'js/stockage.js', 'js/version.js',
   'js/polices.js', 'js/notes.js', 'js/notes-ui.js', 'js/carnet.js', 'js/clavier.js', 'js/visionneuse.js', 'js/reimport.js', 'js/synchro.js', 'js/fdm.js', 'js/documents.js', 'js/retour.js', 'js/test-gestes.js', 'js/zoom-fiche.js', 'js/nuit.js', 'js/fuseaux.js', 'js/glyphes-alt.js', 'js/sombre.js', 'js/archives.js', 'js/archives-nas.js',
   'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/pdf-lib.min.js', 'vendor/fontkit.umd.min.js',
   'polices/BlackOpsOne-Regular.ttf', 'polices/PatrickHand-Regular.ttf',
@@ -20,8 +20,14 @@ self.addEventListener('install', (e) => {
     const r = await fetch(new Request(`${f}${f.includes('?') ? '&' : '?'}v=${VERSION}`, { cache: 'reload' }));
     if (!r.ok) throw new Error(`${f} : ${r.status}`);
     await c.put(f, r);
-  }))).then(() => self.skipWaiting()));
+  }))).then(async () => { if (await remplaceAncienne()) await self.skipWaiting(); }));
 });
+// v1.56 (F162) : une fois complète, la nouvelle version ATTEND que l'appli la demande (js/maj.js) : la page ouverte garde ses
+// fichiers jusqu'au rechargement. Les versions d'avant la 1.56 ne savent pas la demander : remplacées tout de suite, comme avant.
+async function remplaceAncienne() {
+  return (await caches.keys()).some((k) => { const m = /^fiche-suivi-vol-v(\d+)\.(\d+)$/.exec(k); return m && +m[1] === 1 && +m[2] < 56; });
+}
+self.addEventListener('message', (e) => { if (e.data && e.data.type === 'activer') self.skipWaiting(); });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
