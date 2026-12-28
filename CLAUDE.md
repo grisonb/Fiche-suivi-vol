@@ -261,7 +261,8 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
   (js/drive.js) avec un faux script Google (tests/faux-drive.cjs). `SCRIPT_DRIVE` (WSLENV=SCRIPT_DRIVE/p) = le vrai script, gardé HORS du
   dépôt : il est alors exécuté sur les mêmes données inventées. Jamais dans le dépôt : adresse du script, clé, identifiant ou nom du
   dossier, compte Google.
-- `outils/nodew.sh tests/v161.test.cjs [partage,journee,concurrence,ancien,auto,tardif,isole]` : réglages Drive partagés par la synchro (élément
+- `outils/nodew.sh tests/v161.test.cjs [partage,journee,concurrence,ancien,auto,tardif,isole,motdepasse,migration]` : réglages Drive partagés par la synchro (élément
   `reglage-drive`, hors du magasin des fiches). `ANCIEN_V160` (WSLENV=ANCIEN_V160/p) = dossier de la v1.60 ; `VRAI_SYNC` : un PHP local neuf par partie.
+  v1.63 (F180) : élément chiffré `{ saisiLe, efface: true, bloc }` ; `efface` protège des v1.61 et v1.62 (ne pas le retirer). `ANCIEN_V162` = dossier de la v1.62.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

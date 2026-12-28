@@ -1,6 +1,6 @@
 // v1.60 (F178) : fenêtre « Import. mission » : import manuel de PDF, et missions du Drive de la compagnie.
 // Un petit script Google (hors de ce dépôt, lecture seule) donne la liste des missions et leurs PDF. Son adresse et sa clé sont tapées
-// dans les Réglages d'UN appareil ; v1.61 (F179) : les autres les reçoivent par la synchro du NAS. Jamais dans une archive, un message ni le
+// dans les Réglages d'UN appareil ; v1.61 (F179) : les autres les reçoivent par la synchro du NAS (v1.63 : chiffrées). Jamais dans une archive, un message ni le
 // dépôt. Aucune autre adresse n'est jamais appelée. Les PDF reçus passent par l'import habituel (app.js, importer) : mêmes règles que le choix de fichiers.
 const CLE_REGLAGES = 'fsv-drive';
 const CLE_VUS = 'fsv-drive-vus'; // { idMission: { idFichier: { m: date de modification, c: empreinte du PDF } } }
@@ -19,25 +19,65 @@ const ecrireReglages = (url, cle) => { ecrireJson(CLE_REGLAGES, { url, cle, sais
 const oublierReglages = () => { ecrireJson(CLE_REGLAGES, { efface: true, saisiLe: dateSaisie() }); ctx.partager(); };
 
 // ---------- v1.61 (F179) : partagés entre les appareils par la synchro du NAS (synchro.js) ----------
-// Un seul élément, hors du magasin des fiches : { saisiLe, url, cle } ou, effacé, { saisiLe, efface: true }. La saisie la plus récente gagne
-// (saisiLe). Il porte type « gendec » sans date ni trajet : la v1.60 et Weight & Balance, qui lisent aussi la synchro, ne le montrent pas.
+// Un seul élément, hors du magasin des fiches. La saisie la plus récente gagne (saisiLe). Il porte type « gendec » sans date ni trajet : la
+// v1.60 et Weight & Balance, qui lisent aussi la synchro, ne le montrent pas.
+// v1.63 (F180) : le NAS ne reçoit plus que { saisiLe, efface: true, bloc } : adresse et clé chiffrées (AES-GCM) par une clé dérivée du mot de
+// passe NAS de l'appareil (PBKDF2, sel aléatoire). « efface » est là pour les v1.61 et v1.62, qui renverraient sinon leurs réglages en clair
+// par-dessus : elles voient un réglage effacé, n'envoient rien, et retrouvent tout une fois en v1.63. Vraiment effacé : pas de bloc.
+// Sur l'appareil (fsv-drive) : { saisiLe, url, cle }, { saisiLe, efface: true } ou { saisiLe, bloc } (bloc illisible ici : à retaper).
 export const ID_NAS = 'reglage-drive';
+const ITERATIONS = 600000;
+const enB64 = (o) => btoa(String.fromCharCode(...new Uint8Array(o))), deB64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+async function cleAes(sel, it) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(ctx.motDePasseNas()), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: sel, iterations: it }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+const aesGcm = (iv, date) => ({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`${ID_NAS}|${date}`) }); // date liée au bloc
+async function chiffrer(r) {
+  const sel = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = await crypto.subtle.encrypt(aesGcm(iv, r.saisiLe), await cleAes(sel, ITERATIONS), new TextEncoder().encode(JSON.stringify({ url: r.url, cle: r.cle })));
+  return { v: 1, it: ITERATIONS, sel: enB64(sel), iv: enB64(iv), c: enB64(c) };
+}
+const lisible = (d) => typeof d.url === 'string' && adresseValide(d.url) && typeof d.cle === 'string' && !!d.cle && d.cle.length <= 200;
+const blocBon = (b) => !!b && b.v === 1 && b.it >= 200000 && b.it <= 5000000 && [b.sel, b.iv, b.c].every((x) => typeof x === 'string' && x && x.length < 4000);
+// → { url, cle }, ou null (autre mot de passe NAS, bloc abîmé)
+async function dechiffrer(b, date) {
+  try {
+    const o = await crypto.subtle.decrypt(aesGcm(deB64(b.iv), date), await cleAes(deB64(b.sel), b.it), deB64(b.c));
+    const d = JSON.parse(new TextDecoder().decode(o));
+    return lisible(d) ? { url: d.url, cle: d.cle } : null;
+  } catch (_) { return null; }
+}
 export const saisiLe = () => lireJson(CLE_REGLAGES).saisiLe || 0;
-export function pourNas() {
+export const aRetaper = () => !!lireJson(CLE_REGLAGES).bloc;
+// Ce qui part au NAS : jamais d'adresse ni de clé en clair (chiffrement impossible : null, rien ne part).
+export async function pourNas() {
   const r = lireJson(CLE_REGLAGES);
   if (!r.saisiLe) return null;
-  return { id: ID_NAS, type: 'gendec', date: '', dep: '', arr: '', rang: 0, saisiLe: r.saisiLe, ...(r.efface ? { efface: true } : { url: r.url, cle: r.cle }) };
+  let bloc = r.bloc;
+  if (!r.efface && !bloc) { try { bloc = await chiffrer(r); } catch (_) { return null; } }
+  return { id: ID_NAS, type: 'gendec', date: '', dep: '', arr: '', rang: 0, saisiLe: r.saisiLe, efface: true, ...(bloc ? { bloc } : {}) };
 }
-// → 'pris' (plus récent que le nôtre), 'meme', 'ancien' (le nôtre est plus récent) ou 'illisible'
-export function recevoir(d) {
-  const bon = d && d.saisiLe > 0 && (d.efface === true || (typeof d.url === 'string' && adresseValide(d.url) && typeof d.cle === 'string' && d.cle && d.cle.length <= 200));
-  if (!bon) return 'illisible';
-  if (d.saisiLe < saisiLe()) return 'ancien';
-  const neuf = d.efface ? { efface: true, saisiLe: d.saisiLe } : { url: d.url, cle: d.cle, saisiLe: d.saisiLe };
-  const r = lireJson(CLE_REGLAGES);
-  if (r.saisiLe === neuf.saisiLe && !!r.efface === !!neuf.efface && r.url === neuf.url && r.cle === neuf.cle) return 'meme';
-  ecrireJson(CLE_REGLAGES, neuf);
-  return 'pris';
+// Élément du NAS → { pris : les réglages d'ici ont changé, renvoyer : le NAS doit recevoir les nôtres (plus récents, ou à chiffrer) }.
+// verifier (v1.63, ou mot de passe NAS changé) : même saisie qu'ici, mais bloc illisible avec notre mot de passe : le nôtre repart.
+export async function recevoir(d, verifier = false) {
+  const clair = !!d && lisible(d), bloc = d && !clair && blocBon(d.bloc) ? d.bloc : null, efface = !!d && !clair && !bloc && !d.bloc && d.efface === true;
+  const avant = localStorage.getItem(CLE_REGLAGES), r = lireJson(CLE_REGLAGES), ici = r.saisiLe || 0;
+  if (!(d && d.saisiLe > 0) || !(clair || bloc || efface) || d.saisiLe < ici) return { pris: false, renvoyer: !!ici };
+  const meme = d.saisiLe === ici;
+  if (efface && meme) return { pris: false, renvoyer: !r.efface }; // marque renvoyée par une v1.62 : pas un vrai « Effacer »
+  if (bloc && meme && r.url && !verifier) return { pris: false, renvoyer: false };
+  let neuf = efface ? { efface: true } : clair ? { url: d.url, cle: d.cle } : null;
+  if (bloc) {
+    neuf = await dechiffrer(bloc, d.saisiLe);
+    if (localStorage.getItem(CLE_REGLAGES) !== avant) return recevoir(d, verifier); // retapé ou effacé pendant le calcul
+    if (!neuf && meme && r.url) return { pris: false, renvoyer: true };
+    neuf = neuf || { bloc };
+  }
+  neuf.saisiLe = d.saisiLe;
+  const pris = ['saisiLe', 'efface', 'url', 'cle'].some((k) => r[k] !== neuf[k]) || JSON.stringify(r.bloc) !== JSON.stringify(neuf.bloc);
+  if (pris) ecrireJson(CLE_REGLAGES, neuf);
+  return { pris, renvoyer: clair }; // en clair (v1.61, v1.62) : remplacé par la version chiffrée
 }
 // Tapés en v1.60, sans date : la plus ancienne possible (une saisie déjà partagée gagne). → vrai s'ils sont à envoyer
 export function daterAnciens() {
@@ -53,6 +93,8 @@ export function reglagesRecus() {
   if (!$('dlg-reglages').hidden) montrerReglages();
   if (!$('dlg-import').hidden && !document.querySelector('.drive-mission')) chargerListe();
 }
+
+const A_RETAPER = 'Clé Drive à retaper sur cet appareil';
 
 // ---------- Demandes au script ----------
 // POST en texte simple : pas de demande préalable (OPTIONS), que Google n'accepte pas ; la redirection vers la réponse est suivie.
@@ -159,7 +201,7 @@ async function chargerListe() {
   if (arret) arret.abort();
   arret = null;
   $('drive-liste').replaceChildren();
-  if (!r) { etat('Drive non configuré.', 'vide', ['Ouvrir les Réglages', () => { fermer(); ctx.ouvrirReglages(); }]); return; }
+  if (!r) { etat(aRetaper() ? A_RETAPER : 'Drive non configuré.', 'vide', ['Ouvrir les Réglages', () => { fermer(); ctx.ouvrirReglages(); }]); return; }
   arret = new AbortController();
   etat('Lecture des missions…', 'charge');
   try {
@@ -274,6 +316,7 @@ export function montrerReglages() {
   const ok = !!lireReglages();
   $('drive-connecte').hidden = !ok;
   $('drive-deconnecte').hidden = ok;
+  $('drive-a-retaper').hidden = !aRetaper();
   $('drive-partage').textContent = ctx.nasConnecte() ? 'Partagés avec tes autres appareils par le NAS.' : 'Partagés avec tes autres appareils quand le NAS est connecté.';
   $('reglage-drive-url').value = $('reglage-drive-cle').value = '';
   resultat('');

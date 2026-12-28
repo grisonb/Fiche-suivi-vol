@@ -23,11 +23,11 @@ async function demarrerDrive(elements) { // elements : [{ id, name, mimeType, pa
   let vrai = null;
   if (process.env.SCRIPT_DRIVE) {
     const cache = new Map(), signes = (b) => [...b].map((v) => (v > 127 ? v - 256 : v));
-    const props = { CLE: d.cle }; d.props = props; d.cache = cache; d.journal = [];
+    const sel = 'sel-fictif-de-test', props = { SEL: sel, EMPREINTE: crypto.createHash('sha256').update(`${sel}:${d.cle}`, 'utf8').digest('base64') }; d.props = props; d.cache = cache; d.journal = [];
     const vue = (x) => ({ id: x.id, name: x.name, mimeType: x.mimeType, parents: x.parents, modifiedTime: x.modifiedTime, size: String(taille(x)), trashed: false });
     const g = {
       console: { log: (t) => d.journal.push(t) },
-      PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+      PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperties: (o) => { Object.assign(props, o); }, deleteProperty: (k) => { delete props[k]; } }) },
       CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) || null, put: (k, v) => cache.set(k, v), remove: (k) => cache.delete(k) }) },
       LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
       ContentService: { MimeType: { JSON: 1 }, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) },

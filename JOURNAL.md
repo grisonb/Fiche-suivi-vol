@@ -890,3 +890,14 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
 - Bouton « Nouvelle version prête » : secours seulement (l'iPad ne répond pas depuis 1 min, ou rechargée sans changer de version : un seul
   essai, jamais de boucle) ; en gros, au milieu de l'écran.
 - Impression et PDF inchangés. Nouveau cache hors ligne.
+
+## v1.63 — 28 décembre 2026
+- F180 : adresse et clé Drive chiffrées avant l'envoi au NAS (AES-GCM ; clé dérivée du mot de passe NAS de l'appareil par PBKDF2, 600 000
+  tours, sel aléatoire). fiche-sync.php inchangé. La version en clair de la v1.61 est remplacée dès la première synchro ; plus rien en clair.
+- Autre mot de passe NAS : « Clé Drive à retaper sur cet appareil » ; rien n'est écrit par-dessus. Un appareil qui change de mot de passe NAS
+  renvoie ses réglages chiffrés avec le nouveau.
+- v1.61 et v1.62 : voient un réglage effacé (« Drive non configuré »), n'écrivent rien par-dessus, retrouvent tout en v1.63. Une saisie faite
+  avec elles part encore en clair, jusqu'à la synchro d'un appareil en v1.63.
+- Copies quotidiennes du registre sur le NAS (14) : gardent l'ancienne version en clair un temps ; sans valeur une fois la clé changée.
+- Script Google (hors dépôt) : ne garde plus que l'empreinte salée de la clé.
+- Impression et PDF inchangés. Nouveau cache hors ligne.

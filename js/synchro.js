@@ -26,10 +26,12 @@
 // base, les archives ni les questions d'effacement). La saisie la plus récente gagne (saisiLe). « Effacer » = l'élément remplacé par une
 // marque { efface } ; la suppression ordinaire du NAS veut dire « Nouvelle journée » : les réglages sont alors remis. L'envoi porte la date
 // de saisie, ou celle de la version vue sur le NAS + 1 ms : jamais par-dessus une version qu'on n'a pas vue.
+// v1.63 (F180) : chiffrés avant l'envoi (drive.js). sigDrive : mot de passe NAS avec lequel les réglages ont été comparés à ceux du NAS. S'il est
+// absent (première synchro en v1.63) ou s'il a changé, envoi daté de 1 ms : le NAS le refuse et répond avec sa version, que l'on compare.
 import { migrerSlot } from './fiche.js';
 import * as stock from './stockage.js';
 import * as drive from './drive.js';
-import { lireReglages, empreinteAdresse, messageErreur, DELAI_MS, etatAcces, noterCleRefusee, surChangementAcces, MESSAGE_CLE_REFUSEE, MESSAGE_A_TESTER } from './carnet.js';
+import { lireReglages, signatureReglages, empreinteAdresse, messageErreur, DELAI_MS, etatAcces, noterCleRefusee, surChangementAcces, MESSAGE_CLE_REFUSEE, MESSAGE_A_TESTER } from './carnet.js';
 
 const CLE_ETAT = 'fsv-synchro';
 const APRES_MODIF_MS = 4000;
@@ -41,7 +43,7 @@ const ENVOI_MAX = 700 * 1024;
 const SUPPRESSION_MAX_MS = 24 * 3600 * 1000; // suppressions / Nouvelle journée plus vieilles : question avant l'envoi
 const EFFACES_MS = 60 * 86400000;
 
-const etatVide = () => ({ curseur: 0, attente: {}, supprimes: {}, journee: 0, pdfEnvoyes: {}, init: false, derniere: '', nas: '', effaces: {}, docs: {}, confirmes: {}, journeeOk: 0, reglage: 0 });
+const etatVide = () => ({ curseur: 0, attente: {}, supprimes: {}, journee: 0, pdfEnvoyes: {}, init: false, derniere: '', nas: '', effaces: {}, docs: {}, confirmes: {}, journeeOk: 0, reglage: 0, sigDrive: '', verifDrive: false });
 // Empreinte courte de l'adresse du NAS (pas l'adresse elle-même) : un autre NAS = nouvelle première synchro.
 const empreinteNas = () => empreinteAdresse(lireReglages().adresse);
 function lireEtat() {
@@ -128,17 +130,17 @@ export async function reprendreReglageDrive() {
   if (drive.daterAnciens()) modifierEtat((e) => { e.reglage = drive.saisiLe(); });
   const x = await stock.lireFiche(drive.ID_NAS);
   if (x) {
-    const r = drive.recevoir(x);
-    modifierEtat((e) => { delete e.attente[x.id]; delete e.supprimes[x.id]; e.reglage = r === 'ancien' ? (x.maj || 0) + 1 : r === 'illisible' ? e.reglage : 0; });
+    const r = await drive.recevoir(x);
+    modifierEtat((e) => { delete e.attente[x.id]; delete e.supprimes[x.id]; e.reglage = r.renvoyer ? (x.maj || 0) + 1 : 0; });
     await stock.supprimerFiche(x.id);
   }
   if (await stock.lireSauvegarde(drive.ID_NAS)) await stock.retirerSauvegarde(drive.ID_NAS);
 }
-function appliquerReglage(el, rep, bilan) {
+async function appliquerReglage(el, rep, bilan) {
   bilan.reglageVu = true;
-  const r = el.supprime ? 'efface' : drive.recevoir(el.donnees);
-  if (r === 'pris' || r === 'meme') { modifierEtat((e) => { e.reglage = 0; }); if (r === 'pris') bilan.reglage = true; return; }
-  if (drive.saisiLe()) modifierEtat((e) => { e.reglage = Math.max(el.maj, rep.videLe || 0) + 1; }); // Nouvelle journée, ou le nôtre plus récent
+  const r = el.supprime ? { pris: false, renvoyer: !!drive.saisiLe() } : await drive.recevoir(el.donnees, lireEtat().verifDrive); // supprime : Nouvelle journée
+  if (r.pris) bilan.reglage = true;
+  modifierEtat((e) => { e.verifDrive = false; e.reglage = r.renvoyer ? Math.max(el.maj, rep.videLe || 0) + 1 : 0; });
 }
 // Suppression volontaire (corbeille « Supprimer la fiche », DIVERS…) : envoyée seulement si cet appareil est déjà
 // synchronisé avec ce NAS ; sinon elle reste locale (un appareil jamais branché n'efface rien ailleurs).
@@ -294,6 +296,8 @@ async function unTour() {
   }
   const premiere = !e.init; // ce tour-ci : réception seulement
   if (premiere) drive.oublierEffacement();
+  const sig = signatureReglages();
+  if (e.sigDrive !== sig) e = modifierEtat((x) => { x.sigDrive = sig; if (drive.saisiLe()) { x.reglage = x.reglage || 1; x.verifDrive = true; } });
   // Mémoire des effacements : 60 jours (le NAS garde ses marques 30 jours)
   e = modifierEtat((x) => {
     for (const [id, t] of Object.entries(x.effaces)) if (Date.now() - t > EFFACES_MS && !x.supprimes[id]) { delete x.effaces[id]; delete x.docs[id]; }
@@ -344,6 +348,7 @@ async function unTour() {
       }
     }
     // 2. Fiches modifiées, suppressions, nouvelle journée
+    const bloc = lireEtat().reglage ? await drive.pourNas() : null; // chiffré AVANT de relire l'état
     e = lireEtat();
     // Envoi limité à ~700 Ko (sous la limite par défaut de 1 Mo du serveur web) : le reste part au tour suivant.
     const modifs = [];
@@ -355,7 +360,7 @@ async function unTour() {
       modifs.push(m); taille += t;
     }
     for (const [id, maj] of Object.entries(e.supprimes).slice(0, PAR_ENVOI)) modifs.push({ id, maj, supprime: true });
-    const reglage = e.reglage && drive.pourNas();
+    const reglage = e.reglage && bloc && bloc.saisiLe === drive.saisiLe() ? bloc : null; // retapé entre-temps : tour suivant
     if (reglage) modifs.push({ id: drive.ID_NAS, maj: e.reglage, donnees: reglage });
     const journee = e.journee || 0;
     const r = await appeler('synchro', { corps: JSON.stringify({ depuis: e.curseur, modifs, journee }), entetes: { 'Content-Type': 'application/json' } });
@@ -363,7 +368,7 @@ async function unTour() {
     derniereErreur = '';
     // 3. Ce qui est parti sort de la file (sauf si la fiche a encore changé entre-temps)
     modifierEtat((x) => {
-      if (x.reglage === e.reglage) x.reglage = 0;
+      if (x.reglage === e.reglage && (reglage || !bloc)) x.reglage = 0;
       for (const m of modifs) {
         if (m.supprime) { if (x.supprimes[m.id] === m.maj) delete x.supprimes[m.id]; } else if (x.attente[m.id] === m.maj) delete x.attente[m.id];
       }
@@ -418,7 +423,7 @@ async function appliquer(elements, rep, bilan) {
   for (const el of elements) {
     if (vus.has(el.id + ':' + el.rev)) continue;
     vus.add(el.id + ':' + el.rev);
-    if (el.id === drive.ID_NAS) { appliquerReglage(el, rep, bilan); continue; }
+    if (el.id === drive.ID_NAS) { await appliquerReglage(el, rep, bilan); continue; }
     const local = await stock.lireFiche(el.id).catch(() => null);
     let e = lireEtat(); // relu à chaque élément (v1.13) : ce que l'appli a noté entre-temps compte
     // v1.46 : effacée ici, et pas modifiée depuis : jamais reprise ; l'effacement que le NAS n'a pas repart

@@ -3169,7 +3169,7 @@ async function demarrer() {
     for (const x of pagesVol) m.set(x.orig, LIB_PAGE[x.type]);
     return m;
   };
-  drive.installer({ partager: synchro.noterReglageDrive, nasConnecte: () => carnet.etatAcces() === 'ok', importer, suivi, message, confirmer, cles: clesPdf, empreinte: stock.empreinte, sansEtape: () => !fiches.length, ouvrirReglages: () => $('btn-reglages').click() });
+  drive.installer({ motDePasseNas: () => carnet.lireReglages().cle, partager: synchro.noterReglageDrive, nasConnecte: () => carnet.etatAcces() === 'ok', importer, suivi, message, confirmer, cles: clesPdf, empreinte: stock.empreinte, sansEtape: () => !fiches.length, ouvrirReglages: () => $('btn-reglages').click() });
   $('choix-fichiers').addEventListener('change', async (e) => {
     const liste = [...e.target.files];
     e.target.value = '';
