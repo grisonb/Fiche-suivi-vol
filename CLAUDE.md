@@ -256,6 +256,7 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
 - `outils/nodew.sh tests/v159.test.cjs [pannes1,pannes2,pannes3,regles,bouton,reel,ecran,pob,pdf,double]` (`ANCIEN_V158` ; `POB_DE` = dossier à mesurer) :
   mise à jour (js/maj.js : aucune attente sans limite, jamais navigator.onLine, « prête » lu dans les caches ; le service worker prend la main
   seul), pannes « façon iPad », F176, F168 ter, F177. La partie `maj` des tests v156 à v158 décrit l'ancienne mise à jour : périmée.
+  v1.62 : rechargement toujours tout seul dès que l'écran est au calme (5 s ; 1 min si zoom ou ↶) ; bouton = secours, au milieu (parties `regles`, `bouton`).
 - `outils/nodew.sh tests/v160.test.cjs [tri,import,pannes,reglages,vues,horsligne,script]` : fenêtre « Import. mission » et missions du Drive
   (js/drive.js) avec un faux script Google (tests/faux-drive.cjs). `SCRIPT_DRIVE` (WSLENV=SCRIPT_DRIVE/p) = le vrai script, gardé HORS du
   dépôt : il est alors exécuté sur les mêmes données inventées. Jamais dans le dépôt : adresse du script, clé, identifiant ou nom du

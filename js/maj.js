@@ -1,13 +1,15 @@
 // v1.56 (F162), refait en v1.59 sur la méthode de Weight & Balance, qui marche sur iPad : nouvelle version prise sans fermer l'appli.
 // - À chaque retour au premier plan (le seul « visible » suffit) : recherche. Le service worker télécharge TOUS les fichiers
 //   (« ?v=VERSION », sinon rien), puis prend la main de lui-même ; la page ouverte reste comme elle est.
-// - Version prête : rechargement tout seul seulement dans les 30 s après un retour (ou l'ouverture), écran pas touché et rien en
-//   cours ; sinon bouton « Nouvelle version prête ». Un seul rechargement tout seul par minute.
+// - v1.62 : version prête : rechargement TOUJOURS tout seul, dès que rien n'est en cours et que l'écran n'est plus touché (tout de suite au
+//   retour ; sinon CALME_MS sans toucher, ou plus si la fiche est zoomée ou si ↶ peut servir : le rechargement les perd). Le bouton
+//   n'est plus qu'un secours : panne qui dure (SECOURS_MS), ou rechargée sans que la version change (jamais de boucle).
 // - iPad : l'appli mise en pause peut laisser une réponse sans suite, un état du réseau faux ou un enregistrement périmé. Donc :
 //   aucune attente sans limite, jamais navigator.onLine, enregistrement redemandé à chaque fois, et « prête » lu dans les caches.
 import { VERSION } from './version.js';
 
-const RETOUR_MS = 30000; // rechargement tout seul possible après un retour
+const CALME_MS = 5000, CALME_LONG_MS = 60000; // sans toucher l'écran, avant de recharger
+const SECOURS_MS = 60000, RATE_MS = 10 * 60000; // panne qui dure : bouton ; rechargée pour rien : nouvel essai
 const RECHERCHE_MS = 15 * 60000, RAPPEL_MS = 60000; // appli laissée ouverte ; version vue en ligne mais pas encore prête
 const TIC_MS = 5000, SOMMEIL_MS = 20000; // horloge arrêtée plus de 20 s : l'appli dormait (retour sans événement)
 const VERROU_MS = 45000; // une recherche ou un essai plus vieux est considéré perdu
@@ -21,9 +23,11 @@ const TROP_LONG = Symbol('trop long');
 const borne = (p, ms) => Promise.race([p, pause(ms).then(() => TROP_LONG)]);
 const plusRecente = (a, b) => { const [x, y] = [a, b].map((v) => String(v).split('.').map(Number)); return x[0] - y[0] || x[1] - y[1]; };
 
-let ctx = null; // { occupe() → '' | 'saisie' | 'fond', raison(), place(), enregistrer(), finirSaisie(), message(), bouton, ligne }
+let ctx = null; // { occupe() → '' | 'saisie' | 'fond', raison(), aGarder() → vrai si zoom ou ↶, place(), enregistrer(), finirSaisie(), message(), bouton, ligne }
 let ouverture = 0; // dernier retour au premier plan (ou ouverture)
-let touche = false; // écran touché depuis
+let geste = 0; // dernier toucher depuis le retour (0 : aucun)
+let doigts = 0; // doigts posés
+let panneDepuis = 0; // version prête, mais l'iPad ne répond pas
 let rechercheDepuis = 0, essaiDepuis = 0; // verrous datés
 let telecharge = false;
 let forcer = false; // bouton touché une 2e fois alors que l'enregistrement ne répond pas
@@ -107,11 +111,17 @@ async function chercher() {
 }
 
 // ---------- Rechargement ----------
+// Rechargée toute seule il y a peu et toujours l'ancienne version : le rechargement n'a servi à rien.
+function dejaRechargee() {
+  const r = JSON.parse(sessionStorage.getItem(RECHARGEE) || 'null');
+  return !!r && r.de === VERSION && Date.now() - r.t < RATE_MS;
+}
+const calme = () => { const d = Date.now() - geste; return !geste || (d > (ctx.aGarder() ? CALME_LONG_MS : CALME_MS) && (!doigts || d > 30000)); };
 function recharger(seul) {
   try {
-    if (seul) { // jamais de boucle : un seul rechargement tout seul par minute
-      if (Date.now() - Number(sessionStorage.getItem(RECHARGEE) || 0) < 60000) return false;
-      sessionStorage.setItem(RECHARGEE, String(Date.now()));
+    if (seul) { // jamais de boucle
+      if (dejaRechargee()) return false;
+      sessionStorage.setItem(RECHARGEE, JSON.stringify({ t: Date.now(), de: VERSION }));
     }
     sessionStorage.setItem(PLACE, JSON.stringify({ ...ctx.place(), t: Date.now() }));
   } catch (_) { if (seul) return false; }
@@ -134,27 +144,29 @@ async function activer() {
   }
   return false;
 }
-const pourquoi = () => ctx.raison() || (chercheEncore() ? 'recherche en cours' : touche ? 'écran touché' : document.hidden ? 'appli cachée' : '');
+const pourquoi = () => ctx.raison() || (chercheEncore() ? 'recherche en cours' : !calme() ? 'écran touché' : document.hidden ? 'appli cachée' : '');
 async function decider() {
   if (essaiDepuis && Date.now() - essaiDepuis < VERROU_MS) return;
   const debut = Date.now();
   essaiDepuis = debut;
-  let blocage = '';
+  let blocage = '', panne = false;
   try {
     prete = await etatPrete();
     if (prete) {
-      const arret = () => touche || document.hidden;
-      if (Date.now() - ouverture > RETOUR_MS) blocage = 'appli déjà ouverte depuis plus de 30 s';
+      const arret = () => !calme() || document.hidden;
+      if (arret() || ctx.occupe() === 'saisie') blocage = pourquoi();
+      else if (dejaRechargee()) { blocage = 'rechargée sans changer de version'; panne = true; }
       else if (!await attendreLibre(3000, arret)) blocage = pourquoi() || 'travail en cours';
-      else if (await borne(ctx.enregistrer(), 4000) === TROP_LONG) blocage = 'enregistrement sans réponse';
-      else if (!await activer()) blocage = 'mise en service sans réponse';
+      else if (await borne(ctx.enregistrer(), 4000) === TROP_LONG) { blocage = 'enregistrement sans réponse'; panne = true; }
+      else if (!await activer()) { blocage = 'mise en service sans réponse'; panne = true; }
       else if (arret() || ctx.occupe()) blocage = pourquoi();
       else if (recharger(true)) return;
-      else blocage = 'rechargée il y a moins d’une minute';
-    }
-  } catch (_) { blocage = 'erreur'; }
+      else { blocage = 'rechargement refusé'; panne = true; }
+    } else panneDepuis = 0;
+  } catch (_) { blocage = 'erreur'; panne = true; }
   essaiDepuis = 0;
-  ctx.bouton.hidden = !prete;
+  if (panne) panneDepuis = panneDepuis || Date.now();
+  ctx.bouton.hidden = !(prete && panneDepuis && Date.now() - panneDepuis > SECOURS_MS);
   dire({ blocage });
 }
 // Bouton touché : la note en écriture est enregistrée, un envoi ou une synchro en cours se termine d'abord.
@@ -191,7 +203,9 @@ export async function installerMaj(contexte) {
   try { const d = JSON.parse(localStorage.getItem(DIAG) || '{}'); Object.assign(diag, { recherche: d.recherche || 0, enLigne: d.enLigne || '', retour: d.retour || 0 }); } catch (_) { /* rien */ }
   ouverture = Date.now();
   dire();
-  for (const t of ['pointerdown', 'touchstart', 'keydown']) document.addEventListener(t, () => { touche = true; }, { capture: true, passive: true });
+  for (const t of ['pointerdown', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'touchcancel', 'keydown', 'wheel']) {
+    document.addEventListener(t, (e) => { geste = Date.now(); if (e.touches) doigts = e.touches.length; }, { capture: true, passive: true });
+  }
   ctx.bouton.addEventListener('click', toucherBouton);
   ctx.ligne.addEventListener('click', chercher);
   navigator.serviceWorker.addEventListener('controllerchange', decider);
@@ -201,7 +215,7 @@ export async function installerMaj(contexte) {
     if (document.hidden) return;
     tic = Date.now();
     if (!partie && Date.now() - ouverture < 1000) return; // « visible » et « pageshow » ensemble : un seul retour
-    ouverture = Date.now(); touche = false; partie = false;
+    ouverture = Date.now(); geste = 0; doigts = 0; partie = false;
     rechercheDepuis = 0; // commencée avant la mise en pause : sa réponse peut ne jamais venir
     dire({ retour: ouverture });
     decider().then(chercher);
@@ -215,7 +229,7 @@ export async function installerMaj(contexte) {
     if (dormi) { retour(); return; }
     const vue = diag.enLigne && plusRecente(diag.enLigne, VERSION) > 0, age = Date.now() - diag.recherche;
     if (age > (vue && !prete && !telecharge ? RAPPEL_MS : RECHERCHE_MS)) chercher();
-    else if (vue && !prete) decider(); // un événement perdu ne bloque rien
+    else if (vue || prete) decider(); // prête : dès que l'écran est au calme ; un événement perdu ne bloque rien
   }, TIC_MS);
   try { await borne(navigator.serviceWorker.register('sw.js'), 10000); } catch (_) { /* sans réseau : la version installée continue */ }
   chercher();

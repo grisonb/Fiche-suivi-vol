@@ -5,6 +5,7 @@ const fs = require('node:fs'), path = require('node:path');
 const { webkit, demarrerServeur, FAUX_NAS, FAUX_SYNC, RACINE } = require('./commun.cjs');
 const { fauxLog } = require('./faux-log.cjs');
 let ko = 0, dehors = 0;
+const COURANTE = `v${/'([\d.]+)'/.exec(fs.readFileSync(path.join(RACINE, 'js/version.js'), 'utf8'))[1]}`;
 const verif = (nom, o, a) => { const ok = JSON.stringify(o) === JSON.stringify(a); if (!ok) ko++; console.log(`${ok ? 'OK' : 'KO'}  ${nom}${ok ? '' : ` : ${JSON.stringify(o)}  (attendu ${JSON.stringify(a)})`}`); };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms)), cap = (n) => path.join(RACINE, 'tests', 'sorties', `v161-${n}.png`);
 const URL1 = 'https://script.google.com/macros/s/SCRIPT-FICTIF-DE-TEST-1/exec', URL2 = URL1.replace('-1/', '-2/'), CLE1 = 'cle-drive-de-test-fictive-1', CLE2 = 'cle-drive-de-test-fictive-2';
@@ -71,7 +72,7 @@ const NOM = { [`${URL1} ${CLE1}`]: 1, [`${URL2} ${CLE2}`]: 2 }, ID = 'reglage-dr
       const A = await appareil({ ancien: true, avant: { url: URL1, cle: CLE1 } }), B = await appareil({ ancien: true }); verif('Deux appareils en v1.60', [await A.textContent('#version'), await B.textContent('#version')], ['v1.60', 'v1.60']); await nas(A); await nas(B);
       A.d.ancien = false; await ouvrir(A); await tour(A); await tour(B); verif('A passe en v1.61 : réglages tapés en v1.60 partagés sans rien retaper', [await a(A), !!(await surNas())], [1, true]);
       await tour(B); verif('B encore en v1.60 : aucune étape ni document en plus', [await B.textContent('#indication'), await B.evaluate(() => [...document.querySelectorAll('#btn-gendec, #btn-divers')].every((x) => x.disabled))], ['Aucune fiche', true]);
-      B.d.ancien = false; await ouvrir(B); await tour(B); verif('B passe en v1.61 : réglages repris, base nettoyée', [await B.textContent('#version'), await a(B), await fiches(B), await missions(B)], ['v1.61', 1, 0, 1]);
+      B.d.ancien = false; await ouvrir(B); await tour(B); verif('B passe en v1.61 : réglages repris, base nettoyée', [await B.textContent('#version'), await a(B), await fiches(B), await missions(B)], [COURANTE, 1, 0, 1]);
     },
     async auto() { // réglages tapés en v1.60, puis mise à jour : envoyés tout seuls (aucun geste, aucun tour demandé par le test)
       if (!process.env.ANCIEN_V160) { console.log('--  ANCIEN_V160 non donné'); return; }

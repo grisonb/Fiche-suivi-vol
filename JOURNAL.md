@@ -882,3 +882,11 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
   effacé = marque sans adresse ni clé, mais les copies quotidiennes du registre (14) gardent l'ancienne valeur un temps.
 - Une version plus ancienne de l'appli range cet élément sans l'afficher ; la v1.61 le reprend à la mise à jour.
 - Impression et PDF inchangés. Nouveau cache hors ligne.
+
+## v1.62 — 28 décembre 2026
+- Mise à jour toujours toute seule. En v1.61, un écran touché avant la fin du téléchargement (ou l'appli ouverte depuis plus de 30 s) donnait
+  un bouton. Maintenant : tout de suite au retour dans l'appli ; sinon après 5 s sans toucher l'écran (1 min si la fiche est zoomée ou si ↶ peut
+  encore servir, car le rechargement les perd). Jamais pendant une saisie, une note, une fenêtre ouverte, un envoi ou une synchro. Même page après.
+- Bouton « Nouvelle version prête » : secours seulement (l'iPad ne répond pas depuis 1 min, ou rechargée sans changer de version : un seul
+  essai, jamais de boucle) ; en gros, au milieu de l'écran.
+- Impression et PDF inchangés. Nouveau cache hors ligne.

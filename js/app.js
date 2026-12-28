@@ -3370,7 +3370,7 @@ async function demarrer() {
   });
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  installerMaj({ occupe: () => (empecheMaj() || [''])[0], raison: () => (empecheMaj() || ['', ''])[1], ligne: $('etat-maj'), place: placeMaj, enregistrer: () => stock.toutesLesFiches(), finirSaisie: async () => { await notesUI.fermerEditeur(); notesUI.changementDeFiche(); }, message, bouton: $('maj-prete') }); // v1.56 (F162)
+  installerMaj({ occupe: () => (empecheMaj() || [''])[0], raison: () => (empecheMaj() || ['', ''])[1], aGarder: () => document.body.classList.contains('fiche-zoomee') || notesUI.peutAnnuler(), ligne: $('etat-maj'), place: placeMaj, enregistrer: () => stock.toutesLesFiches(), finirSaisie: async () => { await notesUI.fermerEditeur(); notesUI.changementDeFiche(); }, message, bouton: $('maj-prete') }); // v1.56 (F162)
   wb.installerHorsLigne(); // v1.53 (F155)
   document.body.dataset.pret = '1';
   // Synchro entre les appareils par le NAS (seulement si la clé du NAS est réglée).

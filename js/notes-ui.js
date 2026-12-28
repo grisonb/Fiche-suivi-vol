@@ -961,16 +961,17 @@ export function noterHeure(cle, avant, apres) {
   majAnnuler();
 }
 const consultationOuverte = () => { const b = $('bandeau-consultation'); return !!(b && !b.hidden); };
+export function peutAnnuler() { const f = ctx && ctx.fiche(), h = f && historiques.get(f.id); return !!(h && h.i > 0); } // v1.62 : la mise à jour attend plus longtemps
 function majAnnuler() {
   const f = ctx && ctx.fiche();
   const h = f && historiques.get(f.id);
-  const peutAnnuler = !!(h && h.i > 0) && !consultationOuverte();
+  const annulable = !!(h && h.i > 0) && !consultationOuverte();
   const peutRetablir = !!(h && h.i < h.pile.length - 1) && !consultationOuverte();
-  $('note-annuler').disabled = !peutAnnuler;
+  $('note-annuler').disabled = !annulable;
   $('note-retablir').disabled = !peutRetablir;
   // Flèche de la barre grise : seulement quand AUCUNE note n'est ouverte et qu'il y a quelque chose à annuler.
   const b = $('btn-annuler-fiche');
-  if (b) b.hidden = !(peutAnnuler && $('barre-note').hidden && mode === 'normal' && !choisie);
+  if (b) b.hidden = !(annulable && $('barre-note').hidden && mode === 'normal' && !choisie);
 }
 // Remet les notes de la fiche dans l'état donné, en gardant les mêmes objets pour les notes qui restent (l'éditeur
 // ouvert continue de tenir la bonne note).
