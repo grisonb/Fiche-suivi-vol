@@ -37,8 +37,8 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   };
   const couleurs = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#calque-textes text')].map((t) => [t.dataset.cle, t.getAttribute('fill')])));
   const ecarts = (c) => Object.entries(c).filter(([k, v]) => k !== 'delta' && !(ATTENDU[v] || []).includes(k));
-  // valeurs, zones : mêmes places et polices qu'en v1.50 (couleur à part ; FL et distance déplacés à l'écran en v1.56)
-  const places = async (p) => JSON.stringify((await textes(p)).filter((s) => !/^(fl|nm)[|]/.test(s)).map((s) => s.replace(/[|][^|]*$/, '')));
+  // valeurs, zones : mêmes places et polices qu'en v1.50 (couleur à part ; FL, distance, temps de vol, date et POB déplacés en v1.56 et v1.57)
+  const places = async (p) => JSON.stringify((await textes(p)).filter((s) => !/^(fl|nm|tempsVol|date|pob)[|]/.test(s)).map((s) => s.replace(/[|][^|]*$/, '')));
   // le nouveau trait et les avions ne touchent ni valeur, ni ovale, ni case : boîtes (unités) + tracé des ovales
   const touche = (p) => p.evaluate(async () => {
     const { CASES } = await import('./js/fiche.js'), svg = document.getElementById('fiche'), m = svg.getScreenCTM().inverse(), out = [];
@@ -47,7 +47,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     for (const c of document.querySelectorAll('#calque-profil circle')) for (let a = 0; a < 6.28; a += 0.2) pts.push([+c.getAttribute('cx') + 4.1 * Math.cos(a), +c.getAttribute('cy') + 4.1 * Math.sin(a)]);
     for (const g of document.querySelectorAll('.profil-avion')) for (const e of g.children) { if (!e.getTotalLength) continue; const M = m.multiply(e.getScreenCTM()), l = e.getTotalLength(); for (let i = 0; i <= l; i += 1) { const q = e.getPointAtLength(i).matrixTransform(M); pts.push([q.x, q.y]); } }
     const boites = [...document.querySelectorAll('#calque-textes text')].map((t) => { const b = t.getBBox(); return [t.dataset.cle, b.x, b.y, b.x + b.width, b.y + b.height]; }).concat(Object.entries(CASES).map(([k, { cadre }]) => [k, ...cadre]));
-    const ovales = { fl: [325.5, 348, 69.5, 23.2], nm: [472.5, 348, 69.5, 23.2], pob: [725.5, 302.5, 71.5, 62], etd: [75.2, 451, 69.8, 25.4], eta: [722.5, 447, 68.8, 25.4] }; // mesurés à l'écran
+    const ovales = { fl: [325.5, 313, 69.5, 23.2], nm: [472.5, 313, 69.5, 23.2], pob: [725.5, 302.5, 71.5, 62], etd: [75.2, 451, 69.8, 25.4], eta: [722.5, 447, 68.8, 25.4] }; // mesurés à l'écran
     for (const [x, y] of pts) { for (const [k, x0, y0, x1, y1] of boites) if (x > x0 && x < x1 && y > y0 && y < y1) out.push(k); for (const [k, [cx, cy, rx, ry]] of Object.entries(ovales)) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1) out.push('ovale ' + k); }
     return [pts.length > 1000, [...new Set(out)]];
   });

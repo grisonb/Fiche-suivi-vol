@@ -1,10 +1,13 @@
 // v1.51 (F152) : trait du profil (décollage, montée, croisière, descente, atterrissage) et trois petits avions,
 // À L'ÉCRAN SEULEMENT (calque « calque-profil », jamais imprimé, absent de formesFiche).
-// Le trait du modèle (2 unités, sommets vifs) reste dans l'image de fond : ses deux sommets sont recouverts de la couleur
-// de la page, puis le nouveau trait (3 unités) passe dessus, aux mêmes points de départ, de sommets et d'arrivée.
-// Horizontale : 2 unités libres sous l'ovale FL, 1,6 au-dessus de l'ovale de la distance : ne pas épaissir davantage.
+// Mêmes points de départ et d'arrivée que le trait du modèle, 3 unités d'épaisseur.
+// v1.57 (F166) : palier remonté de MONTE unités (la moitié du vide sous la ligne « ALT 2 », dont le pointillé finit à y 246,3) ;
+// départ et arrivée inchangés. Le trait du modèle, qui n'est plus dessous, est recouvert en entier par js/ovales.js.
 // Mesures du modèle (unités 827), sur img/fond-fiche.png.
-export const PROFIL = { depart: [152, 416], montee: [263.3, 319.17], descente: [532.55, 319.17], arrivee: [649.1, 412.5], epais: 3, virage: 14, point: 4.1 };
+export const PROFIL_MODELE = [[152, 416], [263.3, 319.17], [532.55, 319.17], [649.1, 412.5]];
+export const MONTE = 35;
+const PALIER = 319.17 - MONTE;
+export const PROFIL = { depart: [152, 416], montee: [263.3, PALIER], descente: [532.55, PALIER], arrivee: [649.1, 412.5], epais: 3, virage: 14, point: 4.1 };
 const TRAIT = '#1e293b', AVION = '#0b2a8a';
 // Avion de profil : dessin repris tel quel de la maquette (107 unités de long, centré sur la ligne) ; échelle : 40,7 unités.
 export const ECHELLE_AVION = 0.38;
@@ -17,8 +20,7 @@ const milieu = ([x, y], [u, v]) => [(x + u) / 2, (y + v) / 2];
 const pente = ([x, y], [u, v]) => (Math.atan2(v - y, u - x) * 180) / Math.PI;
 const pt = (p) => p.map(n).join(' ');
 
-// Place et inclinaison des trois avions : milieu de la montée ; début du palier (entre le virage et l'ovale FL, dont le
-// bord gauche est à x 333) ; milieu de la descente.
+// Place et inclinaison des trois avions : milieu de la montée ; début du palier ; milieu de la descente.
 export function placesAvions() {
   const { depart: a, montee: b, descente: c, arrivee: d } = PROFIL;
   return [[milieu(a, b), pente(a, b)], [[306, b[1]], 0], [milieu(c, d), pente(c, d)]];
@@ -30,8 +32,7 @@ export function rendreProfil(g, ecran) {
   g.dataset.cle = page;
   const { depart: a, montee: b, descente: c, arrivee: d, epais, virage: v, point } = PROFIL;
   const b1 = vers(b, a, v), b2 = vers(b, c, v), c1 = vers(c, b, v), c2 = vers(c, d, v), trait = ecran(TRAIT);
-  g.innerHTML = `<path d="M${pt(b1)}L${pt(b)}L${pt(b2)}M${pt(c1)}L${pt(c)}L${pt(c2)}" fill="none" stroke="${page}" stroke-width="3.2"/>`
-    + `<path class="profil-trait" d="M${pt(a)}L${pt(b1)}Q${pt(b)} ${pt(b2)}L${pt(c1)}Q${pt(c)} ${pt(c2)}L${pt(d)}" fill="none" stroke="${trait}" stroke-width="${epais}" stroke-linecap="round" stroke-linejoin="round"/>`
+  g.innerHTML = `<path class="profil-trait" d="M${pt(a)}L${pt(b1)}Q${pt(b)} ${pt(b2)}L${pt(c1)}Q${pt(c)} ${pt(c2)}L${pt(d)}" fill="none" stroke="${trait}" stroke-width="${epais}" stroke-linecap="round" stroke-linejoin="round"/>`
     + [a, d].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${point}" fill="${trait}"/>`).join('')
     + placesAvions().map(([[x, y], r]) => `<g class="profil-avion" transform="translate(${n(x)} ${n(y)}) rotate(${n(r)}) scale(${ECHELLE_AVION})" fill="${ecran(AVION)}">${CORPS}<g fill="${page}">${HUBLOTS}</g></g>`).join('');
 }

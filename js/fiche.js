@@ -2,7 +2,7 @@
 // Coordonnées en « unités 827 » depuis le coin HAUT-GAUCHE de la page A4 portrait du modèle.
 // En points PDF : X = x × S, Y = 841.92 − y × S, avec S = 595.32 / 827 (Y = ligne de base).
 
-import { largeur, encre } from './polices.js';
+import { largeur, encre, encreAppareil } from './polices.js';
 import { GLYPHES, CADRATIN } from './glyphes-alt.js';
 
 export const PAGE_L = 595.32;
@@ -109,7 +109,7 @@ export const FDM = { x: 123.8, base: 40, taille: 20 };
 // point ou d'un « H » imprimés, alignement horizontal inchangé).
 export const CENTRES_ENCRE = {
   etape: { cx: 402.6, cy: 70.85 },
-  pob: { cx: 726.33, cy: 337.2 }, // + DY_PAX (bloc remonté)
+  pob: { cx: 726.48, cy: 337.32 }, // + DY_PAX (bloc remonté) ; v1.57 : centre exact du tracé dans modele.pdf
   fl: { cx: null, cy: 285.25 },
   nm: { cx: null, cy: 345.3 },
   tempsVol: { cx: null, cy: 395.5 },
@@ -662,7 +662,10 @@ export function textesFiche(f) {
     // F67 : centré sur l'encre
     pose('paxTotal', c.paxTotal, debutEncre(c.paxTotal, 'hb', taille, cx), baseEncre(c.paxTotal, 'hb', taille, cy), taille, 'g');
   }
-  if (c.pob) pose('pob', c.pob, debutEncre(c.pob, 'hb', 48, CENTRES_ENCRE.pob.cx), baseEncre(c.pob, 'hb', 48, dy(CENTRES_ENCRE.pob.cy)), 48, 'g', STYLE.rouge);
+  if (c.pob) { // v1.57 (F168) : centré sur l'encre mesurée de la police de l'appareil
+    const e = encreAppareil(c.pob, 'hb', 48), { cx, cy } = CENTRES_ENCRE.pob;
+    pose('pob', c.pob, +(cx - (e.x0 + e.x1) / 2 / S).toFixed(2), +(dy(cy) + (e.y0 + e.y1) / 2 / S).toFixed(2), 48, 'g', STYLE.rouge);
+  }
   // FRET : rapetissé pour tenir dans 226 unités (minimum 10 pt)
   const tf = texteFret(f.fret);
   if (tf) {

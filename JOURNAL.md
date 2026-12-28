@@ -829,3 +829,11 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
 - F165 (essai) : l'ovale FL passe sous le trait du profil, à gauche de la distance ; lettres et contours en bleu marine ; zones de toucher
   déplacées avec les ovales.
 - F163 à F165 : écran seulement (js/ovales.js). PDF identique à la v1.55. Nouveau cache hors ligne.
+
+## v1.57 — 28 décembre 2026
+- F166 : profil aéré : palier du trait remonté de 35 unités (la moitié du vide sous « ALT 2 »), départ et arrivée inchangés ; les trois avions
+  suivent. Ovales FL et distance montés d'autant (même écart sous le trait), temps de vol de 12 unités. Zones de toucher déplacées.
+- F167 : date : un quart de chiffre d'espace de chaque côté des « / », même taille. Le début ne bouge pas.
+- F168 : POB centré sur l'encre réelle des chiffres, mesurée sur la police de l'appareil (avant : table fixe d'Helvetica), et sur le centre
+  exact du rond du modèle. Écart mesuré en test : 0,2 px au plus (environ 1 px avant), écran et PDF.
+- F166 et F167 : écran seulement. PDF : seul le POB change. Nouveau cache hors ligne.

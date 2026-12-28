@@ -100,7 +100,7 @@ document.getElementById('f').onclick=()=>dire('fermer');if(M==='ok'||M==='sans-f
         verif(`${nom} : rien ne se chevauche (FL 230, 307 Nm)`, await chocs(p), [true, []]);
         // toucher : au centre de l'ovale, la bonne case s'ouvre ; l'ancienne place de FL n'ouvre plus rien
         const la = async (x, y) => { const q = await p.evaluate(([a, b]) => { const r = new DOMPoint(a, b).matrixTransform(document.getElementById('fiche').getScreenCTM()); return [r.x, r.y]; }, [x, y]); return p.evaluate(([a, b]) => (document.elementFromPoint(a, b).dataset.cle || ''), q); };
-        verif(`${nom} : zones de toucher sur les ovales`, [await la(325, 348), await la(262, 348), await la(473, 348), await la(535, 348), await la(399, 396), await la(401, 285)], ['fl', 'fl', 'nm', 'nm', 'tempsVol', '']);
+        verif(`${nom} : zones de toucher sur les ovales`, [await la(325, 313), await la(262, 313), await la(473, 313), await la(535, 313), await la(399, 384), await la(401, 285)], ['fl', 'fl', 'nm', 'nm', 'tempsVol', '']);
         await garnirOvales(p, { ...deux, fl: '250', nm: '1234', refuelling: true }); await p.screenshot({ path: cap(`${nom}-refuelling`) });
         verif(`${nom} : ALT 1 et ALT 2, distance à 4 chiffres : rien ne se chevauche`, await chocs(p), [true, []]);
         const r = await p.evaluate(() => [[...document.querySelectorAll('#calque-ovales [data-cle="fuelTO"]')].length, document.querySelector('#calque-formes [data-cle="refuelling"]').getAttribute('stroke')]); verif(`${nom} : Refuelling laissé tel quel`, r, [0, '#1e9be0']);
@@ -108,7 +108,7 @@ document.getElementById('f').onclick=()=>dire('fermer');if(M==='ok'||M==='sans-f
         verif(`${nom} : bouton « Nouvelle version prête » sur aucune case ni valeur`, await p.evaluate(() => { const b = document.getElementById('maj-prete').getBoundingClientRect(); return [...document.querySelectorAll('#calque-zones rect, #calque-textes text, #navigation button, #etapes-bas button')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top; }).map((x) => x.dataset.cle || x.id || x.textContent); }), []);
         await p.evaluate(() => { document.getElementById('maj-prete').hidden = true; });
         if (nom === 'ipad') {
-          await garnirOvales(p, { fl: '', nm: '' }); verif('FL et distance vides : orange sur les nouveaux ovales', await p.$$eval('.manquant', (l) => l.filter((x) => /^(fl|nm)$/.test(x.dataset.cle)).map((x) => [x.dataset.cle, +x.getAttribute('y')])), [['fl', 324], ['nm', 324]]); await p.screenshot({ path: cap('vides') });
+          await garnirOvales(p, { fl: '', nm: '' }); verif('FL et distance vides : orange sur les nouveaux ovales', await p.$$eval('.manquant', (l) => l.filter((x) => /^(fl|nm)$/.test(x.dataset.cle)).map((x) => [x.dataset.cle, +x.getAttribute('y')])), [['fl', 289], ['nm', 289]]); await p.screenshot({ path: cap('vides') });
           await garnirOvales(p, { fl: '230', nm: '307', refuelling: false }); await p.evaluate(async () => (await import('./js/zoom-fiche.js')).zoomer(2.2, 480, 420)); await pause(1500); await p.screenshot({ path: cap('zoom') });
           await p.reload(); await p.waitForSelector('body[data-pret="1"]'); await p.emulateMedia({ colorScheme: 'dark' }); await pause(1500); await p.screenshot({ path: cap('sombre') });
         }

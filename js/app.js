@@ -544,6 +544,7 @@ function afficher() {
       x: t.x.toFixed(3), y: t.y, 'font-size': (t.taille / S).toFixed(3), class: 'texte', 'data-cle': t.cle,
       'font-family': POLICES[t.police].css, 'font-weight': POLICES[t.police].poids, fill: couleur,
     };
+    if (t.dx) attrs.dx = t.dx; // v1.57 (F167)
     if (t.contour) Object.assign(attrs, { stroke: couleur, 'stroke-width': (t.contour / S).toFixed(3), 'stroke-linejoin': 'miter' });
     // F75 : écriture amincie : liseré couleur du fond posé sur le contour (dessiné après le remplissage)
     if (t.aminci) Object.assign(attrs, { stroke: ec(t.fond), 'stroke-width': (t.aminci / S).toFixed(3), 'stroke-linejoin': 'round', 'paint-order': 'normal' });
