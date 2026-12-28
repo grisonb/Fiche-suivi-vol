@@ -3,7 +3,7 @@
 // Le contour et les lettres du modèle sont recouverts de la couleur de la page, puis redessinés en couleur : ovales des
 // heures en vert, ovales de carburant en violet (sauf Refuelling, laissé tel quel), FL et distance en bleu marine.
 // Mesures (unités 827) : img/fond-fiche.png et textes de modele/modele.pdf.
-import { S, OVALE_DELESTAGE, CENTRES_ENCRE, H_MODELE, ALT_MODELE, ALT_BASES, cheminTexte, deuxDegagements, calculs, champ, zoneChamp } from './fiche.js';
+import { S, OVALE_DELESTAGE, CENTRES_ENCRE, H_MODELE, ALT_MODELE, ALT_BASES, cheminTexte, deuxDegagements, estimationArrivee, previsionFuelArr, champ, zoneChamp } from './fiche.js';
 import { PROFIL_MODELE, MONTE } from './profil.js';
 import { GLYPHES, CADRATIN } from './glyphes-alt.js';
 import { largeur, encre, POLICES } from './polices.js';
@@ -70,9 +70,9 @@ export function zoneEcran(cle, f) {
   return f ? zoneChamp(cle, f) : (champ(cle) || {}).zone;
 }
 
-// v1.58 (F172, F173) : « H », « . » et « Kg » imprimés des cases jaunes et vertes : dès que la case montre une valeur, recouverts
+// v1.58 (F172, F173) : « H », « . » et « Kg » imprimés des cases jaunes et vertes, remplies ou vides (v1.59, F176), recouverts
 // de la couleur de la case et réécrits comme les chiffres (Patrick Hand, faux gras), à la même place et presque à la même taille.
-// Case vide, ou simple prévision (écriture fine) : lettres noires du modèle.
+// Simple prévision (écriture fine) : lettres noires du modèle.
 // [cle, lettres, encre du modèle x0, x1, y0, y1 (y1 : pied des capitales), couleur de la case, couleurs]
 const JAUNE = '#ffff00', VERT = '#bbe33d';
 const hCase = (cle) => { const { encre: [x0, x1, y0, y1], haut } = H_MODELE[cle]; return [x0, x1, haut, haut + y1 - y0]; };
@@ -82,9 +82,9 @@ const DANS_CASES = [
   ['fuelDep', 'Kg', 285, 302, 501.33, 514, VERT, CARBURANT], ['consoReelle', 'Kg', 441.67, 458.67, 500.67, 513.33, VERT, CARBURANT],
   ['fuelArr', 'Kg', 599.67, 616.67, 500.67, 513.33, VERT, CARBURANT],
 ];
+const fine = (cle, f) => (cle === 'blocArr' ? !!estimationArrivee(f) : cle === 'fuelArr' && !!previsionFuelArr(f));
 function lettresCases(f, k, ecran) {
-  const vals = { ...f, ...calculs(f) };
-  return DANS_CASES.filter(([cle]) => vals[cle]).map(([cle, t, x0, x1, y0, y1, fond, coul]) => {
+  return DANS_CASES.filter(([cle]) => !fine(cle, f)).map(([cle, t, x0, x1, y0, y1, fond, coul]) => {
     const bas = t === 'Kg' ? 4 : 0, g = t === '.' ? 0.9 : 0.75, c = encre(t[0], 'ph', 100); // haut et pied de la capitale (ou du point)
     const taille = t === '.' ? 30 : ((y1 - y0 + 0.8) * S * 100) / (c.y1 - c.y0), e = encre(t, 'ph', taille), i = encre(t[0], 'ph', taille);
     const x = (x0 + x1) / 2 - (e.x0 + e.x1) / 2 / S, y = (y0 + y1) / 2 + (i.y0 + i.y1) / 2 / S;
@@ -108,7 +108,7 @@ export function formesEcran(formes, f, sombre) {
 
 // g : calque ; ecran : couleur claire → couleur d'écran ; sombre : thème sombre.
 export function rendreOvales(g, f, ecran, sombre) {
-  const refuel = f.refuelling === true, c0 = calculs(f), cle = [sombre, refuel, f.fl, f.nm, !!f.blocDep, !!f.blocArr, !!c0.tempsBloc, !!f.fuelDep, !!f.fuelArr, !!c0.consoReelle].join('|');
+  const refuel = f.refuelling === true, cle = [sombre, refuel, f.fl, f.nm, fine('blocArr', f), fine('fuelArr', f)].join('|');
   if (g.dataset.cle === cle) return; // rien de changé
   g.dataset.cle = cle;
   const page = ecran('#ffffff'), k = sombre ? 1 : 0, vert = HEURE[k], violet = CARBURANT[k], bleu = ecran(BLEU);

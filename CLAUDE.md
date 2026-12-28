@@ -253,5 +253,8 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
   remonté, js/profil.js `MONTE`) et F167 (date aérée), écran seulement ; F168 (POB centré sur l'encre mesurée de la police, écran et PDF).
 - `outils/nodew.sh tests/v158.test.cjs [ipad,portrait,telephone,pob,maj,pdf]` (`ANCIEN_V157`) : F168 bis (POB en contours embarqués,
   js/chiffres-pob.js, généré par outils/generer-chiffres-pob.cjs ; `cheminPob`, écran et PDF) ; F169 à F175 (lettres et couleurs, avion), écran seulement.
+- `outils/nodew.sh tests/v159.test.cjs [pannes1,pannes2,pannes3,regles,bouton,reel,ecran,pob,pdf,double]` (`ANCIEN_V158` ; `POB_DE` = dossier à mesurer) :
+  mise à jour (js/maj.js : aucune attente sans limite, jamais navigator.onLine, « prête » lu dans les caches ; le service worker prend la main
+  seul), pannes « façon iPad », F176, F168 ter, F177. La partie `maj` des tests v156 à v158 décrit l'ancienne mise à jour : périmée.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

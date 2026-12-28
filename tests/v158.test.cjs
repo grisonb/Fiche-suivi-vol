@@ -1,6 +1,6 @@
 // Test ciblé et COURT de la v1.58 : POB en contours fixes (F168 bis, écran et PDF) ; lettres et couleurs (F169, F171 à F175) et avion de
 // croisière au milieu du palier (F170), écran seulement. Tout est INVENTÉ. ANCIEN_V157 = dossier de la v1.57.
-// Lancement : outils/nodew.sh tests/v158.test.cjs [ipad,portrait,telephone,pob,maj,pdf]
+// Lancement : outils/nodew.sh tests/v158.test.cjs [ipad,portrait,telephone,maj,pdf] (« pob » : remplacé par celui de v159)
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { webkit, demarrerServeur, rendrePdf, RACINE } = require('./commun.cjs');
 const { fauxLog } = require('./faux-log.cjs');
@@ -89,7 +89,7 @@ document.getElementById('f').onclick=()=>dire('fermer');if(M==='ok'||M==='sans-f
     const e = await monter(), p = await ouvrir(await contexte(o), e.url); await garnir(p, 1);
     await poser(p, { altHautCode: '', altHautDist: '', altHautFuel: '' }); await fiche(p, cap(`${nom}-vides`));
     const vide = await p.evaluate(() => [document.querySelectorAll('.mot-case').length, document.querySelectorAll('[data-cle="altLigne"]').length, document.querySelector('[data-cle="altLigne"]').getAttribute('fill')]);
-    verif(`${nom} : cases vides : lettres noires du modèle ; une seule ligne ALT, d'une couleur`, vide, [0, 1, '#3e5570']);
+    verif(`${nom} : cases vides : lettres finales (v1.59, F176) ; une seule ligne ALT, d'une couleur`, vide, [6, 1, '#3e5570']);
     await poser(p, VALEURS); await fiche(p, cap(nom));
     const v = await p.evaluate(() => {
       const q = (s) => [...document.querySelectorAll(s)], att = (x, a) => x.getAttribute(a), svg = document.getElementById('fiche'), inv = svg.getScreenCTM().inverse();
@@ -103,7 +103,7 @@ document.getElementById('f').onclick=()=>dire('fermer');if(M==='ok'||M==='sans-f
     verif(`${nom} : F175 : lignes ALT d'une seule couleur ; F170 : avion au milieu du palier`, [v.alt, v.avion], [['#3e5570'], [397.92, 284.17, 0]]);
     verif(`${nom} : F174 : FL 230 et 1234 Nm dans leur ovale, sans se toucher`, [v.fl, v.nm], [{ dedans: true, ecart: true }, { dedans: true, ecart: true }]);
     if (nom === 'ipad') {
-      await poser(p, { blocArr: '', fuelArr: '', refuelling: true, nm: '307' }); await fiche(p, cap('prevision')); verif('Prévisions (écriture fine) et Refuelling : lettres du modèle gardées', await p.evaluate(() => [[...document.querySelectorAll('.mot-case')].map((x) => x.dataset.cle), !!document.querySelector('.mot-ovale[data-cle="fuelTO"]')]), [['blocDep', 'fuelDep'], false]);
+      await poser(p, { blocArr: '', fuelArr: '', refuelling: true, nm: '307' }); await fiche(p, cap('prevision')); verif('Prévisions (écriture fine) et Refuelling : lettres du modèle gardées', await p.evaluate(() => [[...document.querySelectorAll('.mot-case')].map((x) => x.dataset.cle), !!document.querySelector('.mot-ovale[data-cle="fuelTO"]')]), [['blocDep', 'tempsBloc', 'fuelDep', 'consoReelle'], false]);
       await poser(p, { ...VALEURS, refuelling: false }); await p.evaluate(async () => (await import('./js/zoom-fiche.js')).zoomer(2.2, 480, 420)); await pause(1500); await p.screenshot({ path: cap('zoom') });
       await p.emulateMedia({ colorScheme: 'dark' }); await poser(p, {}); await pause(800); await fiche(p, cap('sombre'));
     } e.fin();
@@ -148,6 +148,6 @@ document.getElementById('f').onclick=()=>dire('fermer');if(M==='ok'||M==='sans-f
       const [n, , z] = await ecart(im[0][1], im[1][1]), u = im[0][1].readUInt32BE(16) / 2 / 827; verif('PDF avec POB 6 : seuls des points dans le rond POB changent', [n > 0, z[0] > 657 * u && z[2] < 796 * u && z[1] > 243 * u && z[3] < 363 * u], [true, true]);
     },
   };
-  for (const n of (process.argv[2] || 'ipad,portrait,telephone,pob,maj,pdf').split(',')) { try { await PARTIES[n](); } catch (x) { ko++; console.log(`KO  ${n} :`, x.message.slice(0, 500)); } }
+  for (const n of (process.argv[2] || 'ipad,portrait,telephone,maj,pdf').split(',')) { try { await PARTIES[n](); } catch (x) { ko++; console.log(`KO  ${n} :`, x.message.slice(0, 500)); } }
   verif('Aucun appel extérieur (vrai NAS compris)', vraiNas, 0); console.log(ko ? `${ko} KO` : 'TOUT OK'); fs.rmSync(TEMP, { recursive: true, force: true }); await nav.close(); process.exit(ko ? 1 : 0);
 })();

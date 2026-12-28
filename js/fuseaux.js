@@ -24,6 +24,13 @@ export function versUTC(jourMs, minutes, tz) {
   return naif - decalage(ms, tz) * 60000;
 }
 const deux = (n) => String(n).padStart(2, '0');
+// v1.59 (F177) : heure d'un instant (ms) dans le fuseau tz (UTC par défaut), au multiple de 6 min : reste de 0 à 3 min -> en
+// dessous, 4 et 5 -> au-dessus (12h03 -> 1200, 12h04 -> 1206, 23h58 -> 0000). → « HHMM »
+export function heureArrondie(ms, tz = 'UTC') {
+  const m = Math.floor(ms / 60000) + decalage(ms, tz), j = ((m % 1440) + 1440) % 1440, r = j % 6;
+  const a = (j - r + (r > 3 ? 6 : 0)) % 1440;
+  return deux(Math.floor(a / 60)) + deux(a % 60);
+}
 // Étape (date « JJ/MM/AAAA », heures « HHMM » tapées en LOC) → instants UTC { ma, mb } et { date, dep, arr } en UTC
 // (date « JJ/MM/AAAA » du départ UTC, heures « HHMM »). null si la date ou une heure manque.
 export function instantsUtc(date, hDep, hArr, tzDep, tzArr) {

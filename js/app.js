@@ -25,7 +25,8 @@ import * as zoomFiche from './zoom-fiche.js';
 import * as sombre from './sombre.js';
 import * as archives from './archives.js';
 import * as archivesNas from './archives-nas.js';
-import { chargerTerrains, terrainsPrets, nuitEtape, texteNuit, heuresUtc } from './nuit.js';
+import { chargerTerrains, terrainsPrets, terrain, nuitEtape, texteNuit, heuresUtc } from './nuit.js';
+import { heureArrondie } from './fuseaux.js';
 import { lireFlyops, idFlyops, lireFuel, idFuel, fuelsPour, usagesFuel, etapesProches, texteHeure, lirePagesVol, idPageVol, lireWb, idWb } from './documents.js';
 
 const $ = (id) => document.getElementById(id);
@@ -377,6 +378,58 @@ function construireZones() {
 function ouvrirCase(cle) {
   if (notesUI.enEdition() || notesUI.clicAbsorbe()) return;
   if (cle === 'paxBase') ouvrirPaxBase(); else ouvrirSaisie(cle);
+}
+
+// ---------- v1.59 (F177) : double toucher sur une heure bloc réelle = heure actuelle ----------
+// Le 1er toucher ouvre la fenêtre tout de suite, comme avant. Un 2e toucher au même endroit dans les 350 ms (il tombe alors sur
+// la fenêtre ou sur la page) la referme et remplit l'heure. Écouté sur la page entière, sans rien retarder.
+const DOUBLE_MS = 350, DOUBLE_PX = 30;
+function installerDoubleToucher() {
+  let premier = null, second = null; // { cle, x, y, quand }
+  const proche = (p, x, y) => Math.hypot(x - p.x, y - p.y) <= DOUBLE_PX;
+  // après l'action du 1er toucher : seulement si sa fenêtre s'est ouverte (pas en archive, ni avec une note ouverte)
+  const noter = (cle, x, y, quand) => { premier = ['blocDep', 'blocArr'].includes(cle) && saisieCle === cle && !$('dlg-saisie').hidden ? { cle, x, y, quand } : null; };
+  const caseDe = (e) => { const r = e.target.closest && e.target.closest('#calque-zones .zone'); return r ? r.dataset.cle : ''; };
+  const valable = () => second && !$('dlg-saisie').hidden && saisieCle === second.cle;
+  document.addEventListener('touchstart', (e) => {
+    const p = e.touches[0];
+    second = premier && e.touches.length === 1 && e.timeStamp - premier.quand <= DOUBLE_MS && proche(premier, p.clientX, p.clientY) ? premier : null;
+    premier = null;
+  }, { capture: true, passive: true });
+  document.addEventListener('touchend', (e) => {
+    const p = e.changedTouches[0];
+    if (valable() && !e.touches.length && proche(second, p.clientX, p.clientY)) {
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation(); // ne rouvre pas la case
+      poserHeureActuelle(second.cle);
+    }
+    second = null;
+  }, { capture: true, passive: false });
+  document.addEventListener('touchend', (e) => { const p = e.changedTouches[0]; noter(caseDe(e), p.clientX, p.clientY, e.timeStamp); }); // après installerToucher
+  // souris
+  document.addEventListener('click', (e) => {
+    if (!premier || !e.detail || e.timeStamp - premier.quand > DOUBLE_MS || !proche(premier, e.clientX, e.clientY)) { premier = null; return; }
+    second = premier; premier = null;
+    if (valable()) { e.preventDefault(); e.stopPropagation(); poserHeureActuelle(second.cle); }
+    second = null;
+  }, true);
+  document.addEventListener('click', (e) => { if (e.detail) noter(caseDe(e), e.clientX, e.clientY, e.timeStamp); });
+}
+// Heure UTC, ou heure locale du terrain (départ ou arrivée) si l'étape est réglée en LOC (F103). Comme une saisie à la main.
+function poserHeureActuelle(cle) {
+  const f = ficheCourante();
+  if (!f || consultation) return;
+  let tz = 'UTC';
+  if (heuresEnLoc(f)) {
+    const code = cle === 'blocDep' ? f.dep : f.arr, t = terrain(code);
+    if (!t || !t.tz) { $('saisie-erreur').textContent = `Heure locale de ${code || 'ce terrain'} inconnue : tape l’heure.`; $('saisie-erreur').hidden = false; return; }
+    tz = t.tz;
+  }
+  const avant = f[cle] || '', v = heureArrondie(Date.now(), tz);
+  fermerSaisie();
+  if (v === avant) return;
+  poserValeur(cle, v);
+  notesUI.noterHeure(cle, avant, v);
 }
 
 // ---------- v1.49 : case ouverte AU LEVER du doigt ----------
@@ -1075,11 +1128,13 @@ const suivi = (fn) => async (...a) => { travaux++; try { return await fn(...a); 
 let choixFichier = 0; // choix d'un fichier ouvert (Android cache l'appli pendant ce temps) : heure
 document.addEventListener('click', (e) => { if (e.target.type === 'file') choixFichier = Date.now(); }, true);
 for (const t of ['change', 'cancel']) document.addEventListener(t, (e) => { if (e.target.type === 'file') choixFichier = 0; }, true);
-function occupeMaj() {
-  const a = document.activeElement;
-  if (fenetreOuverte() || visionneuseOuverte() || !$('menu').hidden || !$('dlg-pax-base').hidden || !$('barre-note').hidden || notesUI.notesOccupees()
-    || (a && a.offsetParent && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) || wb.nonEnregistre() || Date.now() - choixFichier < 10 * 60000) return 'saisie';
-  return travaux || envoiEnCours || envoiGroupe || telechargementEnCours || relectureEnCours || synchro.enTour() || archivesNas.enTour() ? 'fond' : '';
+// [« saisie » (à l'écran) ou « fond » (se termine seul), nom montré dans la ligne de diagnostic du menu (v1.59)] ; null : libre
+function empecheMaj() {
+  const a = document.activeElement, oui = (sorte, l) => { const x = l.find(([, v]) => v); return x ? [sorte, x[0]] : null; };
+  return oui('saisie', [['fenêtre ouverte', fenetreOuverte()], ['document ouvert', visionneuseOuverte()], ['menu ouvert', !$('menu').hidden || !$('dlg-pax-base').hidden],
+    ['note en écriture', !$('barre-note').hidden || notesUI.notesOccupees()], ['saisie en cours', a && a.offsetParent && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)],
+    ['W&B pas enregistré', wb.nonEnregistre()], ['choix d’un fichier', Date.now() - choixFichier < 10 * 60000]])
+    || oui('fond', [['travail en cours', travaux || relectureEnCours], ['envoi en cours', envoiEnCours || envoiGroupe], ['téléchargement d’archive', telechargementEnCours], ['synchro en cours', synchro.enTour() || archivesNas.enTour()]]);
 }
 const placeMaj = () => ({ id: (fiches[index] || {}).id, recap, archive: consultation && consultation.id, defil: $('scene').scrollTop });
 async function reprendrePlace(p) {
@@ -3082,9 +3137,11 @@ async function demarrer() {
   installerBalayage();
   installerEclat();
   installerToucher();
+  installerDoubleToucher();
   installerCarburant();
   installerCarnet();
   notesUI.installerNotes({
+    poserHeure: (cle, v) => poserValeur(cle, v), // v1.59 (F177) : ↶ d'une heure posée par double toucher
     fiche: ficheCourante,
     lectureSeule: () => !!consultation,
     toutesLesFiches: () => fiches,
@@ -3292,7 +3349,7 @@ async function demarrer() {
   });
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  installerMaj({ occupe: occupeMaj, place: placeMaj, enregistrer: () => stock.toutesLesFiches(), finirSaisie: async () => { await notesUI.fermerEditeur(); notesUI.changementDeFiche(); }, message, bouton: $('maj-prete') }); // v1.56 (F162)
+  installerMaj({ occupe: () => (empecheMaj() || [''])[0], raison: () => (empecheMaj() || ['', ''])[1], ligne: $('etat-maj'), place: placeMaj, enregistrer: () => stock.toutesLesFiches(), finirSaisie: async () => { await notesUI.fermerEditeur(); notesUI.changementDeFiche(); }, message, bouton: $('maj-prete') }); // v1.56 (F162)
   wb.installerHorsLigne(); // v1.53 (F155)
   document.body.dataset.pret = '1';
   // Synchro entre les appareils par le NAS (seulement si la clé du NAS est réglée).

@@ -949,6 +949,17 @@ function memoriser(n, saisie = false, genre = 'modif') {
   h.noteSaisie = e.noteId;
   majAnnuler();
 }
+// v1.59 (F177) : heure posée par double toucher : un pas du même historique (↶ dans l'ordre réel des actions).
+export function noterHeure(cle, avant, apres) {
+  const f = ctx.fiche(), h = histoire(f);
+  if (!h) return;
+  h.pile.length = h.i + 1;
+  h.pile.push({ notes: copieNotes(f), sel: null, noteId: null, genre: 'heure', heure: { cle, avant, apres } });
+  h.i++;
+  while (h.pile.length > PAS_MAX + 1) { h.pile.shift(); h.i--; }
+  h.saisie = false;
+  majAnnuler();
+}
 const consultationOuverte = () => { const b = $('bandeau-consultation'); return !!(b && !b.hidden); };
 function majAnnuler() {
   const f = ctx && ctx.fiche();
@@ -977,8 +988,11 @@ function revenirA(j) {
   const f = ctx.fiche();
   const h = f && historiques.get(f.id);
   if (!h || j < 0 || j >= h.pile.length || consultationOuverte()) return;
+  // heure : remise seulement si elle n'a pas été changée à la main depuis
+  const pas = (h.pile[Math.max(h.i, j)] || {}).heure, [de, a] = pas ? (j < h.i ? [pas.apres, pas.avant] : [pas.avant, pas.apres]) : [];
   h.i = j;
   h.saisie = false;
+  if (pas && (f[pas.cle] || '') === de) ctx.poserHeure(pas.cle, a);
   const e = h.pile[j];
   appliquerNotes(f, e.notes);
   if (editeur && !f.notes.includes(editeur.note)) { editeur.el.remove(); editeur = null; frappe = null; mode = 'normal'; }
@@ -1004,7 +1018,13 @@ function revenirA(j) {
   clearTimeout(minuterieEnregistrement);
   ctx.enregistrer(f);
 }
-const annuler = () => { const h = histoire(); if (h) revenirA(h.i - 1); };
+const annuler = () => {
+  const h = histoire(), f = ctx.fiche();
+  if (!h) return;
+  // heure retapée à la main depuis : ce pas n'a plus rien à annuler
+  while (h.i > 0 && h.pile[h.i].heure && (f[h.pile[h.i].heure.cle] || '') !== h.pile[h.i].heure.apres) h.i--;
+  if (h.i > 0) revenirA(h.i - 1); else majAnnuler();
+};
 const retablir = () => { const h = histoire(); if (h) revenirA(h.i + 1); };
 
 // F78 : après « Supprimer » une note entière : bandeau « Note supprimée · Annuler » (10 s). v1.20 (F90) : il fait la

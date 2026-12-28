@@ -1,6 +1,6 @@
 // Service worker : met toute l'application en cache pour un fonctionnement hors ligne.
 // Changer VERSION à chaque livraison (même valeur que js/version.js).
-const VERSION = '1.58';
+const VERSION = '1.59';
 const CACHE = 'fiche-suivi-vol-v' + VERSION;
 const FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
@@ -15,18 +15,16 @@ const FICHIERS = [
 // v1.25 : chaque fichier est demandé avec « ?v=VERSION » : le relais de cache du site (10 min par fichier) ne peut pas
 // servir une ancienne copie (en v1.24, un ancien js/analyse.js a pu entrer dans le nouveau cache). Rangé sous son
 // adresse normale (la recherche ignore « ?… »). Un fichier manquant fait échouer l'installation : l'ancienne version reste.
+// v1.59 : téléchargement interrompu (appli quittée) : repris où il s'était arrêté ; complète, la version prend la main d'elle-même
+// (comme Weight & Balance) et js/maj.js recharge la page au bon moment.
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FICHIERS.map(async (f) => {
+    if (await c.match(f)) return;
     const r = await fetch(new Request(`${f}${f.includes('?') ? '&' : '?'}v=${VERSION}`, { cache: 'reload' }));
     if (!r.ok) throw new Error(`${f} : ${r.status}`);
     await c.put(f, r);
-  }))).then(async () => { if (await remplaceAncienne()) await self.skipWaiting(); }));
+  }))).then(() => self.skipWaiting()));
 });
-// v1.56 (F162) : une fois complète, la nouvelle version ATTEND que l'appli la demande (js/maj.js) : la page ouverte garde ses
-// fichiers jusqu'au rechargement. Les versions d'avant la 1.56 ne savent pas la demander : remplacées tout de suite, comme avant.
-async function remplaceAncienne() {
-  return (await caches.keys()).some((k) => { const m = /^fiche-suivi-vol-v(\d+)\.(\d+)$/.exec(k); return m && +m[1] === 1 && +m[2] < 56; });
-}
 self.addEventListener('message', (e) => { if (e.data && e.data.type === 'activer') self.skipWaiting(); });
 
 self.addEventListener('activate', (e) => {

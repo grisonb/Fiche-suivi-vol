@@ -848,3 +848,16 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
   ou simple prévision (écriture fine) : lettres noires du modèle.
 - F175 : ligne(s) de dégagement d'une seule couleur (#3e5570), pointillé noir gardé.
 - F169 à F175 : écran seulement. PDF : seul le POB change. Nouveau cache hors ligne.
+
+## v1.59 — 28 décembre 2026
+- F162 refait (la mise à jour automatique ne se faisait pas sur iPad), sur la méthode de Weight & Balance : le service worker prend la main dès
+  que tous ses fichiers sont là ; le seul retour au premier plan suffit à chercher ; enregistrement redemandé à chaque fois. Rechargement tout
+  seul dans les 30 s après un retour, écran pas touché et rien en cours ; sinon bouton. Aucune attente sans limite (la v1.58 restait bloquée si
+  une recherche ne répondait jamais), jamais navigator.onLine, version publiée lue sans cache, réveil sans événement reconnu, téléchargement
+  interrompu repris. Cause exacte sur l'iPad non prouvée : chacune de ces pannes, imitée en test, bloque la v1.58 et plus la v1.59.
+- Menu ☰ : ligne de diagnostic de la mise à jour (état, dernière recherche, version en ligne, dernier retour) ; un toucher : recherche.
+- F176 : cases jaunes et vertes vides : « H », « . » et « Kg » dans leur aspect final (écran seulement) ; prévisions inchangées.
+- F168 ter : POB : centre de masse de l'encre sur le centre du rond, horizontalement (écran et PDF) ; corrections à l'œil retirées.
+- F177 : double toucher sur l'heure bloc de départ ou d'arrivée : heure actuelle au multiple de 6 min (reste 0 à 3 : en dessous ; 4 et 5 :
+  au-dessus), UTC, ou heure du terrain si l'étape est en LOC. La fenêtre s'ouvre toujours au 1er toucher. ↶ l'annule (même pile que les notes).
+- PDF : seul le POB change. Nouveau cache hors ligne.

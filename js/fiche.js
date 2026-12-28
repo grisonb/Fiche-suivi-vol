@@ -118,14 +118,13 @@ export const CENTRES_ENCRE = {
   eta: { cx: null, cy: 447.2 },
 };
 // v1.58 (F168 bis) : POB dessiné avec des contours EMBARQUÉS (js/chiffres-pob.js), plus avec la police de l'appareil : même
-// dessin et même place sur iPad, téléphone, PC et dans le PDF. Boîte de l'encre du nombre centrée sur le rond ; OPTIQUE :
-// petite correction à l'œil [vers la droite, vers le bas] en unités.
-const OPTIQUE = { 1: [-2, 0], 4: [-1, 0], 11: [-1.5, 0] }; // leur barre verticale, à droite, les fait paraître décalés
+// dessin et même place sur iPad, téléphone, PC et dans le PDF. v1.59 (F168 ter) : horizontalement, centre de MASSE de l'encre
+// (aire de chaque chiffre) sur le centre du rond ; verticalement, boîte de l'encre.
 export function cheminPob(t, cx, cy, taille) {
-  const k = taille / S / 1000, c = [...t].map((x) => CHIFFRES[x]), [ox, oy] = OPTIQUE[t] || [0, 0];
-  let a = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  const debuts = c.map((g) => { const x = a; a += g.a; x0 = Math.min(x0, x + g.b[0]); x1 = Math.max(x1, x + g.b[2]); y0 = Math.min(y0, g.b[1]); y1 = Math.max(y1, g.b[3]); return x; });
-  const X = (v) => +(cx + ox + (v - (x0 + x1) / 2) * k).toFixed(3), Y = (v) => +(cy + oy - (v - (y0 + y1) / 2) * k).toFixed(3);
+  const k = taille / S / 1000, c = [...t].map((x) => CHIFFRES[x]);
+  let a = 0, aire = 0, moment = 0, y0 = Infinity, y1 = -Infinity;
+  const debuts = c.map((g) => { const x = a; a += g.a; aire += g.s; moment += g.s * (x + g.m); y0 = Math.min(y0, g.b[1]); y1 = Math.max(y1, g.b[3]); return x; });
+  const X = (v) => +(cx + (v - moment / aire) * k).toFixed(3), Y = (v) => +(cy - (v - (y0 + y1) / 2) * k).toFixed(3);
   const d = c.map((g, i) => g.d.replace(/([MLQC])([^MLQCZ]*)/g, (m, l, n) => l + n.trim().split(/\s+/).map((v, j) => (j % 2 ? Y(+v) : X(debuts[i] + +v))).join(' '))).join('');
   return { d, x: X(0), y: Y(0), largeur: a * k };
 }
