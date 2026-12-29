@@ -148,7 +148,7 @@ const nasFiches = () => Object.values(FAUX_SYNC.registre().elements).filter((e) 
   await importer(A.pg, [await fauxLog('SSSS', 'TTTT', '1400', '1500')]);
   await synchroniser(A.pg); await synchroniser(B.pg); await synchroniser(C.pg);
   verif('Nouvelle fiche de A reçue par B et C', [(await base(B.pg)).fiches.length, (await base(C.pg)).fiches.length], [4, 4]);
-  await A.pg.evaluate(() => { const s = document.getElementById('btn-suiv'); const fin = () => /^Étape (\d+) \/ \1$/.test(document.getElementById('indication').textContent); while (!fin()) s.click(); });
+  await A.pg.evaluate(() => { const s = document.getElementById('btn-suiv'); const fin = () => /^(?:Étape )?(\d+) \/ \1$/.test(document.getElementById('indication').textContent); while (!fin()) s.click(); });
   await A.pg.tap('#btn-supprimer'); await A.pg.tap('#corbeille-fiche'); await A.pg.tap('#confirmer-oui'); await A.pg.waitForTimeout(300);
   await synchroniser(A.pg);
   const qB2 = await synchroniser(B.pg), qC2 = await synchroniser(C.pg);
@@ -158,11 +158,11 @@ const nasFiches = () => Object.values(FAUX_SYNC.registre().elements).filter((e) 
   await nouvelleJournee(A.pg);
   await synchroniser(A.pg);
   const qC3 = await synchroniser(C.pg);
-  verif('Nouvelle journée sur A → C demande', qC3, ['Effacer 3 fiches venant d’un autre appareil ?', 'Oui', 'Non']);
+  verif('Nouvelle journée sur A → C demande (v1.65)', qC3 && [/^3 étapes supprimées sur un autre appareil le \d\d\/\d\d à \d\dh\d\d :$/.test(qC3[0]), qC3[1], qC3[2]], [true, 'Supprimer aussi ici', 'Les garder']);
   await repondre(C.pg, true);
   verif('C « Oui » : fiches effacées', (await base(C.pg)).fiches, []);
   const qB3 = await synchroniser(B.pg);
-  verif('Nouvelle journée sur A → B demande aussi', qB3 && qB3[0], 'Effacer 3 fiches venant d’un autre appareil ?');
+  verif('Nouvelle journée sur A → B demande aussi', !!qB3 && /^3 étapes supprimées/.test(qB3[0]), true);
   await repondre(B.pg, false);
   await synchroniser(B.pg);
   verif('B « Non » : il garde ses fiches et les renvoie au NAS', [(await base(B.pg)).fiches, nasFiches()], [TROIS, TROIS]);

@@ -912,3 +912,10 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
 - Calcul raté une fois : relu à chaque ouverture de l'appli (la v1.63 ne réessayait jamais).
 - Menu ☰ : ligne « Clé Drive : … » (état et raison d'un échec ; jamais l'adresse, la clé ni le mot de passe).
 - Impression et PDF inchangés. Nouveau cache hors ligne.
+
+## v1.65 — 29 décembre 2026
+- F182 : question posée quand des fiches ont été supprimées sur un autre appareil : dit quelle mission (FDM, date, nombre d'étapes), quand elle a été
+  supprimée, sur quel appareil on répond, et ce qui arrive si on la garde (retour partout ; doublon si elle a déjà été recréée). Boutons
+  « Supprimer aussi ici » (rouge) et « La garder ». Plusieurs missions : une ligne chacune. Même moment, même effet qu'avant.
+- Date : celle de l'appareil qui a supprimé, en heure de Paris ; absente si elle n'est pas sûre (horloges décalées).
+- Impression et PDF inchangés. Nouveau cache hors ligne.

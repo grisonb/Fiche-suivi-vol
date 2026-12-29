@@ -269,9 +269,52 @@ async function demanderAncien({ n, le, journee }) {
 
 // ---------- v1.14 (F60) : effacements venus d'un autre appareil ----------
 // Question posée par la synchro avant d'effacer plus d'une fiche ; attend qu'aucune autre question ne soit ouverte.
-async function demanderEffacement(n) {
+// v1.65 (F182) : quelle mission, supprimée quand, et ce que fait chaque bouton. liste : [{ maj : date de la suppression, local : fiche d'ici }].
+async function demanderEffacement(liste) {
   while (!$('dlg-confirmer').hidden || !$('dlg-choix').hidden) await new Promise((r) => setTimeout(r, 300));
-  return confirmer(`Effacer ${n} fiches venant d’un autre appareil ?`, '« Non » : elles restent sur cet appareil et sont renvoyées au NAS. Une copie de ce qui est effacé est gardée 7 jours (☰ Réglages).', 'Oui', 'Non');
+  const partent = new Set(liste.map((x) => x.local.id));
+  const restent = (await stock.toutesLesFiches().catch(() => [])).filter((f) => !estDoc(f) && !partent.has(f.id));
+  const t = texteEffacement(liste.filter((x) => !estDoc(x.local)), restent);
+  return confirmer(t.titre, t.texte, 'Supprimer aussi ici', t.garder, { lignes: t.lignes, question: t.question, petit: 'Une copie de ce qui est supprimé est gardée 7 jours (☰ Réglages).' });
+}
+const numeroFdm = (f) => String(f.fdm || '').trim().replace(/^0+(?=\d)/, ''); // « 0259/2030 » → « 259/2030 »
+const jourCourt = (d) => (/^\d{2}\/\d{2}\/\d{4}$/.test(d || '') ? d.slice(0, 5) : '');
+const parDate = (d) => String(d || '').split('/').reverse().join('');
+function cetAppareil() {
+  const u = navigator.userAgent || '';
+  if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return 'cet iPad';
+  if (/iPhone/.test(u) || (/Android/.test(u) && /Mobile/.test(u))) return 'ce téléphone';
+  return /Windows|Macintosh|X11|CrOS/.test(u) ? 'ce PC' : 'cet appareil';
+}
+// Heure de Paris de la suppression : celle de l'appareil qui a supprimé. '' si elle n'est pas sûre : horloges décalées (la synchro a alors
+// pris la date d'une fiche + 1 ms, voir noterSuppression et noterJournee), ou date à venir.
+function quandSupprimee(l, tous) {
+  const t = Math.max(...l.map((x) => x.maj || 0));
+  if (!t || t > Date.now() + 120000 || tous.some((x) => x.local.maj + 1 === t)) return '';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
+  return ` le ${p.day}/${p.month} à ${p.hour}h${p.minute}`;
+}
+function texteEffacement(liste, restent) {
+  const groupes = new Map(); // une mission = une FDM ; sans FDM : chaque étape à part
+  for (const x of liste) { const k = numeroFdm(x.local) || `sans ${x.local.id}`; groupes.set(k, [...(groupes.get(k) || []), x]); }
+  const meme = (a, b) => numeroFdm(a) === numeroFdm(b) && a.date === b.date && a.dep === b.dep && a.arr === b.arr;
+  const l = [...groupes.values()].map((g) => {
+    const f = g.map((x) => x.local).sort((a, b) => parDate(a.date).localeCompare(parDate(b.date))), fdm = numeroFdm(f[0]).replace(/\/\d{4}$/, ''), jour = jourCourt(f[0].date);
+    const nom = fdm ? `FDM ${fdm}${jour && ` du ${jour}`}` : `Étape${jour && ` du ${jour}`} ${f[0].dep || '????'}-${f[0].arr || '????'}`;
+    // Recréée : la même étape (FDM, date, trajet) est encore ici sous une autre fiche. Sinon, étapes de la mission qui restent (suppression partielle).
+    const double = f.some((a) => restent.some((b) => meme(a, b))), autres = fdm && !double ? restent.filter((b) => numeroFdm(b) === numeroFdm(f[0])).length : 0;
+    return { cle: parDate(f[0].date), fdm: !!fdm, nom, double, le: quandSupprimee(g, liste), texte: fdm ? `Mission ${nom} (${f.length} étape${f.length > 1 ? 's' : ''}${autres ? ` sur ${f.length + autres}` : ''})` : nom };
+  }).sort((a, b) => a.cle.localeCompare(b.cle));
+  const doubles = l.filter((x) => x.double);
+  if (l.length === 1) {
+    return { titre: `${l[0].texte} supprimée sur un autre appareil${l[0].le}.`, lignes: [], question: `La supprimer aussi sur ${cetAppareil()} ?`, garder: doubles.length ? 'La garder (doublon)' : 'La garder',
+      texte: doubles.length ? 'Si tu la gardes, elle revient sur tous tes appareils et tu l’auras en double, car elle a déjà été recréée.' : 'Si tu la gardes, elle revient sur tous tes appareils.' };
+  }
+  const n = l.filter((x) => x.fdm).length, e = l.length - n, compte = [n && `${n} mission${n > 1 ? 's' : ''}`, e && `${e} étape${e > 1 ? 's' : ''}`].filter(Boolean).join(' et ');
+  const ensemble = l.every((x) => x.le === l[0].le); // même moment : dit une fois ; sinon sur chaque ligne
+  return { titre: `${compte} supprimées sur un autre appareil${ensemble ? l[0].le : ''} :`, lignes: l.map((x) => x.texte + (ensemble ? '' : x.le && `, supprimée${x.le}`)), question: `Les supprimer aussi sur ${cetAppareil()} ?`, garder: doubles.length ? 'Les garder (doublon)' : 'Les garder',
+    texte: !doubles.length ? 'Si tu les gardes, elles reviennent sur tous tes appareils.' : doubles.length === l.length ? 'Si tu les gardes, elles reviennent sur tous tes appareils et tu les auras en double, car elles ont déjà été recréées.'
+      : `Si tu les gardes, elles reviennent sur tous tes appareils. Déjà recréée${doubles.length > 1 ? 's' : ''}, donc en double : ${doubles.map((x) => x.nom).join(', ')}.` };
 }
 const texteSauvegarde = (x) => {
   const f = x.fiche || {};
@@ -1807,9 +1850,13 @@ function installerCarburant() {
 
 // ---------- Confirmation dans l'appli ----------
 // libelleNon = « Fermer » : bouton rouge doux (confirmations simples de la v1.10 : « Oui » / « Fermer »).
-function confirmer(titre, texte, libelleOui, libelleNon = 'Annuler') {
+function confirmer(titre, texte, libelleOui, libelleNon = 'Annuler', { lignes = [], question = '', petit = '' } = {}) {
   return new Promise((ok) => {
     $('confirmer-titre').textContent = titre;
+    $('confirmer-lignes').replaceChildren(...lignes.map((t) => Object.assign(document.createElement('li'), { textContent: t }))); // v1.65 (F182)
+    for (const [id, t] of [['confirmer-lignes', lignes.length], ['confirmer-question', question], ['confirmer-petit', petit]]) $(id).hidden = !t;
+    $('confirmer-question').textContent = question;
+    $('confirmer-petit').textContent = petit;
     $('confirmer-texte').textContent = texte;
     $('confirmer-oui').textContent = libelleOui;
     $('confirmer-non').textContent = libelleNon;

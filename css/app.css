@@ -364,6 +364,10 @@ body.sombre .connecte-nas { color: #7fdc9b; }
 /* Confirmation simple : sans texte quand la question suffit ; au-dessus de la visionneuse (Actualiser Fiche). */
 #confirmer-texte:empty { display: none; }
 #dlg-confirmer { z-index: 400; }
+#dlg-confirmer .dialogue { max-height: calc(var(--vv-hauteur, 100vh) - 24px); overflow-y: auto; }
+/* v1.65 (F182) : suppression venue d'un autre appareil */
+.dialogue .confirmer-question { font-size: 20px; font-weight: 700; color: var(--bleu); }
+.confirmer-lignes { margin: 0 0 12px; padding: 0 0 0 20px; font-size: 16px; font-weight: 700; line-height: 1.4; }
 /* F36 : « Carnet : envoyé le … » en haut de la fenêtre Carnet de vol (plus sur la fiche). */
 .carnet .marque-carnet { margin: -4px 0 10px; font-size: 15px; white-space: normal; }
 /* F38, F41 : barre de la visionneuse sur deux lignes si besoin (iPad portrait, téléphone). */

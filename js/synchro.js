@@ -20,7 +20,7 @@
 // - « effaces » : ce qui a été effacé ici (id → date), 60 jours. Une version pas plus récente n'est jamais reprise du NAS
 //   (l'effacement repart) et est retirée de l'appareil si une écriture en cours l'y a remise.
 // - L'absence d'une fiche sur le NAS ne veut jamais dire « à effacer » : elle est renvoyée.
-// - Plus d'une fiche à effacer d'un coup : question « Effacer N fiches venant d'un autre appareil ? » ; « Non » =
+// - Plus d'une fiche à effacer d'un coup : question (app.js, demanderEffacement) ; « La garder » =
 //   gardées et renvoyées au NAS. Tout ce que la synchro efface est copié 7 jours (stockage.js, Réglages).
 // v1.61 (F179) — réglages Drive (adresse du script, clé) : un élément « reglage-drive » du même registre, hors des fiches (jamais dans la
 // base, les archives ni les questions d'effacement). La saisie la plus récente gagne (saisiLe). « Effacer » = l'élément remplacé par une
@@ -483,7 +483,7 @@ async function effacerVenusDAilleurs(bilan) {
   if (!liste.length) return;
   const nFiches = liste.filter((x) => !x.local.type).length;
   let oui = true;
-  if (nFiches > 1) oui = ctx && ctx.demanderEffacement ? await ctx.demanderEffacement(nFiches) : false;
+  if (nFiches > 1) oui = ctx && ctx.demanderEffacement ? await ctx.demanderEffacement(liste) : false;
   for (const x of liste) {
     const local = await stock.lireFiche(x.id).catch(() => null);
     if (!local) continue;
