@@ -54,7 +54,7 @@ const relire = (o) => { const d = JSON.parse(new TextDecoder().decode(o)); if (!
 async function dechiffrer(d) {
   if (!globalThis.crypto || !crypto.subtle) return { refus: 'chiffrement absent sur cet appareil' };
   if (!ctx.motDePasseNas()) return { refus: 'aucun mot de passe NAS gardé' };
-  let refus = 'déchiffrement refusé (mot de passe NAS différent de celui de l’appareil où elle a été tapée)';
+  let refus = `${REFUS_MDP} (mot de passe NAS différent de celui de l’appareil où elle a été tapée)`;
   for (const [par, secret] of [['mdp', secretNas()], ...(secretNas() !== ctx.motDePasseNas() ? [['brut', ctx.motDePasseNas()]] : [])]) { // brut : bloc fait par une v1.63
     try { return { ...relire(await crypto.subtle.decrypt(aesGcm(deB64(d.bloc.iv), d.saisiLe), await cleAes(secret, deB64(d.bloc.sel), d.bloc.it), deB64(d.bloc.c))), par }; } catch (x) { if (x.name !== 'OperationError') refus = `erreur de calcul (${x.name})`; }
   }
@@ -75,6 +75,7 @@ export function montrerDiag() {
 }
 
 export const saisiLe = () => lireJson(CLE_REGLAGES).saisiLe || 0;
+const REFUS_MDP = 'déchiffrement refusé';
 export const aRetaper = () => !!lireJson(CLE_REGLAGES).bloc;
 // Ce qui part au NAS : jamais d'adresse ni de clé en clair (chiffrement impossible : null, rien ne part).
 export async function pourNas() {
@@ -123,7 +124,15 @@ export function reglagesRecus() {
   if (!$('dlg-import').hidden && !document.querySelector('.drive-mission')) chargerListe();
 }
 
-const A_RETAPER = 'Clé Drive à retaper sur cet appareil';
+const A_RETAPER = 'Clé Drive à retaper sur cet appareil'; // illisible pour une autre raison que le mot de passe NAS
+// v1.66 (F183) : bloc refusé : la solution est le même mot de passe NAS que les autres appareils, pas de retaper la clé. → [titre, suite] ou null
+const LIEN_REGLAGES = () => ['Ouvrir les Réglages', () => { fermer(); ctx.ouvrirReglages(); }];
+function autreMotDePasse() {
+  if (!aRetaper() || !String(lireJson(CLE_DIAG).refus || '').startsWith(REFUS_MDP)) return null;
+  const fin = 'avec le même mot de passe NAS que sur tes autres appareils. La clé Drive arrivera toute seule.';
+  return ctx.nasConnecte() ? ['Cet appareil est connecté au NAS avec un autre mot de passe que tes autres appareils.', `Réglages > Déconnexion, puis reconnecte-toi ${fin}`]
+    : ['Clé Drive pas encore lisible sur cet appareil.', `Connecte-toi au NAS ${fin}`]; // déconnecté : première étape faite
+}
 
 // ---------- Demandes au script ----------
 // POST en texte simple : pas de demande préalable (OPTIONS), que Google n'accepte pas ; la redirection vers la réponse est suivie.
@@ -230,7 +239,9 @@ async function chargerListe() {
   if (arret) arret.abort();
   arret = null;
   $('drive-liste').replaceChildren();
-  if (!r) { etat(aRetaper() ? A_RETAPER : 'Drive non configuré.', 'vide', ['Ouvrir les Réglages', () => { fermer(); ctx.ouvrirReglages(); }]); return; }
+  const mdp = !r && autreMotDePasse();
+  if (mdp) { etat(mdp[0], 'mot-de-passe', LIEN_REGLAGES()); $('drive-etat').firstChild.after(Object.assign(document.createElement('span'), { textContent: mdp[1] })); $('drive-etat').lastChild.className = 'bouton principal'; return; }
+  if (!r) { etat(aRetaper() ? A_RETAPER : 'Drive non configuré.', 'vide', LIEN_REGLAGES()); return; }
   arret = new AbortController();
   etat('Lecture des missions…', 'charge');
   try {
@@ -341,15 +352,27 @@ async function prendre(m) {
 
 // ---------- Réglages : adresse et clé masquées, « Tester » ----------
 const resultat = (texte, genre = '') => { const p = $('drive-test'); p.textContent = texte; p.className = `resultat-test ${genre}`.trim(); };
+let retape = false; // v1.66 (F183) : « ou retape l'adresse et la clé ici » touché
 export function montrerReglages() {
+  retape = false;
   const ok = !!lireReglages();
   $('drive-connecte').hidden = !ok;
   $('drive-deconnecte').hidden = ok;
-  $('drive-a-retaper').hidden = !aRetaper();
   $('drive-a-retaper').textContent = A_RETAPER;
+  montrerMotDePasse();
   $('drive-partage').textContent = ctx.nasConnecte() ? 'Partagés avec tes autres appareils par le NAS.' : 'Partagés avec tes autres appareils quand le NAS est connecté.';
   $('reglage-drive-url').value = $('reglage-drive-cle').value = '';
   resultat('');
+}
+// Aussi à la connexion et à la déconnexion du NAS, Réglages ouverts (app.js, etatReglages)
+export function montrerMotDePasse() {
+  const mdp = autreMotDePasse(), cache = !!mdp && !retape;
+  $('drive-mot-de-passe').hidden = !mdp;
+  if (mdp) for (const [i, p] of [...$('drive-mot-de-passe').querySelectorAll('p')].entries()) p.textContent = mdp[i];
+  $('drive-retaper').hidden = !cache;
+  $('drive-a-retaper').hidden = !aRetaper() || !!mdp;
+  $('drive-deconnecte').hidden = !!lireReglages() || cache;
+  $('drive-tester').hidden = $('drive-partage').hidden = cache;
 }
 const tapes = () => ({ url: $('reglage-drive-url').value.trim(), cle: $('reglage-drive-cle').value.trim() });
 const REFUS_ADRESSE = 'Adresse incorrecte : elle commence par https://script.google.com/macros/s/ et finit par /exec.';
@@ -383,6 +406,7 @@ export function installer(contexte) {
   montrerDiag();
   $('btn-menu').addEventListener('click', montrerDiag);
   $('drive-tester').addEventListener('click', tester);
+  $('drive-retaper').addEventListener('click', () => { retape = true; montrerMotDePasse(); $('reglage-drive-url').focus(); });
   $('drive-effacer').addEventListener('click', async () => {
     if (!await ctx.confirmer('Effacer l’adresse et la clé Drive ?', ctx.nasConnecte() ? 'Elles seront effacées sur tous tes appareils.' : '', 'Oui')) return;
     oublierReglages();

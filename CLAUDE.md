@@ -267,5 +267,6 @@ fiches : `poserDefauts` dans `completerAffiches`, seulement APRÈS un tour de sy
   v1.64 (F181) : mot de passe NAS sans espaces autour avant tout calcul ; **jamais de réponse automatique à une demande de clé** (partie `fausse`). `ANCIEN_V163` ; `VERSION_TEST` = ancien dossier
   pour la partie `reel` (panne de la v1.63) ; `FAUX_NAS.cle2` = second mot de passe accepté.
 - `outils/nodew.sh tests/v165.test.cjs [ipad,telephone,pc,partiel]` : question « supprimée sur un autre appareil » (F182 ; `texteEffacement`, js/app.js).
+- `outils/nodew.sh tests/v166.test.cjs [profil,telephone,pdf,motdepasse]` : avions du profil (F184, distances au pixel), mot de passe NAS différent (F183). ANCIEN_V165 = dossier de la v1.65.
 - Le faux NAS refuse tout appel sans `&v=2` (vrai 401 en HTML, comme le serveur web du NAS) ; modes `erreur-403`, `erreur-405`, `erreur-500`.
 - Tous demandent `donnees-privees/navlog-exemple.pdf` et `donnees-privees/attendu.json`.

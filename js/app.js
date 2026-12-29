@@ -655,7 +655,7 @@ function afficher() {
     const r = document.querySelector(`#calque-zones [data-cle="${k}"]`), [x, y, l, h] = zoneChamp(k, f);
     if (r) { r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', l); r.setAttribute('height', h); }
   }
-  const orange = manquants(f).map((k) => [k, zoneEcran(k, f)]);
+  const orange = manquants(f).map((k) => [k, zoneEcran(k, f)]).map(([k, [x, y, l, h]]) => [k, k === 'fl' || k === 'nm' ? [x, y + 2, l, h - 2] : [x, y, l, h]]); // v1.66 (F184) : sans toucher l'avion de croisière
   if (calculs(f).consoReelleInvalide) orange.push(['consoReelle', ZONES_CALCULEES.consoReelle]);
   for (const [k, [x, y, l, h]] of orange) el('rect', { x, y, width: l, height: h, rx: 10, class: 'manquant', 'data-cle': k }, gm);
   rendreLiseres(f, gm, orange.map(([k]) => k)); // v1.48 (P4)
@@ -3035,6 +3035,7 @@ function installerCarnet() {
       refusee: carnet.MESSAGE_CLE_REFUSEE,
       ok: '',
     }[a] || '';
+    drive.montrerMotDePasse(); // v1.66 (F183)
   };
   // Clé refusée (envoi, missions, synchro) ou test réussi : volet Carnet et réglages à jour.
   carnet.surChangementAcces(() => { majEnvoiGroupe(); if (!$('dlg-carnet').hidden) majVoletCarnet(); if (!$('dlg-reglages').hidden) etatReglages(); });

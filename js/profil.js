@@ -9,8 +9,8 @@ export const MONTE = 35;
 const PALIER = 319.17 - MONTE;
 export const PROFIL = { depart: [152, 416], montee: [263.3, PALIER], descente: [532.55, PALIER], arrivee: [649.1, 412.5], epais: 3, virage: 14, point: 4.1 };
 const TRAIT = '#1e293b', AVION = '#0b2a8a';
-// Avion de profil : dessin repris tel quel de la maquette (107 unités de long, centré sur la ligne) ; échelle : 40,7 unités.
-export const ECHELLE_AVION = 0.38;
+// Avion de profil : dessin repris tel quel de la maquette (107 unités de long, centré sur la ligne) ; échelle : 60,4 unités (v1.66, F184 ; 40,3 avant).
+export const ECHELLE_AVION = 0.57;
 const CORPS = '<path d="M50 1.5 C50 -3 44 -6.5 36 -6.5 L-28 -6.5 C-36 -6.5 -44 -9 -50 -12.5 L-51 -9.5 C-45 -4 -37 4.5 -28 5 L36 5 C44 5 50 4.5 50 1.5 Z"/><path d="M-33 -7 L-43 -29 L-50.5 -29 L-48.5 -10 Z"/><path d="M-56 -31.5 L-37 -31 L-37.5 -28.5 L-55 -28.5 Z"/><path d="M-6 -9.5 L20 -9.5 L20 -6 L-6 -6 Z"/><path d="M1 -8.5 L25 -8.5 C29.5 -8.5 31 -6.5 31 -4.5 L28 -2.5 L3 -2.5 Z"/><rect x="31.5" y="-17" width="1.6" height="23" opacity=".5"/>';
 const HUBLOTS = '<rect x="-24" y="-3.2" width="2.4" height="2.6" rx="1"/><rect x="-18" y="-3.2" width="2.4" height="2.6" rx="1"/><rect x="-12" y="-3.2" width="2.4" height="2.6" rx="1"/><rect x="-6" y="-3.2" width="2.4" height="2.6" rx="1"/><rect x="0" y="-3.2" width="2.4" height="2.6" rx="1"/><rect x="6" y="-3.2" width="2.4" height="2.6" rx="1"/><rect x="12" y="-3.2" width="2.4" height="2.6" rx="1"/><rect x="18" y="-3.2" width="2.4" height="2.6" rx="1"/><rect x="24" y="-3.2" width="2.4" height="2.6" rx="1"/><rect x="30" y="-3.2" width="2.4" height="2.6" rx="1"/><path d="M39 -4.6 L45.5 -4.6 L43.5 -2 L38.5 -2 Z"/>';
 

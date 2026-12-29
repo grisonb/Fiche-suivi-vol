@@ -284,6 +284,9 @@
       <div class="reglages-drive">
         <p class="ligne-reglage">Missions du Drive</p>
         <p id="drive-a-retaper" class="resultat-test alerte" hidden></p>
+        <!-- v1.66 (F183) : clé illisible, mot de passe NAS différent -->
+        <div id="drive-mot-de-passe" class="drive-mdp" hidden><p></p><p></p></div>
+        <button type="button" id="drive-retaper" class="lien-discret" hidden>ou retape l’adresse et la clé ici</button>
         <div id="drive-deconnecte">
           <label class="ligne-reglage" for="reglage-drive-url">Adresse du script Drive</label>
           <input id="reglage-drive-url" class="champ large" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Adresse du script Drive">

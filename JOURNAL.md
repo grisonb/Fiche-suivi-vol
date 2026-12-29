@@ -919,3 +919,9 @@ Aspect à l'écran seulement : aucune case ne bouge ; PDF identique à la v1.47,
   « Supprimer aussi ici » (rouge) et « La garder ». Plusieurs missions : une ligne chacune. Même moment, même effet qu'avant.
 - Date : celle de l'appareil qui a supprimé, en heure de Paris ; absente si elle n'est pas sûre (horloges décalées).
 - Impression et PDF inchangés. Nouveau cache hors ligne.
+
+## v1.66 — 29 décembre 2026
+- F184 : les trois avions du profil sont 50 % plus gros (40,3 → 60,4 unités de long), mêmes centres, mêmes angles, même dessin vectoriel. Écran
+  seulement, comme F170 : PDF et impression inchangés. Cadre orange « à taper » de FL et Nm : haut abaissé de 2 unités, pour ne pas toucher l'avion.
+- F183 : clé Drive illisible parce que le mot de passe NAS diffère : Import. mission et Réglages disent de se reconnecter avec le même mot de passe que
+  les autres appareils, au lieu de retaper la clé (toujours possible, lien discret dans Réglages). Autre raison : ancien message. NAS inchangé.
